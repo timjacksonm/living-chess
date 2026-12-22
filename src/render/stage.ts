@@ -25,6 +25,7 @@ import { taau } from "three/addons/tsl/display/TAAUNode.js";
 import { crispen } from "./crispen.ts";
 import { type Shafts, type Sunlight, createShafts } from "./shafts.ts";
 
+const VEIL = 0.4;
 const normalsFromDepth = null as unknown as THREE.Node;
 
 export interface Stage {
@@ -77,7 +78,8 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
       const contact = mix(float(1), occlusion.getTextureNode().r, 0.9).max(0.36);
 
       shafts = createShafts(depth, camera, toSun, sunlight, 0.3);
-      const haze = vec3(1, 0.84, 0.58).mul(shafts.glow).mul(0.034);
+      const open = depth.sample(screenUV).r.greaterThanEqual(1).select(float(1), float(VEIL));
+      const haze = vec3(1, 0.84, 0.58).mul(shafts.glow).mul(open).mul(0.026);
       const lit = color.rgb.mul(contact).add(haze);
 
       const small = rtt(vec4(lit, 1));
@@ -98,7 +100,7 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
       const rich = mix(vec3(luma), toned, 1.16);
       const contrasted = mix(rich, rich.mul(rich).mul(float(3).sub(rich.mul(2))), 0.35).max(0);
       const centered = screenUV.sub(0.5).mul(vec2(1.25, 1));
-      const vignette = smoothstep(0.95, 0.3, length(centered)).mul(0.4).add(0.6);
+      const vignette = smoothstep(0.95, 0.3, length(centered)).mul(0.3).add(0.7);
       const grain = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.012);
       pipeline.outputNode = vec4(contrasted.mul(vignette).add(grain), 1);
       pipeline.needsUpdate = true;

@@ -43,7 +43,7 @@ export function createLight(toSun: THREE.Vector3, canopy: Canopy): JungleLight {
   });
   const under = new THREE.DirectionalLight(0x5a8f9c, 1.25);
   under.position.set(8, -10, 14);
-  const fill = new THREE.HemisphereLight(0x9cc0ae, 0x2a2016, 0.5);
+  const fill = new THREE.HemisphereLight(0x9cc0ae, 0x2a2016, 0.62);
   group.add(rim, under, fill);
   return { group, sun };
 }

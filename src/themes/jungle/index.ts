@@ -10,6 +10,11 @@ import { createThicket } from "./thicket.ts";
 import { createWater, createWaterfall } from "./water.ts";
 import type { BoardView } from "../../render/contracts.ts";
 
+function middleOf(shape: THREE.BufferGeometry): THREE.Vector3 {
+  shape.computeBoundingBox();
+  return shape.boundingBox!.getCenter(new THREE.Vector3());
+}
+
 export async function createJungle(
   renderer: THREE.WebGPURenderer,
   scene: THREE.Scene,
@@ -44,6 +49,7 @@ export async function createJungle(
   return {
     root,
     toSun: influence.sun,
+    waterfall: middleOf(shapeOf(assets, "cascade")),
     sunlight: canopy.sunlight,
     heightAt: assets.heightAt,
     thicket: undergrowth.thicket,

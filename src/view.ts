@@ -10,6 +10,9 @@ const CLEARANCE = 0.75;
 const GLIDE = 2.4;
 const DRIFT = 7.5;
 const GRAVE = { radius: 9.5, phi: 1.12 };
+const FARTHEST = 48;
+const WIDE = 1.5;
+const NARROWEST = 90;
 
 export type Seat = "title" | "chair" | "low" | "side" | "above";
 export const SEATS = ["chair", "low", "side", "above"] as const satisfies readonly Seat[];
@@ -21,7 +24,7 @@ const PLACES: Record<
   chair: { cam: [0, 15.4, 19.4], at: [0, 0, 1.2] },
   low: { cam: [3.6, 3.4, 13.6], at: [0.4, 0.5, 0] },
   side: { cam: [19, 9.5, 2.4], at: [0, 0, 0] },
-  above: { cam: [0, 27, 1.2], at: [0, 0, 0] },
+  above: { cam: [0, 34, 1.4], at: [0, 0, 0] },
 };
 
 export interface View {
@@ -29,6 +32,7 @@ export interface View {
   sit: (seat: Seat, facing: 1 | -1, now?: boolean) => void;
   mourn: (x: number, z: number) => void;
   isMourning: () => boolean;
+  refit: () => void;
   update: (dt: number) => void;
 }
 
@@ -43,7 +47,7 @@ export function createView(
   controls.enablePan = false;
   controls.zoomToCursor = true;
   controls.minDistance = 2.2;
-  controls.maxDistance = 48;
+  controls.maxDistance = FARTHEST;
   controls.maxPolarAngle = Math.PI * 0.7;
   const hull = createHull(
     board.hull.map((shape) => {
@@ -66,6 +70,10 @@ export function createView(
   let gliding = 1;
   let glide = GLIDE;
   let mourning = false;
+  let limit = FARTHEST;
+  let fitted = 1;
+  let place: { seat: Seat; facing: 1 | -1 } = { seat: "title", facing: 1 };
+  const fit = () => Math.max(1, WIDE / camera.aspect);
   controls.addEventListener("start", () => {
     gliding = 1;
     mourning = false;
@@ -91,19 +99,30 @@ export function createView(
     mourning = seconds === DRIFT;
   };
 
+  const sit: View["sit"] = (seat, facing, now = false) => {
+    const { cam, at } = PLACES[seat];
+    place = { seat, facing };
+    fitted = fit();
+    toAt.set(at[0] * facing, at[1], at[2] * facing);
+    offset.set(cam[0] * facing, cam[1], cam[2] * facing);
+    controls.autoRotate = seat === "title";
+    const back = seat === "title" ? 1 : fitted;
+    limit = Math.min(NARROWEST, FARTHEST * back);
+    controls.maxDistance = Math.max(limit, camera.position.distanceTo(controls.target));
+    offset.sub(toAt).multiplyScalar(back).clampLength(0, NARROWEST).add(toAt);
+    if (now) {
+      look(offset.clone(), toAt.clone());
+      return;
+    }
+    to.setFromVector3(offset.sub(toAt));
+    depart(GLIDE);
+  };
+
   return {
     look,
-    sit: (seat, facing, now = false) => {
-      const { cam, at } = PLACES[seat];
-      toAt.set(at[0] * facing, at[1], at[2] * facing);
-      offset.set(cam[0] * facing, cam[1], cam[2] * facing);
-      controls.autoRotate = seat === "title";
-      if (now) {
-        look(offset.clone(), toAt.clone());
-        return;
-      }
-      to.setFromVector3(offset.sub(toAt));
-      depart(GLIDE);
+    sit,
+    refit: () => {
+      if (place.seat !== "title" && Math.abs(fit() - fitted) > 0.01) sit(place.seat, place.facing);
     },
     mourn: (x, z) => {
       toAt.set(x, 0.6, z);
@@ -124,6 +143,8 @@ export function createView(
         );
         controls.target.lerpVectors(fromAt, toAt, t);
         camera.position.setFromSpherical(orbit).add(controls.target);
+      } else {
+        controls.maxDistance = limit;
       }
       controls.update(dt);
       const far = camera.position.distanceTo(controls.target);

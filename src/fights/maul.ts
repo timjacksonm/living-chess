@@ -27,6 +27,7 @@ export function* maul(clash: Clash): Script {
       .addScaledVector(UP, 0.1 * preyUnit);
   const end = there.clone().addScaledVector(way, -0.72 * unit);
   yield* leap(duel, { end, seconds: 0.34, height: 0.3 * unit, lands: 0, grips });
+  prey.say("scream");
   duel.fell(spot.copy(way).multiplyScalar(0.8).setY(-2), 0.8);
 
   const carried = new THREE.Vector3();
@@ -76,7 +77,7 @@ export function* maul(clash: Clash): Script {
     hunter.mouth(jaws);
     duel.stain(prey, "neck1", 0, 0.16 + deep * 0.07);
     duel.stain(hunter, "head", 0, 0.12 + deep * 0.03);
-    duel.spurt(jaws, 100, 2, spot.copy(way).setY(1), 1);
+    duel.wound("bite", jaws, 100, 2, spot.copy(way).setY(1), 1);
     yield* duel.play(
       0.5,
       (t, dt) => {

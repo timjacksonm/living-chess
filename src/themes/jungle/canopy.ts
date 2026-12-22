@@ -30,7 +30,7 @@ export function createCanopy(
     const at = plane.div(EXTENT).add(0.5);
     const low = texture(mask, at.add(near)).level(float(0)).r;
     const tall = texture(mask, at.add(high)).level(float(0)).g;
-    const reach = plane.sub(vec2(-0.6, 0.4)).div(vec2(8.6, 6.4)).length();
+    const reach = plane.sub(vec2(-0.6, 0.4)).div(vec2(12, 9.6)).length();
     const pool = smoothstep(1.35, 0.35, reach);
     return low.oneMinus().mul(tall.oneMinus()).mul(pool.mul(0.86).add(0.14));
   };
@@ -126,7 +126,7 @@ function scatter(
       for (let tries = 0; tries < 60; tries++) {
         x = (random() * 2 - 1) * 18;
         y = (random() * 2 - 1) * 18;
-        const opening = Math.hypot(x / 9, y / 7);
+        const opening = Math.hypot(x / 11.5, y / 9.2);
         if (random() < Math.min(1, Math.max(layer.open, (opening - 0.75) * 1.4))) break;
       }
       dummy.position.set(x, y, random() * 4);

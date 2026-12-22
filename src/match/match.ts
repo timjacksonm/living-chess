@@ -48,6 +48,7 @@ const DRAWS: Record<DrawReason, string> = {
   material: "Nobody left who can win",
 };
 const LEAST_THOUGHT = 0.9;
+const LONGEST_STEP = 1 / 30;
 const ASTRAY = 0.3;
 const CURIOUS = 3.4;
 const sideOf = (team: Team): Side => (team === "pride" ? "white" : "black");
@@ -131,6 +132,7 @@ export function createMatch(
     const hunter = king && moods.focusOf(king);
     if (!hunter) return;
     king.beast.perk();
+    king.beast.say("alarm");
     moods.boast(hunter, false);
   };
 
@@ -178,6 +180,8 @@ export function createMatch(
     if (habits.pace === "instant") {
       asides = [];
       troupe.arrange(game.position.pieces());
+      if (game.turn === mine()) board.setGlow([move.from, move.to], move.captured ? [move.to] : []);
+      troupe.at(move.to)?.beast.say(move.captured ? "threat" : "mutter", 0.6);
       heed();
       over();
     } else {
@@ -269,6 +273,26 @@ export function createMatch(
     return { winner: null, how: "Stalemate" };
   };
 
+  const advance = (dt: number) => {
+    const swift = dt * SPEED[habits.pace];
+    thought += dt;
+    asides = asides.filter((script) => !script.next(swift).done);
+    if (onStage?.next(swift).done) {
+      onStage = playing = null;
+      players = [];
+      over();
+      changed();
+    }
+    if (thinking && reply && !onStage && thought > LEAST_THOUGHT) {
+      thinking = false;
+      play(reply);
+    }
+    blood.update(swift);
+    moods.update(dt);
+    watch();
+    for (const beast of troupe.bodies()) beast.update(onStage ? swift : dt);
+  };
+
   troupe.arrange(game.position.pieces());
 
   return {
@@ -354,6 +378,7 @@ export function createMatch(
       );
       const chosen = own && (hinted || own.square !== selected) ? own : null;
       chosen?.beast.perk();
+      chosen?.beast.say("mutter", 0.6);
       select(chosen?.square ?? null);
     },
     notice: (point) => {
@@ -384,26 +409,9 @@ export function createMatch(
       };
     },
     update: (dt, camera, pixels) => {
-      const swift = dt * SPEED[habits.pace];
-      thought += dt;
-      asides = asides.filter((script) => !script.next(swift).done);
-      if (onStage?.next(swift).done) {
-        onStage = playing = null;
-        players = [];
-        over();
-        changed();
-      }
-      if (thinking && reply && !onStage && thought > LEAST_THOUGHT) {
-        thinking = false;
-        play(reply);
-      }
-      blood.update(swift);
-      moods.update(dt);
-      watch();
-      for (const beast of troupe.bodies()) {
-        beast.update(onStage ? swift : dt);
-        beast.animal.face(camera, pixels);
-      }
+      const steps = Math.max(1, Math.ceil((dt * SPEED[habits.pace]) / LONGEST_STEP));
+      for (let i = 0; i < steps; i++) advance(dt / steps);
+      for (const { animal } of troupe.bodies()) animal.face(camera, pixels);
     },
   };
 }

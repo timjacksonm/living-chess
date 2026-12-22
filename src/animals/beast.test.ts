@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { describe, expect, it } from "vitest";
+import { VOICES } from "../sound/noises.ts";
 import { DT, KINDS, type Kind, SPECIES, beastOn, bumpy, run } from "./testing.ts";
 
 describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
@@ -192,6 +193,20 @@ describe("a biting animal", () => {
     run(beast, 1);
     beast.rise();
     expect(beast.isBusy()).toBe(false);
+  });
+
+  it("swallows its roar when it is sent home", () => {
+    const { beast, heard } = beastOn(() => 0, { kind: "lion" });
+    beast.put(0, 0, 0, false);
+    const roars = () => heard.filter(({ noise }) => noise === VOICES.cat.boast).length;
+    beast.roar();
+    run(beast, 0.3);
+    beast.release();
+    run(beast, 3);
+    expect(roars()).toBe(0);
+    beast.roar();
+    run(beast, 3);
+    expect(roars()).toBe(1);
   });
 
   it("goes limp without a jolt", () => {

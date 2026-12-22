@@ -10,6 +10,7 @@ export interface Thicket {
 export interface BoardView {
   root: THREE.Object3D;
   toSun: THREE.Vector3;
+  waterfall: THREE.Vector3;
   sunlight: Sunlight;
   heightAt: (x: number, z: number) => number;
   setControl: (control: ArrayLike<number>) => void;

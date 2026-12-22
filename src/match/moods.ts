@@ -7,12 +7,14 @@ import { squareCenter } from "../board/squares.ts";
 import { attackersOf, threats } from "../chess/attacks.ts";
 import type { Position, Side } from "../chess/rules.ts";
 import { headingTo } from "../fights/scene.ts";
+import type { Call } from "../sound/noises.ts";
 import { type Actor, type Troupe, frontOf } from "./troupe.ts";
 
 export type Feeling = "calm" | "afraid" | "hunting" | "cornered" | "proud" | "beaten";
 
 interface Gesture {
   seconds: number;
+  call?: Call;
   show: (share: number, into: Mood) => void;
 }
 
@@ -39,7 +41,11 @@ export interface Moods {
 
 const wave = (share: number) => Math.sin(Math.PI * share);
 const held = (share: number) => between(0, 0.25, share) * (1 - between(0.75, 1, share));
-const gesture = (seconds: number, show: Gesture["show"]): Gesture => ({ seconds, show });
+const gesture = (seconds: number, show: Gesture["show"], call?: Call): Gesture => ({
+  seconds,
+  show,
+  ...(call && { call }),
+});
 
 const YAWN = gesture(2.8, (t, into) => {
   into.gape += 0.95 * between(0.1, 0.4, t) * (1 - between(0.62, 0.85, t));
@@ -55,51 +61,83 @@ const glance = (way: number) =>
     into.nod += 0.12 * held(t);
   });
 const nudge = (way: number) =>
-  gesture(2.2, (t, into) => {
-    into.turn += 1.05 * way * held(t);
-    into.nod -= 0.12 * held(t);
-    into.lean -= (0.05 + 0.03 * Math.sin(t * 16)) * way * held(t);
-  });
-const GROWL = gesture(2, (t, into) => {
-  into.snarl += held(t);
-  into.gape += (0.42 + 0.04 * Math.sin(t * 60)) * held(t);
-  into.nod -= 0.18 * held(t);
-  into.low += 0.2 * held(t);
-});
-const HISS = gesture(1.4, (t, into) => {
-  into.snarl += held(t);
-  into.gape += 0.85 * held(t);
-  into.arch += 0.35 * wave(t);
-  into.tail += 0.6 * wave(t);
-});
-const SNIFF = gesture(3.4, (t, into) => {
-  into.trunk += 0.6 * held(t);
-  into.turn += 0.3 * Math.sin(t * 7) * held(t);
-});
+  gesture(
+    2.2,
+    (t, into) => {
+      into.turn += 1.05 * way * held(t);
+      into.nod -= 0.12 * held(t);
+      into.lean -= (0.05 + 0.03 * Math.sin(t * 16)) * way * held(t);
+    },
+    "mutter",
+  );
+const GROWL = gesture(
+  2,
+  (t, into) => {
+    into.snarl += held(t);
+    into.gape += (0.42 + 0.04 * Math.sin(t * 60)) * held(t);
+    into.nod -= 0.18 * held(t);
+    into.low += 0.2 * held(t);
+  },
+  "mutter",
+);
+const HISS = gesture(
+  1.4,
+  (t, into) => {
+    into.snarl += held(t);
+    into.gape += 0.85 * held(t);
+    into.arch += 0.35 * wave(t);
+    into.tail += 0.6 * wave(t);
+  },
+  "threat",
+);
+const SNIFF = gesture(
+  3.4,
+  (t, into) => {
+    into.trunk += 0.6 * held(t);
+    into.turn += 0.3 * Math.sin(t * 7) * held(t);
+  },
+  "mutter",
+);
 const FLAP = gesture(2, (t, into) => {
   into.snarl += Math.sin(t * Math.PI * 3) ** 2 * 0.8;
 });
-const TRUMPET = gesture(2.4, (t, into) => {
-  into.trunk += held(t);
-  into.snarl += held(t);
-  into.gape += 0.7 * held(t);
-  into.nod += 0.35 * held(t);
-  into.pitch += 0.05 * held(t);
-});
-const BOB = gesture(1.6, (t, into) => {
-  into.nod += 0.32 * Math.sin(t * Math.PI * 5) * wave(t);
-  into.gape += 0.6 * held(t);
-  into.snarl += held(t);
-});
-const TOSS = gesture(1.5, (t, into) => {
-  into.nod += 0.5 * Math.sin(t * Math.PI * 3) * wave(t);
-  into.gape += 0.25 * wave(t);
-  into.tail += 0.5 * wave(t);
-});
-const WRIGGLE = gesture(0.9, (t, into) => {
-  into.wiggle += wave(t);
-  into.low += 0.25 * wave(t);
-});
+const TRUMPET = gesture(
+  2.4,
+  (t, into) => {
+    into.trunk += held(t);
+    into.snarl += held(t);
+    into.gape += 0.7 * held(t);
+    into.nod += 0.35 * held(t);
+    into.pitch += 0.05 * held(t);
+  },
+  "boast",
+);
+const BOB = gesture(
+  1.6,
+  (t, into) => {
+    into.nod += 0.32 * Math.sin(t * Math.PI * 5) * wave(t);
+    into.gape += 0.6 * held(t);
+    into.snarl += held(t);
+  },
+  "threat",
+);
+const TOSS = gesture(
+  1.5,
+  (t, into) => {
+    into.nod += 0.5 * Math.sin(t * Math.PI * 3) * wave(t);
+    into.gape += 0.25 * wave(t);
+    into.tail += 0.5 * wave(t);
+  },
+  "alarm",
+);
+const WRIGGLE = gesture(
+  0.9,
+  (t, into) => {
+    into.wiggle += wave(t);
+    into.low += 0.25 * wave(t);
+  },
+  "mutter",
+);
 
 const CALM: Record<Style, readonly Gesture[]> = {
   cat: [YAWN, SHAKE, glance(1), glance(-1)],
@@ -136,6 +174,7 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
   const wanted = createMood();
   const extra = createMood();
   let clock = 0;
+  let hush = 0;
 
   const mindOf = (actor: Actor): Mind => {
     const known = minds.get(actor);
@@ -227,7 +266,17 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
   const boast = (actor: Actor, great: boolean) => {
     const { style } = actor.beast.species;
     if (great && (style === "cat" || style === "tusker")) actor.beast.roar();
-    else Object.assign(mindOf(actor), { gesture: CROSS[style][0], past: 0 });
+    else {
+      hush = 0;
+      Object.assign(mindOf(actor), { gesture: CROSS[style][0], past: 0 });
+    }
+  };
+
+  const voice = (actor: Actor, { gesture: shown, feeling }: Mind) => {
+    if (!shown?.call || hush > 0) return;
+    const idle = feeling === "calm";
+    hush = (idle ? 4 : 2) + Math.random() * 5;
+    actor.beast.say(shown.call, idle ? 0.3 : 0.6);
   };
 
   const begin = (actor: Actor, mind: Mind) => {
@@ -306,6 +355,7 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
     feelingOf: (actor) => mindOf(actor).feeling,
     update: (dt) => {
       clock += dt;
+      hush -= dt;
       const actors = troupe.actors();
       for (const [actor, mind] of minds) {
         if (actors.includes(actor)) continue;
@@ -330,6 +380,7 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
         }
         for (const name of FEELINGS) extra[name] = 0;
         if (mind.gesture) {
+          if (mind.past <= 0 && mind.past + dt > 0) voice(actor, mind);
           mind.past += dt;
           const share = mind.past / mind.gesture.seconds;
           if (share < 1) mind.gesture.show(share, extra);

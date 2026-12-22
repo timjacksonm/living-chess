@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type Kind, DT, KINDS, beastOn, bumpy } from "../animals/testing.ts";
 import { createBlood } from "../render/blood.ts";
 import type { BoardView } from "../render/contracts.ts";
+import { type Noise, VOICES } from "../sound/noises.ts";
 import { fight } from "./index.ts";
 import { type Script, buried } from "./scene.ts";
 
@@ -61,6 +62,9 @@ function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}
 
 const SMALL = new Set<Kind>(["meerkat", "mongoose"]);
 
+const falls = ({ prey }: Pick<ReturnType<typeof fought>, "prey">) =>
+  prey.heard.filter(({ noise }) => noise === "fall").length;
+
 describe("a fight", () => {
   it.each(pairs)("between the %s and the %s has a winner standing by the body", (one, other) => {
     const { hunter, prey, seconds, lowest, quickest, jolt, rest, square } = fought(one, other);
@@ -75,6 +79,18 @@ describe("a fight", () => {
     expect(hunter.beast.act.air).toBe(0);
   });
 
+  it.each(pairs)("between the %s and the %s can be heard", (one, other) => {
+    const { hunter, prey } = fought(one, other);
+    const count = (heard: readonly { noise: Noise }[], noise: Noise) =>
+      heard.filter((sound) => sound.noise === noise).length;
+    const voice = VOICES[prey.beast.species.style];
+    expect(count(prey.heard, voice.scream)).toBeGreaterThan(0);
+    expect(count(hunter.heard, VOICES[hunter.beast.species.style].threat)).toBeGreaterThan(0);
+    expect(count(hunter.heard, "bite") + count(hunter.heard, "crack")).toBeGreaterThan(0);
+    expect(falls({ prey })).toBeGreaterThan(0);
+    expect(falls({ prey })).toBeLessThan(7);
+  });
+
   it.each(["mongoose", "lioness", "okapi", "elephant", "mandrill"] as const)(
     "of the %s looks the same on slow and fast screens",
     (killer) => {
@@ -85,9 +101,15 @@ describe("a fight", () => {
         expect(Math.abs(other.seconds - usual!.seconds)).toBeLessThan(0.6);
         expect(Math.abs(other.bow - usual!.bow)).toBeLessThan(0.12);
         expect(other.quickest).toBeLessThan(14);
+        expect(Math.abs(falls(other) - falls(usual!))).toBeLessThan(2);
       }
     },
   );
+
+  it("lets a heavy body thump once, however fast the screen", () => {
+    for (const dt of [DT, 1 / 144, 1 / 240])
+      expect(falls(fought("lion", "lioness", { dt }))).toBe(1);
+  });
 
   it.each(kinds)("leaves the king lying where the %s killed him", (killer) => {
     const { hunter, prey, lowest, quickest, rest, square } = fought(killer, "lion", {

@@ -50,7 +50,7 @@ export function* clinch(clash: Clash): Script {
     hunter.mouth(jaws);
     duel.stain(prey, "neck1", 0, 0.09 + deep * 0.05);
     duel.stain(hunter, "head", 0, 0.1 + deep * 0.03);
-    duel.spurt(jaws, 90, 1.9, spot.copy(way).multiplyScalar(-0.5).setY(0.9), 0.95);
+    duel.wound("bite", jaws, 90, 1.9, spot.copy(way).multiplyScalar(-0.5).setY(0.9), 0.95);
   };
   let clock = 0;
   const struggle = (force: number, dt: number) => {

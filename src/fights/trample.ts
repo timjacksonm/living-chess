@@ -42,7 +42,7 @@ export function* trample(clash: Clash): Script {
   reachTusks();
   duel.stain(prey, "chest", 0, 0.12);
   duel.stain(hunter, "head", 0, 0.12);
-  duel.spurt(tusks, big ? 160 : 80, 2.4, spot.copy(way).multiplyScalar(0.5).setY(1), 0.9);
+  duel.wound("crack", tusks, big ? 160 : 80, 2.4, spot.copy(way).multiplyScalar(0.5).setY(1), 0.9);
   prey.act.pitch = 0;
   prey.drop();
   const landing = duel.within(there.clone().addScaledVector(way, big ? 0.5 : 0.7));
@@ -115,7 +115,7 @@ export function* trample(clash: Clash): Script {
         duel.stain(prey, "chest", 0, 0.14 + 0.05 * power);
         const { x, y, z } = hunter.animal.restOf("fingers_R");
         hunter.animal.wear.stains[1].set(x, y, z, 0.12 * size);
-        duel.spurt(body, 70, 1.9, UP, 1.2);
+        duel.wound("crack", body, 70, 1.9, UP, 1.2);
         clash.board.step(body.x, body.z, 0.35 * unit, 1);
       },
       (t) => (power < 1 ? 0.25 * (1 - t) : 0),

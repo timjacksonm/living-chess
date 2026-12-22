@@ -46,8 +46,8 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     },
     opponent,
   );
-  const run = (seconds: number) => {
-    for (let past = 0; past < seconds; past += DT) match.update(DT, camera, 1000);
+  const run = (seconds: number, dt = DT) => {
+    for (let past = 0; past < seconds; past += dt) match.update(dt, camera, 1000);
   };
   match.resume(save);
   run(0.5);
@@ -111,6 +111,18 @@ describe("a match", () => {
     expect(prey?.animal.group.parent).toBeNull();
     expectOrder(stage);
   });
+
+  it.each(["q", "r", "b", "n", "p"])(
+    "survives a stuttering screen when a pawn takes %s",
+    (prey) => {
+      for (const dt of [0.1, 0.07, 0.04]) {
+        const stage = theatre(`4k3/8/8/3${prey}4/4P3/8/8/4K3 w - - 0 1`, { pace: "swift" });
+        stage.play("e4", "d5");
+        stage.run(12, dt);
+        expectOrder(stage);
+      }
+    },
+  );
 
   it.each([0.4, 1.5, 3, 3.6, 4.4, 6, 8, 11])("takes back a capture after %f s", (seconds) => {
     const stage = theatre(QUEEN_TAKES);

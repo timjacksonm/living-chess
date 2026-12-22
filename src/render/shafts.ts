@@ -70,7 +70,7 @@ export function createShafts(
       const haze = edge.mul(low).mul(drift.mul(0.75).add(0.7).max(0.05));
       const sun = sunlight(point);
       const apart = smoothstep(2, 14, point.sub(eye).length());
-      total.addAssign(sun.mul(sun).mul(apart).mul(haze).mul(stride));
+      total.addAssign(sun.pow(4).mul(apart).mul(haze).mul(stride));
     });
     const toward = ray.dot(vec3(toSun.x, toSun.y, toSun.z)).max(0);
     return vec4(total.mul(toward.pow(3).mul(1.4).add(0.55)), 0, 0, 1);

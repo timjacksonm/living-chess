@@ -28,6 +28,12 @@ export function* until(done: (dt: number) => boolean, longest: number): Script {
   for (let past = 0; !done(dt) && past < longest; past += dt) dt = yield;
 }
 
+export function wounded({ hunter, prey }: Clash, noise: "bite" | "crack", at: THREE.Vector3) {
+  hunter.sound(noise, 0.85, at);
+  if (prey.isDown()) hunter.say("grip", 0.7);
+  else prey.say("scream");
+}
+
 export const headingTo = (from: { x: number; z: number }, to: { x: number; z: number }) =>
   Math.atan2(-(to.z - from.z), to.x - from.x);
 
@@ -39,6 +45,7 @@ export function* buried(beast: Beast, board: BoardView): Script {
   const at = beast.isDown() ? limp.point("mid").clone() : beast.spot(new THREE.Vector3());
   const depth = depthOf(beast, beast.isDown() ? 0.45 : 1.05);
   let pressed = 0;
+  beast.sound("rustle", 0.4);
   yield* over(3.4, (t) => {
     animal.wear.overgrown = ease(t * 1.5);
     act.sink = between(0.35, 1, t) * depth;
@@ -53,6 +60,7 @@ export function* mourned(beast: Beast, board: BoardView): Script {
   const { animal, act, limp } = beast;
   const { x, z } = limp.point("mid");
   board.step(x, z, depthOf(beast, 0.5), 1);
+  beast.sound("rustle", 0.3);
   yield* over(16, (t) => {
     animal.wear.overgrown = 0.62 * ease(t);
     act.sink = 0.07 * depthOf(beast, 1) * ease(t);
@@ -64,6 +72,7 @@ export function* grown(beast: Beast, board: BoardView): Script {
   const at = beast.spot(new THREE.Vector3());
   const depth = depthOf(beast, 1.05);
   board.step(at.x, at.z, depth * 0.4, 1);
+  beast.sound("rustle", 0.4);
   act.sink = depth;
   animal.wear.overgrown = 1;
   yield* over(2.6, (t) => {

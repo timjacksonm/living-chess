@@ -46,6 +46,7 @@ const chrome = spawn(
     "--hide-scrollbars",
     "--no-first-run",
     "--mute-audio",
+    "--autoplay-policy=no-user-gesture-required",
     ...(values.uncapped ? ["--disable-gpu-vsync", "--disable-frame-rate-limit"] : []),
     `--window-size=${width},${height}`,
     "about:blank",

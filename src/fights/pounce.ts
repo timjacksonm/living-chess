@@ -1,13 +1,14 @@
 import * as THREE from "three/webgpu";
 import { GRAVITY } from "../animals/limp.ts";
 import { between, ease, lerp } from "../animals/blend.ts";
-import { type Clash, type Script, headingTo, over, until } from "./scene.ts";
+import { type Clash, type Script, headingTo, over, until, wounded } from "./scene.ts";
 
 const REACH = 2;
 const LANDING = 0.98;
 const DIVE = -0.35;
 
-export function* pounce({ hunter, prey, square, board, blood }: Clash): Script {
+export function* pounce(clash: Clash): Script {
+  const { hunter, prey, square, board, blood } = clash;
   const { act, species } = hunter;
   const { size } = species;
   const unit = species.scale * size;
@@ -44,6 +45,7 @@ export function* pounce({ hunter, prey, square, board, blood }: Clash): Script {
   };
   const eyes = new THREE.Vector3();
   prey.watch(eyes);
+  prey.say("alarm");
   let fear = 0;
   yield* until(
     (dt) => {
@@ -63,6 +65,7 @@ export function* pounce({ hunter, prey, square, board, blood }: Clash): Script {
     act.snarl = ease(t) * 0.7;
   });
 
+  hunter.say("threat");
   hunter.spot(here);
   const end = there.clone().addScaledVector(way, -LANDING * unit);
   const paws = [
@@ -109,6 +112,7 @@ export function* pounce({ hunter, prey, square, board, blood }: Clash): Script {
 
   hunter.plant();
   for (const [name] of hinds) act.paws[name].weight = act.paws[name].curl = 0;
+  prey.say("scream");
   prey.drop();
   const { limp } = prey;
   for (const name of ["chest", "neck", "mid", "skull"] as const)
@@ -151,6 +155,7 @@ export function* pounce({ hunter, prey, square, board, blood }: Clash): Script {
   spot.set(0, 0.9, 0).addScaledVector(way, 0.4);
   hunter.mouth(jaws);
   spurt(190, 2.3, spot, 0.95);
+  wounded(clash, "bite", jaws);
   yield* over(0.26, (t, dt) => {
     act.gape = lerp(1, 0.34, ease(t * 1.8));
     limp.hold("chest", pinned);

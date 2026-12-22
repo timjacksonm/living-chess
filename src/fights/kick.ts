@@ -44,6 +44,7 @@ export function* kick(clash: Clash): Script {
         }
         if (hit || t < 0.61) return;
         hit = true;
+        duel.wound("crack", body, 75, 1.8, UP, 1);
         if (!prey.isDown()) {
           prey.drop();
           for (const name of ["chest", "neck", "mid", "skull"] as const)
@@ -52,7 +53,7 @@ export function* kick(clash: Clash): Script {
         duel.stain(prey, "chest", 0, 0.16);
         const { x, y, z } = hunter.animal.restOf("fingers_L");
         hunter.animal.wear.stains[0].set(x, y, z, 0.14 * size);
-        duel.spurt(body, 75, 1.8, UP, 1);
+
         clash.board.step(body.x, body.z, 0.3 * unit, 1);
       },
       () => 0.35,
@@ -100,7 +101,7 @@ export function* kick(clash: Clash): Script {
     if (hit || t < 0.49) return;
     hit = true;
     duel.stain(prey, "neck1", 0, 0.15);
-    duel.spurt(body, 130, 2.3, spot.copy(way).setY(0.8), 0.9);
+    duel.wound("crack", body, 130, 2.3, spot.copy(way).setY(0.8), 0.9);
     prey.drop();
     const time = 0.46;
     limp.launch(

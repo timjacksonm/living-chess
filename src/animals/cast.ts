@@ -2,6 +2,7 @@ import { type Breed, createAnimal, createBreed } from "./animal.ts";
 import type { Surroundings } from "./coat.ts";
 import { type Beast, type Ground, type Temper, createBeast } from "./beast.ts";
 import { loadAnimal } from "./model.ts";
+import type { Ears } from "../sound/noises.ts";
 import {
   type Species,
   elephant,
@@ -30,8 +31,8 @@ const BREEDS = {
 export type BreedName = keyof typeof BREEDS;
 
 const TEMPERS: Record<"pride" | "outcast", Omit<Temper, "phase">> = {
-  pride: { crouch: 0, headDrop: 0 },
-  outcast: { crouch: 1, headDrop: 0.3 },
+  pride: { crouch: 0, headDrop: 0, voice: 1 },
+  outcast: { crouch: 1, headDrop: 0.3, voice: 0.91 },
 };
 
 export interface Cast {
@@ -42,6 +43,7 @@ export async function loadCast(
   base: string,
   around: Surroundings,
   ground: Ground,
+  ears: Ears,
   onProgress: (share: number) => void,
 ): Promise<Cast> {
   const names = Object.keys(BREEDS) as BreedName[];
@@ -63,7 +65,8 @@ export async function loadCast(
       const breed = breeds.get(name);
       if (!breed) throw new Error(`no ${name} was loaded`);
       const side = name.startsWith("pride") ? "pride" : "outcast";
-      return createBeast(createAnimal(breed), breed.species, ground, { ...TEMPERS[side], phase });
+      const temper = { ...TEMPERS[side], phase };
+      return createBeast(createAnimal(breed), breed.species, ground, temper, ears);
     },
   };
 }

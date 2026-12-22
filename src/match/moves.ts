@@ -130,6 +130,7 @@ export function* execute(hunter: Actor, king: Actor, craft: Stagecraft): Script 
 function* promote(move: Move, pawn: Actor, craft: Stagecraft): Script {
   if (!move.promotion) return;
   const { troupe, board, aside } = craft;
+  pawn.beast.sound("rustle", 0.9);
   board.thicket.raise(move.to, move.side === "black");
   pawn.beast.rise();
   yield* over(1.3, (t) => {
@@ -152,6 +153,7 @@ function* promote(move: Move, pawn: Actor, craft: Stagecraft): Script {
     act.low = 1 - ease((t - 0.35) * 1.8);
     if (t > 0.4 && !parted) {
       board.thicket.part();
+      heir.beast.sound("rustle", 0.7);
       parted = true;
     }
   });

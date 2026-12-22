@@ -67,7 +67,7 @@ export function* dart(clash: Clash): Script {
   });
   duel.stain(prey, left ? "foot_L" : "foot_R", 1, 0.08);
   duel.stain(hunter, "head", 0, 0.11);
-  duel.spurt(hunter.mouth(jaws), 70, 1.6, spot.set(0, 0.7, 0), 1);
+  duel.wound("bite", hunter.mouth(jaws), 70, 1.6, spot.set(0, 0.7, 0), 1);
   yield* duel.play(0.75, (t, dt) => {
     const tug = Math.sin(t * 30);
     act.aim.copy(tendon()).addScaledVector(UP, tug * 0.03 * unit);
@@ -128,7 +128,7 @@ export function* dart(clash: Clash): Script {
     () => 0.4,
   );
   duel.stain(prey, "neck2", 0, 0.11);
-  duel.spurt(hunter.mouth(jaws), 130, 1.9, spot.copy(way).multiplyScalar(-0.3).setY(1), 1);
+  duel.wound("bite", hunter.mouth(jaws), 130, 1.9, spot.copy(way).multiplyScalar(-0.3).setY(1), 1);
   yield* duel.play(
     0.95,
     (t, dt) => {

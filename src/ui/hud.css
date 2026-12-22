@@ -235,9 +235,9 @@
   transition: opacity 0.4s ease;
 }
 
-.hud .playing.resting > *,
+.hud .playing.resting > :not(.moves),
 .hud .playing.resting::before {
-  opacity: 0.4;
+  opacity: 0.66;
   transition-duration: 1.6s;
 }
 
@@ -336,13 +336,6 @@
   fill-rule: evenodd;
 }
 
-.hud .limb {
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .hud .controls {
   position: absolute;
   right: calc(var(--edge) - 0.6em);
@@ -408,7 +401,7 @@
 .hud .moves {
   position: absolute;
   right: 0;
-  bottom: calc(var(--foot) + 4.6em);
+  top: max(1em, env(safe-area-inset-top));
   width: 21em;
   max-height: min(24em, 50vh);
   overflow: hidden auto;
@@ -552,6 +545,7 @@
   }
 
   .hud .moves {
+    top: auto;
     bottom: calc(var(--foot) + 7.5em);
     max-height: 40vh;
   }

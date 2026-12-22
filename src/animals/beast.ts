@@ -6,8 +6,15 @@ import { createHeavy } from "./heavy.ts";
 import { type Limp, createLimp } from "./limp.ts";
 import { bendLimb, createRig } from "./rig.ts";
 import { FEET, type FootName, type Species } from "./species.ts";
+import { type Call, DEAF, type Ears, FOOTFALLS, type Noise, VOICES } from "../sound/noises.ts";
 
 const ROAR = 4.6;
+const BELLOW = 0.7;
+const HARD = 1;
+const SETTLED = 0.3;
+const LYING = 0.32;
+const PAUSE = 0.02;
+const THUD = 3;
 const SHUFFLE = 0.4;
 const CORNER = 0.42;
 const TAIL = 6;
@@ -49,6 +56,7 @@ export interface Temper {
   crouch: number;
   headDrop: number;
   phase: number;
+  voice: number;
 }
 
 export interface Beast {
@@ -77,6 +85,8 @@ export interface Beast {
   at: (bone: string, out: THREE.Vector3) => THREE.Vector3;
   toWorld: (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3;
   roar: () => void;
+  say: (call: Call, loud?: number) => void;
+  sound: (noise: Noise, loud: number, at?: THREE.Vector3) => void;
   perk: () => void;
   watch: (target: THREE.Vector3 | null) => void;
   isBusy: () => boolean;
@@ -96,6 +106,7 @@ export function createBeast(
   species: Species,
   ground: Ground,
   temper: Temper,
+  ears: Ears = DEAF,
 ): Beast {
   const { scale, size, gait, rest: resting, agility } = species;
   const unit = scale * size;
@@ -129,6 +140,9 @@ export function createBeast(
   let rested = 0;
   let clock = temper.phase * 10;
   let roaring = -1;
+  let height = 0;
+  let falling = 0;
+  let waited = 0;
   let blink = 0;
   let nextBlink = 1.5;
   let earTwitch = 0;
@@ -194,9 +208,35 @@ export function createBeast(
     return spot.set(px, ground.heightAt(px, pz), pz);
   };
 
+  const [footfall, tread] = FOOTFALLS[species.style];
+  const voice = species.voice * temper.voice;
+  const lips = new THREE.Vector3();
+  const say = (call: Call, loud = 1) => {
+    if (limping) lips.copy(limp.point("skull"));
+    else toWorld(lips.copy(rig.at("head")), lips);
+    ears.hear(VOICES[species.style][call], lips, loud, voice);
+  };
+  const thump = (dt: number) => {
+    const mid = limp.point("mid");
+    waited += dt;
+    if (mid.y === height && waited < PAUSE) return;
+    const speed = (mid.y - height) / Math.max(waited, 1e-3);
+    height = mid.y;
+    waited = 0;
+    falling = Math.min(falling, speed);
+    if (speed < -SETTLED) return;
+    if (falling < -HARD && mid.y - ground.heightAt(mid.x, mid.z) < LYING * unit) {
+      const weight = clamp(0.1 - falling * 0.22 * unit);
+      ears.hear("fall", mid, weight, THUD / (THUD + unit - 1));
+    }
+    falling = 0;
+  };
+
   const land = (foot: Foot) => {
-    if (foot.lifted)
+    if (foot.lifted) {
       ground.step(foot.at.x, foot.at.z, Math.max(0.07, unit * 0.136), Math.min(1, unit * 0.6));
+      ears.hear(footfall, foot.at, tread * (0.7 + 0.8 * running), 1);
+    }
     foot.lifted = false;
   };
 
@@ -734,7 +774,9 @@ export function createBeast(
     }
     earTwitch = nextTwitch < 0.28 ? Math.sin((nextTwitch / 0.28) * Math.PI * 2) * 0.7 : 0;
     if (roaring >= 0) {
+      const quiet = roaring < BELLOW;
       roaring += dt;
+      if (quiet && roaring >= BELLOW) say("boast");
       if (roaring > ROAR) roaring = -1;
     }
     const spin = turnBetween(lastHeading, heading) / Math.max(dt, 1e-4);
@@ -774,6 +816,7 @@ export function createBeast(
       wantsSit = sitting && resting !== null;
       sit = poise = wantsSit ? 1 : 0;
       driven = limping = steadfast = false;
+      roaring = -1;
       calm(act);
       plant();
       root.y = level();
@@ -801,6 +844,7 @@ export function createBeast(
     release: () => {
       if (driven) plant();
       driven = steadfast = false;
+      if (roaring < BELLOW) roaring = -1;
       rested = 0;
       calm(act);
     },
@@ -816,6 +860,8 @@ export function createBeast(
     drop: () => {
       limp.begin();
       limping = true;
+      height = limp.point("mid").y;
+      falling = waited = 0;
       goal = null;
     },
     spot: (out) => out.copy(root),
@@ -825,6 +871,10 @@ export function createBeast(
     },
     at: (bone, out) => toWorld(vector.copy(rig.at(bone)), out),
     toWorld: (x, y, z, out) => toWorld(vector.set(x, y, z), out),
+    say,
+    sound: (noise, loud, at = root) => {
+      ears.hear(noise, at, loud, 1);
+    },
     roar: () => {
       if (roaring < 0) roaring = 0;
     },
@@ -843,6 +893,7 @@ export function createBeast(
       alert = Math.max(0, alert - dt * 0.8);
       if (limping) {
         limp.pose();
+        thump(dt);
         group.position.y = root.y - act.sink;
         return;
       }

@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "assets": "node scripts/assets.ts",
+    "sounds": "node scripts/sounds.ts",
     "shot": "node scripts/shot.ts"
   },
   "dependencies": {

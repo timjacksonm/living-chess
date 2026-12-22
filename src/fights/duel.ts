@@ -3,7 +3,7 @@ import type { Beast } from "../animals/beast.ts";
 import { between, ease, lerp } from "../animals/blend.ts";
 import type { LimpPoint } from "../animals/limp.ts";
 import type { Fright } from "../animals/species.ts";
-import { type Clash, type Script, headingTo, over, until } from "./scene.ts";
+import { type Clash, type Script, headingTo, over, until, wounded } from "./scene.ts";
 
 export const unitOf = ({ species }: Beast) => species.scale * species.size;
 export const UP = new THREE.Vector3(0, 1, 0);
@@ -39,6 +39,14 @@ export interface Duel extends Clash {
     speed: number,
     towards: THREE.Vector3,
     spread?: number,
+  ) => void;
+  wound: (
+    noise: "bite" | "crack",
+    at: THREE.Vector3,
+    count: number,
+    speed: number,
+    towards: THREE.Vector3,
+    spread: number,
   ) => void;
   drip: (
     dt: number,
@@ -113,6 +121,7 @@ export function createDuel(clash: Clash): Duel {
       prey.walkTo(there.x, there.z, duel.facing + turn, 1.6);
       hunter.walkTo(there.x - way.x * start, there.z - way.z * start, duel.facing, haste);
       let fear = 0;
+      prey.say("alarm");
       yield* until(
         (dt) => {
           fear = Math.min(1, fear + dt * 1.3);
@@ -125,6 +134,7 @@ export function createDuel(clash: Clash): Duel {
         8 + (3 * far) / (hunter.species.gait.pace * unit),
       );
       hunter.spot(here);
+      hunter.say("threat");
     },
     *play(seconds, each, fight = () => 0) {
       yield* over(seconds, (share, dt) => {
@@ -134,6 +144,10 @@ export function createDuel(clash: Clash): Duel {
     },
     spurt: (at, count, speed, towards, spread = 0.7) => {
       blood.spray({ at, towards, speed, spread, count, size: 0.0056 * Math.max(unit, 0.6) });
+    },
+    wound: (noise, at, count, speed, towards, spread) => {
+      duel.spurt(at, count, speed, towards, spread);
+      wounded(clash, noise, at);
     },
     drip: (dt, often, at, count, speed, towards, spread) => {
       if (Math.random() < often * dt) duel.spurt(at, count, speed, towards, spread);

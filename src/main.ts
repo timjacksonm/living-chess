@@ -8,12 +8,14 @@ import { keepGame, keepHabits, loadGame, loadHabits } from "./keepsake.ts";
 import { createMatch } from "./match/match.ts";
 import { createJungle } from "./themes/jungle/index.ts";
 import { type Team, createHud } from "./ui/hud.ts";
+import { createSound } from "./sound/sound.ts";
 import { SEATS, createView } from "./view.ts";
 
 const canvas = document.querySelector("canvas");
 const veil = document.querySelector<HTMLElement>("#veil");
 if (!canvas || !veil) throw new Error("index.html is missing the canvas or the veil");
 
+const habits = loadHabits();
 const load = async () => {
   const stage = await createStage(canvas);
   const progress = (share: number) => {
@@ -22,17 +24,23 @@ const load = async () => {
   const board = await createJungle(stage.renderer, stage.scene, (share) => {
     progress(share * 0.85);
   });
+  const sound = createSound(
+    `${import.meta.env.BASE_URL}assets/sound/`,
+    board.waterfall,
+    habits.muted,
+  );
   const cast = await loadCast(
     `${import.meta.env.BASE_URL}assets/jungle/`,
     board,
     board,
+    sound,
     (share) => {
       progress(0.85 + share * 0.15);
     },
   );
-  return { stage, board, cast };
+  return { stage, board, sound, cast };
 };
-const { stage, board, cast } = await load().catch((reason: unknown) => {
+const { stage, board, sound, cast } = await load().catch((reason: unknown) => {
   veil.classList.add("failed");
   throw reason;
 });
@@ -44,7 +52,6 @@ const vector = (name: string) => {
   return parts?.length === 3 ? new THREE.Vector3(...parts) : null;
 };
 const view = createView(stage.camera, canvas, board);
-const habits = loadHabits();
 let saved = loadGame();
 let seat = 0;
 const facing = () => (habits.team === "pride" ? 1 : -1);
@@ -96,6 +103,7 @@ const hud = createHud(document.body, {
   },
   setMuted: (muted) => {
     habits.muted = muted;
+    sound.setMuted(muted);
     keepHabits(habits);
     refresh();
   },
@@ -143,6 +151,7 @@ canvas.addEventListener("pointerup", (event) => {
 
 const resize = () => {
   stage.resize(window.innerWidth, window.innerHeight);
+  view.refit();
 };
 window.addEventListener("resize", resize);
 resize();
@@ -157,6 +166,7 @@ await stage.renderer.setAnimationLoop((now) => {
   pacer.frame(now);
   const dt = Math.min(timer.getDelta(), 0.1);
   view.update(dt);
+  sound.listen(stage.camera);
   board.update(dt);
   match.update(dt, stage.camera, stage.renderer.domElement.height);
   stage.render(timer.getElapsed());

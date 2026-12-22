@@ -103,6 +103,12 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   stepping back up after a calm spell. Fix a slow
   frame before lowering the sharpness: the picture has to stay crisp. Drawing the scene smaller and letting
   `TAAUNode` scale it up saves little and leaves speckled edges on everything that moves.
+- With 32 animals a frame takes about 14 ms at sharpness 1, 17 at 1.25, 20 at 1.5 and 30 at 2 on an M3 Pro, and an
+  endgame costs the same: the animals are nearly free. The cost is spread evenly over the jungle's pixels, with
+  about 6 ms that no sharpness changes. Occlusion, shafts and shadows take 1 to 2 ms each, so fewer samples buy
+  almost nothing.
+- `VEIL` in `stage.ts` thins the haze in front of anything solid. The shafts belong to the black around the
+  board; over the pieces they wash the picture out. Check a change to the light from all four seats.
 - The canopy is never drawn. `canopy.ts` bakes it once into a soft light mask, and `sunlight(point)` reads
   it for both the ground's light and the visible shafts (`src/render/shafts.ts`).
 - Build a closed rock in any winding: `outward` in `board.py` turns every piece's faces out. Only front
@@ -133,6 +139,8 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `troupe.dismiss` takes an animal off its square but keeps it on stage until its body is buried. Anything that
   moves or draws animals uses `troupe.bodies()`, which includes the leaving ones; `actors()` leaves them out.
   `match.test.ts` undoes and quits at many moments of a fight and checks nobody is left behind.
+- A long frame is split into steps of at most `LONGEST_STEP` (`match.ts`). Beyond 1/20 of a second the small animals'
+  joints blow up, and one position that isn't a number turns the whole screen black for good.
 - `moods.ts` reads the position after every move and gives each animal a feeling: afraid, cornered, hunting or
   calm, and proud or beaten at the end. It writes only `beast.mood`, which `beast.ts` adds to the `act` a script sets, so the two
   never fight over a body. An animal in the current script (`players` in `match.ts`) keeps no mood. A hunter may
@@ -141,6 +149,8 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   does the phase become `over`. The camera's drift (`mourn` in `view.ts`) stops as soon as the player touches it.
 - A promotion hides behind `board.thicket`, one patch of tall plants per side that moves to the square that needs it.
 - Pieces never walk through each other: `routes.ts` leads knights and castling kings along the gaps.
+- The animal outlines in the menus (`src/ui/silhouettes.json`) are traced from side views of the models, 80 units
+  tall, all facing right. Trace an animal again when its shape changes.
 - `src/ui/` is plain DOM and gets everything through `update(state)`. The game in progress and the player's
   habits are saved in `localStorage` (`src/keepsake.ts`).
 
@@ -204,3 +214,21 @@ src/render/blood.ts        flying drops, which stain the board where they land
 - `drop()` turns an animal into a dead weight for good. `limp.hold` carries it by one point, such as the neck
   in a lion's jaws.
 - `hull.ts` measures how far the slab reaches in every direction, and `view.ts` keeps the camera outside it.
+
+## Sound
+
+- An animal makes its own sounds: `beast.say(call)` speaks with the voice of its `style` (`VOICES` in
+  `src/sound/noises.ts`), `beast.sound(noise, loud, at)` plays anything else, and footfalls and the thump of a
+  falling body come from `beast.ts` by themselves. Fights report wounds through `wounded` in `scene.ts`. Code in
+  `src/animals`, `src/fights` and `src/match` only knows `Ears`, so tests can listen in without an
+  `AudioContext`.
+- Sound starts at the first press the browser accepts, which isn't always the first one (a touch only counts when it
+  lifts, and Escape never does), so `wake` keeps trying.
+- `sound/cuts.json` lists every cut as `[source, from, to, rate?]` in seconds, and `sound/sources.json` where each
+  recording comes from. `npm run sounds` downloads the originals to a temp folder (`SOUND_CACHE` to keep them),
+  cuts them into one file with an index, and writes `CREDITS.md`. It needs `ffmpeg`. Sources must be CC0.
+- The old studio tapes start with a narrator naming the sound. Look at a spectrogram before cutting:
+  `sox in.wav -n spectrogram -o out.png`.
+- The browser allows sound only after a click or a key, so `sound.ts` builds its `AudioContext` then. A hidden tab
+  and the mute button suspend it. Loops are crossfaded after decoding, since MP3 adds silence at both ends.
+- Every clip is cut to the same loudness. How loud a thing is in the game is set where it's played.

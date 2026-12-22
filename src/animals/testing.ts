@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three/webgpu";
+import type { Noise } from "../sound/noises.ts";
 import type { Animal } from "./animal.ts";
 import { type Beast, createBeast } from "./beast.ts";
 import {
@@ -74,6 +75,7 @@ export function beastOn(
   const hips = bones.get("hips");
   if (hips) group.add(hips);
   const steps: number[] = [];
+  const heard: { noise: Noise; loud: number }[] = [];
   const stains = [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)];
   const animal = {
     group,
@@ -87,9 +89,10 @@ export function beastOn(
     animal,
     SPECIES[kind],
     { heightAt, step: (x) => steps.push(x) },
-    { crouch, headDrop: crouch * 0.3, phase: 0.2 },
+    { crouch, headDrop: crouch * 0.3, phase: 0.2, voice: 1 },
+    { hear: (noise, _at, loud) => heard.push({ noise, loud }) },
   );
-  return { beast, bones, group, steps };
+  return { beast, bones, group, steps, heard };
 }
 
 export function run(beast: Beast, seconds: number, each: () => void = () => undefined) {

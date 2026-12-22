@@ -164,6 +164,7 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
     const green = mossPaint(air, moss.color, macro).toVar();
 
     light.assign(vec3(0));
+    const stain = vec3(1).toVar();
     const glow = influence.glow(xz).toVar();
     If(glow.greaterThan(0.004), () => {
       const square = xz.div(SQUARE).fract().sub(0.5).abs();
@@ -185,6 +186,13 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
           .mul(mix(float(0.42), float(1), grown))
           .mul(breath)
           .mul(smoothstep(-0.08, 0.02, positionLocal.y)),
+      );
+      stain.assign(
+        mix(
+          vec3(1),
+          mix(vec3(0.42, 0.72, 0.16), vec3(0.95, 0.3, 0.14), influence.prey(xz)),
+          glow.mul(halo.mul(0.7).add(0.25)).mul(grown.oneMinus()),
+        ),
       );
     });
 
@@ -211,7 +219,7 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
       mix(surface.roughness, mix(float(0.36), float(0.68), grown), pooled.mul(0.9)),
     );
     sheen.assign(green.mul(mossy).mul(0.55).mul(pooled.oneMinus()));
-    const painted = mix(mix(bare, green, mossy), litterPaint(air, litter.color), leafy);
+    const painted = mix(mix(bare.mul(stain), green, mossy), litterPaint(air, litter.color), leafy);
     const texel = dot(painted, vec3(0.3, 0.55, 0.15))
       .mul(2.6)
       .add(0.25)
