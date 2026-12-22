@@ -1,10 +1,12 @@
+import * as THREE from "three/webgpu";
 import type { Beast } from "../animals/beast.ts";
+import { ease } from "../animals/blend.ts";
 import { type Spot } from "../board/paths.ts";
 import { castlingRoute, lengthOf, routeOf } from "../board/routes.ts";
 import { squareCenter } from "../board/squares.ts";
 import type { Move } from "../chess/rules.ts";
-import { pounce } from "../fights/pounce.ts";
-import { type Script, buried, grown, headingTo, over, until } from "../fights/scene.ts";
+import { fight } from "../fights/index.ts";
+import { type Script, buried, grown, headingTo, mourned, over, until } from "../fights/scene.ts";
 import type { Blood } from "../render/blood.ts";
 import type { BoardView } from "../render/contracts.ts";
 import { type Actor, type Troupe, frontOf } from "./troupe.ts";
@@ -14,9 +16,12 @@ export interface Stagecraft {
   board: BoardView;
   blood: Blood;
   aside: (script: Script) => void;
+  startle: (x: number, z: number) => void;
+  boast: (actor: Actor, great: boolean) => void;
 }
 
 const STALK = 3.6;
+const VIGIL = 2.1;
 const haste = (long: number) => Math.min(3, Math.max(1, 1 + (long - 2) / 2.4));
 
 function* travel(beast: Beast, route: readonly Spot[], facing: number): Script {
@@ -27,7 +32,7 @@ function* travel(beast: Beast, route: readonly Spot[], facing: number): Script {
   yield* until(() => !beast.isWalking(), 4 + long * 1.6);
 }
 
-function approachTo({ from, to }: Move): Spot[] {
+function approachTo(from: number, to: number): Spot[] {
   const route = routeOf(from, to);
   if (route.length > 1) return route.slice(0, -1);
   const start = squareCenter(from);
@@ -59,21 +64,99 @@ function* capture(move: Move, hunter: Actor, prey: Actor, craft: Stagecraft): Sc
   const goal = squareCenter(move.to);
   troupe.dismiss(prey);
   hunter.square = move.to;
-  const approach = approachTo(move);
+  const approach = approachTo(move.from, move.to);
   const last = approach.at(-1);
+  brace(prey, hunter);
   if (last) yield* travel(hunter.beast, approach, headingTo(last, target));
-  yield* pounce({ hunter: hunter.beast, prey: prey.beast, square: goal, board, blood });
-  craft.aside(buried(prey.beast, board));
+  let gone = false;
+  const bury = () => {
+    if (!gone) {
+      craft.aside(buried(prey.beast, board));
+      craft.startle(target.x, target.z);
+    }
+    gone = true;
+    return true;
+  };
+  craft.startle(target.x, target.z);
+  yield* fight({ hunter: hunter.beast, prey: prey.beast, square: goal, board, blood, bury });
+  bury();
   yield* travel(hunter.beast, [goal], frontOf(hunter));
+  craft.boast(hunter, prey.kind !== "pawn");
 }
 
-function* promote(move: Move, pawn: Actor, { troupe, board, aside }: Stagecraft): Script {
+function brace(prey: Actor, hunter: Actor) {
+  const { x, z } = squareCenter(prey.square);
+  const at = prey.beast.spot(new THREE.Vector3());
+  if (Math.hypot(at.x - x, at.z - z) > 0.05) prey.beast.walkTo(x, z, undefined, 1.4);
+  prey.beast.rise();
+  prey.beast.watch(hunter.beast.at("head", new THREE.Vector3()));
+  hunter.beast.watch(prey.beast.at("head", new THREE.Vector3()));
+}
+
+export function* execute(hunter: Actor, king: Actor, craft: Stagecraft): Script {
+  const { troupe, board, blood } = craft;
+  const square = squareCenter(king.square);
+  const post = squareCenter(hunter.square);
+  yield* over(0.8, () => undefined);
+  const approach = approachTo(hunter.square, king.square);
+  const last = approach.at(-1);
+  troupe.dismiss(king);
+  brace(king, hunter);
+  if (last) yield* travel(hunter.beast, approach, headingTo(last, square));
+  craft.startle(square.x, square.z);
+  yield* fight({
+    hunter: hunter.beast,
+    prey: king.beast,
+    square,
+    board,
+    blood,
+    bury: () => false,
+  });
+  craft.startle(square.x, square.z);
+  craft.aside(mourned(king.beast, board));
+  const far = Math.hypot(post.x - square.x, post.z - square.z);
+  const back = Math.min(1, VIGIL / far);
+  const vigil =
+    last && approach.length === 1
+      ? {
+          x: square.x + (post.x - square.x) * back,
+          z: square.z + (post.z - square.z) * back,
+        }
+      : (last ?? post);
+  yield* travel(hunter.beast, [vigil], headingTo(vigil, square));
+  craft.boast(hunter, true);
+}
+
+function* promote(move: Move, pawn: Actor, craft: Stagecraft): Script {
   if (!move.promotion) return;
+  const { troupe, board, aside } = craft;
+  board.thicket.raise(move.to, move.side === "black");
+  pawn.beast.rise();
+  yield* over(1.3, (t) => {
+    pawn.beast.act.low = 0.7 * ease(t);
+    pawn.beast.act.turn = 0.7 * Math.sin(t * 9) * (1 - t);
+  });
+  yield* until(() => board.thicket.risen() > 0.85, 4);
   troupe.dismiss(pawn);
   aside(buried(pawn.beast, board));
-  yield* over(1.6, () => undefined);
+  yield* over(1.4, () => undefined);
   const heir = troupe.recruit({ side: move.side, kind: move.promotion, square: move.to });
-  yield* grown(heir.beast, board);
+  const { act } = heir.beast;
+  act.low = 1;
+  heir.beast.rise();
+  let parted = false;
+  const rising = grown(heir.beast, board);
+  rising.next();
+  yield* over(3.2, (t, dt) => {
+    rising.next(dt);
+    act.low = 1 - ease((t - 0.35) * 1.8);
+    if (t > 0.4 && !parted) {
+      board.thicket.part();
+      parted = true;
+    }
+  });
+  heir.beast.release();
+  craft.boast(heir, true);
 }
 
 export function* perform(move: Move, craft: Stagecraft): Script {

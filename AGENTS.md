@@ -133,6 +133,13 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `troupe.dismiss` takes an animal off its square but keeps it on stage until its body is buried. Anything that
   moves or draws animals uses `troupe.bodies()`, which includes the leaving ones; `actors()` leaves them out.
   `match.test.ts` undoes and quits at many moments of a fight and checks nobody is left behind.
+- `moods.ts` reads the position after every move and gives each animal a feeling: afraid, cornered, hunting or
+  calm, and proud or beaten at the end. It writes only `beast.mood`, which `beast.ts` adds to the `act` a script sets, so the two
+  never fight over a body. An animal in the current script (`players` in `match.ts`) keeps no mood. A hunter may
+  creep `CREEP` off its square and back, so nothing may assume an idle animal stands exactly on its centre.
+- A checkmate ends in `execute` (`moves.ts`): the attacker kills the king, who stays lying while moss grows, and only then
+  does the phase become `over`. The camera's drift (`mourn` in `view.ts`) stops as soon as the player touches it.
+- A promotion hides behind `board.thicket`, one patch of tall plants per side that moves to the square that needs it.
 - Pieces never walk through each other: `routes.ts` leads knights and castling kings along the gaps.
 - `src/ui/` is plain DOM and gets everything through `update(state)`. The game in progress and the player's
   habits are saved in `localStorage` (`src/keepsake.ts`).
@@ -152,8 +159,9 @@ src/animals/coat.ts        materials: skin, fur shells, hair ribbons, eyes, bloo
 src/animals/animal.ts      one piece: its own bones and wear, thinned with distance
 src/animals/rig.ts         bones in model axes, and two-bone limbs
 src/animals/beast.ts       how a four-legged animal moves, trunk and ears included
-src/animals/act.ts         what a fight can ask of a body on top of that: crouch, bite, reach, leap
+src/animals/act.ts         what a fight can ask of a body on top of that: crouch, bite, reach, leap; and moods
 src/animals/limp.ts        a dead weight: points, ties and gravity that drive the same bones
+src/animals/heavy.ts       the same for big animals, which topple as one body instead of folding
 src/fights/                one script per way to kill, and the helpers they share
 src/render/blood.ts        flying drops, which stain the board where they land
 ```
@@ -190,6 +198,9 @@ src/render/blood.ts        flying drops, which stain the board where they land
 - A fight is a generator that yields once a frame and gets the frame's seconds back. It sets `act` channels
   and never touches bones. While it calls `drive`, the animal's feet stay where they are until `plant` or a
   paw's `weight` moves them. `release` hands the body back.
+- `fight` (`src/fights/index.ts`) picks the script from the hunter's `style` and how big the prey is. `fights.test.ts`
+  plays every hunter against every prey and checks that nothing jumps, sinks or stays gripped. Most scripts
+  build on `createDuel`. `clash.bury()` says whether the jungle takes the body: it leaves a king lying.
 - `drop()` turns an animal into a dead weight for good. `limp.hold` carries it by one point, such as the neck
   in a lion's jaws.
 - `hull.ts` measures how far the slab reaches in every direction, and `view.ts` keeps the camera outside it.

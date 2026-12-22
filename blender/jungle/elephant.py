@@ -231,7 +231,8 @@ def ear_bend(along, up):
     out = along + 0.29
     angle = np.arctan2(up, along + 0.36)
     pleat = 0.0085 * np.sin(angle * 13 + 0.6) + 0.0045 * np.sin(angle * 29 + 2 * along)
-    return 0.12 * out * out * -1.0 + 0.012 * np.sin(up * 9 + 0.8) * smooth(0.05, 0.45, out) + pleat * smooth(0.12, 0.45, np.hypot(up, along + 0.36)) + 0.055 * smooth(0.20, 0.34, up) * smooth(0.02, 0.20, out)
+    lobe = -0.09 * smooth(0.0, -0.22, up) * smooth(-0.27, -0.10, along)
+    return lobe - 0.12 * out * out + 0.012 * np.sin(up * 9 + 0.8) * smooth(0.05, 0.45, out) + pleat * smooth(0.12, 0.45, np.hypot(up, along + 0.36)) + 0.055 * smooth(0.20, 0.34, up) * smooth(0.02, 0.20, out)
 
 
 def ear(f):

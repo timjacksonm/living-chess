@@ -3,12 +3,24 @@ import type { Cast } from "../animals/cast.ts";
 import { type Kind, beastOn, bumpy } from "../animals/testing.ts";
 import type { BoardView } from "../render/contracts.ts";
 
+export const thickets: { square: number; withered: boolean; parted: boolean }[] = [];
+
 export const board = {
   heightAt: bumpy,
   step: () => undefined,
   bleed: () => undefined,
   setGlow: () => undefined,
   setControl: () => undefined,
+  thicket: {
+    raise: (square: number, withered: boolean) => {
+      thickets.push({ square, withered, parted: false });
+    },
+    risen: () => 1,
+    part: () => {
+      const last = thickets.at(-1);
+      if (last) last.parted = true;
+    },
+  },
 } as unknown as BoardView;
 
 export function casting(): { cast: Cast; made: Beast[] } {

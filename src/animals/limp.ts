@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { type Rig, bendLimb } from "./rig.ts";
+import { type Rig, createLimb } from "./rig.ts";
 import type { Species } from "./species.ts";
 
 const STEP = 1 / 120;
@@ -7,7 +7,7 @@ const PASSES = 12;
 export const GRAVITY = 13;
 const FADE = 0.14;
 
-const POINTS = {
+export const POINTS = {
   hips: ["hips", 0.17],
   rump: ["tail1", 0.09],
   hipL: ["femur_L", 0.12],
@@ -28,7 +28,7 @@ const POINTS = {
   tip: ["tail6", 0.03],
 } as const;
 export type LimpPoint = keyof typeof POINTS;
-const NAMES = Object.keys(POINTS) as LimpPoint[];
+export const NAMES = Object.keys(POINTS) as LimpPoint[];
 
 type Tie = readonly [LimpPoint, LimpPoint, number, number];
 const FRONT = ["chest", "neck", "shoulderL", "shoulderR"] as const;
@@ -82,12 +82,13 @@ export interface Limp {
   hold: (name: LimpPoint, at: THREE.Vector3 | null) => void;
   shove: (name: LimpPoint, x: number, y: number, z: number) => void;
   launch: (going: THREE.Vector3) => void;
+  topple: (towards: THREE.Vector3) => void;
   point: (name: LimpPoint) => THREE.Vector3;
   update: (dt: number, fight: number) => void;
   pose: () => void;
 }
 
-interface World {
+export interface World {
   heightAt: (x: number, z: number) => number;
   toWorld: (local: THREE.Vector3, out: THREE.Vector3) => THREE.Vector3;
   toLocal: (world: THREE.Vector3, out: THREE.Vector3) => THREE.Vector3;
@@ -149,7 +150,6 @@ export function createLimp(rig: Rig, species: Species, world: World): Limp {
   ];
 
   const gap = new THREE.Vector3();
-  const pull = new THREE.Vector3();
   const local = new THREE.Vector3();
   const other = new THREE.Vector3();
   const front = new THREE.Quaternion();
@@ -202,35 +202,8 @@ export function createLimp(rig: Rig, species: Species, world: World): Limp {
   const between = (a: LimpPoint, b: LimpPoint, out: THREE.Vector3) =>
     local2(b, out).sub(local2(a, other));
 
-  const limb = (
-    upper: string,
-    lower: string,
-    end: string,
-    tip: string,
-    goal: LimpPoint,
-    body: THREE.Quaternion,
-    knee: THREE.Vector3,
-  ) => {
-    const root = pull.copy(rig.at(upper));
-    const instep = gap.subVectors(rig.rest(end), rig.rest(tip));
-    const reachPoint = local2(goal, local);
-    turn.copy(body);
-    const wrist = reachPoint.add(instep.applyQuaternion(turn));
-    const joint = bendLimb(
-      root,
-      wrist,
-      rig.rest(upper).distanceTo(rig.rest(lower)),
-      rig.rest(lower).distanceTo(rig.rest(end)),
-      other.copy(knee).applyQuaternion(body),
-    );
-    gap.subVectors(joint, root);
-    rig.aim(upper, other.subVectors(rig.rest(lower), rig.rest(upper)), gap, body);
-    gap.subVectors(wrist, rig.at(lower));
-    rig.aim(lower, other.subVectors(rig.rest(end), rig.rest(lower)), gap, body);
-    turn.copy(rig.turnOf(lower)).slerp(body, 0.4);
-    rig.hold(end, turn);
-    rig.hold(tip, turn);
-  };
+  const limb = createLimb(rig);
+  const reachTo = (goal: LimpPoint) => local2(goal, local);
 
   const elbow = new THREE.Vector3(-1, -0.1, 0);
   const knee = new THREE.Vector3(1, 0.15, 0);
@@ -273,6 +246,7 @@ export function createLimp(rig: Rig, species: Species, world: World): Limp {
         was.z -= z * STEP;
       }
     },
+    topple: () => undefined,
     point: (name) => points[name].at,
     update: (dt, fight) => {
       owed = Math.min(owed + dt, 0.1);
@@ -334,7 +308,7 @@ export function createLimp(rig: Rig, species: Species, world: World): Limp {
           `forearm_${ending}`,
           `hand_${ending}`,
           `fingers_${ending}`,
-          `paw${ending}`,
+          reachTo(`paw${ending}`),
           front,
           elbow.setZ(side),
         );
@@ -343,7 +317,7 @@ export function createLimp(rig: Rig, species: Species, world: World): Limp {
           `tibia_${ending}`,
           `foot_${ending}`,
           `toes_${ending}`,
-          `toe${ending}`,
+          reachTo(`toe${ending}`),
           rear,
           knee.setZ(side),
         );

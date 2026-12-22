@@ -7,7 +7,7 @@ import { restoreGame } from "../chess/game.ts";
 import { type Opponent, SearchCancelled } from "../chess/opponent.ts";
 import type { Habits } from "../keepsake.ts";
 import { type Save, createMatch } from "./match.ts";
-import { board, casting } from "./testing.ts";
+import { board, casting, thickets } from "./testing.ts";
 
 const NOWHERE = new THREE.Ray(new THREE.Vector3(0, 60, 0), new THREE.Vector3(0, 1, 0));
 const camera = new THREE.PerspectiveCamera();
@@ -27,6 +27,7 @@ interface Setup {
 
 function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Setup> = {}) {
   const { cast, made } = casting();
+  const mourned: { x: number; z: number }[] = [];
   let save: Save = { team: "pride", level: 1, game: { start, moves: [] } };
   const habits: Habits = { team: "pride", level: 1, pace, muted: false };
   const match = createMatch(
@@ -34,9 +35,14 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     board,
     cast,
     habits,
-    () => undefined,
-    (next) => {
-      save = next ?? save;
+    {
+      changed: () => undefined,
+      keep: (next) => {
+        save = next ?? save;
+      },
+      mourn: (x, z) => {
+        mourned.push({ x, z });
+      },
     },
     opponent,
   );
@@ -49,6 +55,7 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     match,
     run,
     made,
+    mourned,
     play: (from: string, to: string) => {
       match.press(NOWHERE, squareOf(from));
       match.press(NOWHERE, squareOf(to));
@@ -70,7 +77,7 @@ function expectOrder({ onStage, pieces }: ReturnType<typeof theatre>) {
   const squares = pieces().map(({ square }) => square);
   expect(beasts).toHaveLength(squares.length);
   for (const square of squares)
-    expect(Math.min(...beasts.map((beast) => distance(beast, square)))).toBeLessThan(0.1);
+    expect(Math.min(...beasts.map((beast) => distance(beast, square)))).toBeLessThan(0.4);
   for (const { act, animal } of beasts) {
     expect(act.sink).toBeLessThan(0.001);
     expect(act.low).toBeLessThan(0.001);
@@ -81,6 +88,11 @@ function expectOrder({ onStage, pieces }: ReturnType<typeof theatre>) {
 const QUEEN_TAKES = "4k3/8/8/3p4/8/8/8/3QK3 w - - 0 1";
 const KNIGHT_TAKES = "4k3/8/8/3p4/8/2N5/8/4K3 w - - 0 1";
 const PROMOTES = "8/P7/8/8/8/8/8/4K2k w - - 0 1";
+const MATES = [
+  ["the lioness", "6k1/5ppp/8/8/8/8/3Q1PPP/6K1 w - - 0 1", "d2", "d8", "g8"],
+  ["a meerkat", "7k/7p/5NP1/8/8/8/8/6RK w - - 0 1", "g6", "g7", "h8"],
+  ["the okapi", "6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1", "g5", "f7", "h8"],
+] as const;
 
 describe("a match", () => {
   it("animates the prey until the jungle has taken it", () => {
@@ -189,6 +201,121 @@ describe("a match", () => {
     for (let i = 0; i < 8; i++) await Promise.resolve();
     stage.run(2);
     expect(stage.match.state()).toMatchObject({ thinking: false, turn: "you" });
+  });
+
+  it("raises undergrowth over a promotion and parts it again", () => {
+    const stage = theatre(PROMOTES);
+    thickets.length = 0;
+    stage.play("a7", "a8");
+    stage.match.promote("queen");
+    stage.run(12);
+    expect(thickets).toEqual([{ square: squareOf("a8"), withered: false, parted: true }]);
+    expect(stage.match.actors().find(({ kind }) => kind === "queen")?.beast.act.sink).toBe(0);
+    expectOrder(stage);
+  });
+});
+
+describe("a checkmate", () => {
+  it.each(MATES)("by %s kills the king and leaves him lying", (_, fen, from, to, at) => {
+    const stage = theatre(fen);
+    const king = stage.match.actors().find((actor) => actor.square === squareOf(at))!;
+    stage.play(from, to);
+    stage.run(4);
+    expect(stage.match.state().phase).toBe("playing");
+    for (let past = 0; past < 40 && stage.match.state().phase === "playing"; past++) stage.run(1);
+    expect(stage.match.state()).toMatchObject({ phase: "over", result: { winner: "you" } });
+    expect(stage.mourned).toEqual([squareCenter(squareOf(at))]);
+    expect(king.beast.isDown()).toBe(true);
+    stage.run(20);
+    expect(king.beast.animal.group.parent).not.toBeNull();
+    expect(king.beast.animal.wear.overgrown).toBeGreaterThan(0.5);
+    const killer = stage.match.actors().find((actor) => actor.square === squareOf(to))!;
+    killer.beast.spot(spot);
+    const away = squareCenter(squareOf(at));
+    expect(Math.hypot(spot.x - away.x, spot.z - away.z)).toBeGreaterThan(1.2);
+  });
+
+  it.each([2, 6, 9, 13, 30])("can be taken back after %f s", (seconds) => {
+    const [[, fen, from, to]] = MATES;
+    const stage = theatre(fen);
+    stage.play(from, to);
+    stage.run(seconds);
+    stage.match.undo();
+    stage.run(9);
+    expect(stage.match.state().phase).toBe("playing");
+    expectOrder(stage);
+  });
+
+  it("clears the body away for the next game", () => {
+    const [[, fen, from, to]] = MATES;
+    const stage = theatre(fen);
+    stage.play(from, to);
+    stage.run(30);
+    stage.match.start({ team: "pride", level: 1 });
+    stage.run(1);
+    expect(stage.onStage()).toHaveLength(32);
+    expect(stage.onStage().some((beast) => beast.isDown())).toBe(false);
+  });
+});
+
+describe("moods", () => {
+  const FORK = "4k3/8/8/2p5/3N4/8/8/4K2r w - - 0 1";
+  const lowest = (stage: ReturnType<typeof theatre>, name: string, seconds = 4) => {
+    const { beast } = stage.match.actors().find((actor) => actor.square === squareOf(name))!;
+    let least = Infinity;
+    for (let past = 0; past < seconds; past += 0.2) {
+      stage.run(0.2);
+      least = Math.min(least, beast.mood.low);
+    }
+    return least;
+  };
+
+  it("makes a hanging piece and a king in check cower, and lets the others be", () => {
+    const stage = theatre(FORK);
+    stage.run(3);
+    expect(lowest(stage, "d4")).toBeGreaterThan(0.6);
+    expect(lowest(stage, "e1")).toBeGreaterThan(0.6);
+    expect(lowest(stage, "e8")).toBeLessThan(0.1);
+  });
+
+  it("lifts as soon as the threat is answered", () => {
+    const stage = theatre("4k3/8/8/2p5/3N4/8/8/4K3 w - - 0 1");
+    stage.run(3);
+    stage.play("d4", "f5");
+    stage.run(9);
+    expect(lowest(stage, "f5", 1)).toBeLessThan(0.1);
+  });
+
+  it("leaves an animal alone while it fights", () => {
+    const stage = theatre("4k3/8/8/8/3p4/3Q4/8/4K3 w - - 0 1");
+    const { beast } = stage.match.actors().find(({ kind }) => kind === "queen")!;
+    stage.play("d3", "d4");
+    stage.run(1);
+    const { x, z } = squareCenter(squareOf("d4"));
+    const away = () => Math.hypot(beast.spot(spot).x - x, spot.z - z);
+    expect(away()).toBeGreaterThan(1.5);
+    for (let past = 0; past < 20 && away() > 0.2; past += 0.1) {
+      expect(Math.abs(beast.mood.low)).toBeLessThan(0.05);
+      stage.run(0.1);
+    }
+    expect(away()).toBeLessThan(0.2);
+  });
+
+  it("keeps the hunters near their squares", () => {
+    const stage = theatre(FORK);
+    const hunters = ["c5", "h1"].map(squareOf);
+    let furthest = 0;
+    let moved = 0;
+    for (let past = 0; past < 90; past += 0.5) {
+      stage.run(0.5);
+      for (const { beast, square } of stage.match.actors()) {
+        const far = distance(beast, square);
+        furthest = Math.max(furthest, far);
+        if (hunters.includes(square)) moved = Math.max(moved, far);
+      }
+    }
+    expect(moved).toBeGreaterThan(0.2);
+    expect(furthest).toBeLessThan(0.4);
   });
 });
 

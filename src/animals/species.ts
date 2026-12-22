@@ -3,7 +3,14 @@ export type FootName = (typeof FEET)[number];
 type Pair = readonly [number, number];
 type Tint = readonly [number, number, number];
 
+export type Style = "cat" | "ape" | "tusker" | "hoof" | "dart";
+export type Fright = Readonly<
+  Partial<Record<"low" | "arch" | "pitch" | "nod" | "gape" | "snarl" | "tail", number>>
+>;
+
 export interface Species {
+  style: Style;
+  fright: Fright;
   scale: number;
   size: number;
   gape: number;
@@ -48,6 +55,8 @@ const TROT = { hindL: 0, foreL: 0.52, hindR: 0.5, foreR: 0.02 };
 const LOPE = { hindL: 0, foreL: 0.42, hindR: 0.18, foreR: 0.6 };
 
 export const lion: Species = {
+  style: "cat",
+  fright: { low: 0.45, gape: 0.7, snarl: 1, tail: 0.3 },
   scale: 1.25,
   size: 1,
   gape: 0.285,
@@ -93,6 +102,8 @@ export const lion: Species = {
 export const lioness: Species = { ...lion, scale: 1.13 };
 
 export const mongoose: Species = {
+  style: "dart",
+  fright: { low: 0.25, arch: 0.75, gape: 0.6, snarl: 1, tail: 1 },
   scale: 0.9,
   size: 0.45,
   gape: 0.29,
@@ -148,6 +159,8 @@ export const meerkat: Species = {
 };
 
 export const okapi: Species = {
+  style: "hoof",
+  fright: { low: 0.2, pitch: 0.08, nod: 0.25, gape: 0.35, tail: 0.6 },
   scale: 0.98,
   size: 1,
   gape: 0.265,
@@ -178,6 +191,8 @@ export const okapi: Species = {
 };
 
 export const elephant: Species = {
+  style: "tusker",
+  fright: { low: 0.1, pitch: 0.05, nod: 0.3, gape: 0.4, snarl: 1 },
   scale: 1.02,
   size: 1.5,
   gape: 0.16,
@@ -208,6 +223,8 @@ export const elephant: Species = {
 };
 
 export const mandrill: Species = {
+  style: "ape",
+  fright: { low: 0.35, arch: 0.25, gape: 0.95, snarl: 1 },
   scale: 1.18,
   size: 0.75,
   gape: 0.22,

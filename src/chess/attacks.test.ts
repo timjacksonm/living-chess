@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attackMap, controlMap, threats } from "./attacks.ts";
+import { attackMap, attackersOf, controlMap, threats } from "./attacks.ts";
 import { Position, squareNamed } from "./rules.ts";
 
 describe("attackMap", () => {
@@ -38,6 +38,14 @@ describe("threats", () => {
   it("counts a king in check", () => {
     const [king] = threats(new Position("4k3/8/8/8/8/8/8/K3R3 b - - 0 1"));
     expect(king).toMatchObject({ kind: "king", side: "black", undefended: true });
+  });
+});
+
+describe("attackersOf", () => {
+  it("names the enemy pieces that could take a piece, the cheapest first", () => {
+    const position = new Position("4k3/8/2p5/3Q4/8/2n3r1/3P1K2/8 w - - 0 1");
+    expect(attackersOf(position, squareNamed("d5"))).toEqual(["c6", "c3"].map(squareNamed));
+    expect(attackersOf(position, squareNamed("d2"))).toEqual([]);
   });
 });
 

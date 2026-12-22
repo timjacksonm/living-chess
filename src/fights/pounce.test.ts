@@ -20,7 +20,14 @@ function hunted(kind: Kind, from: { x: number; z: number }) {
   } as unknown as BoardView;
   const blood = createBlood(board);
   const script = (function* () {
-    yield* pounce({ hunter: hunter.beast, prey: prey.beast, square, board, blood });
+    yield* pounce({
+      hunter: hunter.beast,
+      prey: prey.beast,
+      square,
+      board,
+      blood,
+      bury: () => true,
+    });
     yield* buried(prey.beast, board);
   })();
   const { limp } = prey.beast;

@@ -200,10 +200,11 @@ class Skin:
         w = np.where(w >= fourth, w, 0)
         self.weights = w / np.maximum(w.sum(1, keepdims=True), 1e-9)
 
-    def tree(self):
-        tree = kdtree.KDTree(len(self.points))
-        for i, p in enumerate(self.points):
-            tree.insert(p, i)
+    def tree(self, keep=None):
+        kept = np.arange(len(self.points)) if keep is None else np.flatnonzero(keep)
+        tree = kdtree.KDTree(len(kept))
+        for i in kept:
+            tree.insert(self.points[i], i)
         tree.balance()
         return tree
 

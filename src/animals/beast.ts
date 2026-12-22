@@ -1,7 +1,8 @@
 import * as THREE from "three/webgpu";
-import { type Act, calm, createAct } from "./act.ts";
+import { type Act, calm, createAct, FEELINGS, type Mood, createMood } from "./act.ts";
 import type { Animal } from "./animal.ts";
-import { between, clamp, ease, lerp } from "./blend.ts";
+import { between, clamp, ease, lerp, turnBetween } from "./blend.ts";
+import { createHeavy } from "./heavy.ts";
 import { type Limp, createLimp } from "./limp.ts";
 import { bendLimb, createRig } from "./rig.ts";
 import { FEET, type FootName, type Species } from "./species.ts";
@@ -10,6 +11,9 @@ const ROAR = 4.6;
 const SHUFFLE = 0.4;
 const CORNER = 0.42;
 const TAIL = 6;
+const TRUMPET = [0.62, 0.62, 0.55, 0.4, 0.2, 0, -0.2, -0.25];
+const COIL = [0.05, 0.15, 0.35, 0.55, 0.7, 0.8, 0.8, 0.7];
+const HEAVY = 0.7;
 const SINK = 0.16;
 const SINKING = 2;
 const RISING = 5;
@@ -24,8 +28,6 @@ const STRETCH = [
 ] as const;
 
 const wrap = (x: number) => x - Math.floor(x);
-const turnBetween = (from: number, to: number) =>
-  Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 interface Foot {
   name: FootName;
@@ -53,6 +55,7 @@ export interface Beast {
   animal: Animal;
   species: Species;
   act: Act;
+  mood: Mood;
   limp: Limp;
   feet: readonly { at: THREE.Vector3; lifted: boolean }[];
   put: (x: number, z: number, heading: number, sitting: boolean) => void;
@@ -67,9 +70,11 @@ export interface Beast {
   plant: () => void;
   release: () => void;
   rise: () => void;
+  stand: (upright: boolean) => void;
   drop: () => void;
   spot: (out: THREE.Vector3) => THREE.Vector3;
   mouth: (out: THREE.Vector3) => THREE.Vector3;
+  at: (bone: string, out: THREE.Vector3) => THREE.Vector3;
   toWorld: (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3;
   roar: () => void;
   perk: () => void;
@@ -98,6 +103,8 @@ export function createBeast(
   const stride = gait.stride * unit;
   const rig = createRig([...animal.bones.values()]);
   const act = createAct();
+  const mood = createMood();
+  const shown = createMood();
   const root = new THREE.Vector3();
   let driven = false;
   let limping = false;
@@ -358,7 +365,7 @@ export function createBeast(
       root.z + (z * c - x * s) * scale,
     );
   };
-  const limp = createLimp(rig, species, {
+  const limp = (unit > HEAVY ? createHeavy : createLimp)(rig, species, {
     heightAt: ground.heightAt,
     toWorld,
     toLocal: (world, out) => intoBody(world, out),
@@ -371,7 +378,7 @@ export function createBeast(
   };
   const liftOf = (foot: Foot) => {
     const held = act.paws[foot.name];
-    return Math.max(foot.lift * (1 - held.weight), held.curl * held.weight);
+    return foot.lift * (1 - held.weight) + held.curl * held.weight;
   };
 
   const supple = 1 - gait.stiff;
@@ -496,6 +503,8 @@ export function createBeast(
   const dangle = (dt: number, beat: number, walk: number, angry: number) => {
     const headTurned = rig.turnOf("head");
     const upright = 2 * Math.atan2(headTurned.z, headTurned.w);
+    const lifted = Math.max(0, shown.trunk, angry * 0.2);
+    const coiled = Math.max(0, -shown.trunk);
     trunkbones.forEach((name, i) => {
       const lag = i * 0.42;
       const loose = 0.3 + i * 0.1;
@@ -511,7 +520,8 @@ export function createBeast(
         (i < 3 ? -upright / 3 : 0) +
           curl * loose -
           speed * 0.03 +
-          angry * (i < 4 ? 0.34 : -0.2) +
+          lifted * (TRUMPET[i] ?? 0) +
+          coiled * (COIL[i] ?? 0) +
           tuck * (i > 1 ? 0.5 : 0),
         0,
         swing * loose,
@@ -549,6 +559,7 @@ export function createBeast(
   };
 
   const pose = (dt: number) => {
+    for (const name of FEELINGS) shown[name] = act[name] + mood[name];
     const s = ease(sit);
     const stand = 1 - s;
     const beat = cycle * Math.PI * 2;
@@ -568,7 +579,8 @@ export function createBeast(
       lerp(
         rig.rest("hips").y -
           (species.hip +
-            (walk * 0.03 * supple + crouch * 0.07 * supple + act.low * 0.2 - dip * supple) * size),
+            (walk * 0.03 * supple + crouch * 0.07 * supple + shown.low * 0.2 - dip * supple) *
+              size),
         seatY,
         s,
       ) +
@@ -576,13 +588,13 @@ export function createBeast(
       Math.sin(beat) * 0.016 * walk * size,
     );
     rig.place("hips", hips);
-    const chestDrop = crouch * 0.1 + act.low * 0.3;
-    const wag = act.wiggle * Math.sin(clock * 15) * 0.09;
+    const chestDrop = crouch * 0.1 + shown.low * 0.3;
+    const wag = shown.wiggle * Math.sin(clock * 15) * 0.09;
     rig.bend(
       "hips",
-      s * trunk[0] - chestDrop * 0.3 + gallop * 0.5 + act.pitch + act.arch * 0.5,
+      s * trunk[0] - chestDrop * 0.3 + gallop * 0.5 + shown.pitch + shown.arch * 0.5,
       Math.sin(beat) * 0.07 * walk + wag,
-      Math.sin(beat) * 0.05 * walk,
+      Math.sin(beat) * 0.05 * walk + shown.lean,
     );
     rig.bend(
       "spine1",
@@ -591,12 +603,12 @@ export function createBeast(
     );
     rig.bend(
       "spine2",
-      s * trunk[2] + inhale * 0.05 - gallop - act.arch * 0.75,
+      s * trunk[2] + inhale * 0.05 - gallop - shown.arch * 0.75,
       -Math.sin(beat) * 0.05 * walk + sway * 0.12,
     );
     rig.bend(
       "chest",
-      s * trunk[3] + inhale * 0.08 - bellow * 0.06 + gallop * 0.5 - act.arch * 0.45,
+      s * trunk[3] + inhale * 0.08 - bellow * 0.06 + gallop * 0.5 - shown.arch * 0.45,
       -Math.sin(beat - 0.4) * 0.04 * walk,
       -Math.sin(beat) * 0.04 * walk,
     );
@@ -627,11 +639,19 @@ export function createBeast(
       drop +
       inhale * 0.34 -
       bellow * 0.2 -
-      act.pitch * 0.8 +
-      act.arch * 0.6 +
+      shown.pitch * 0.8 +
+      shown.arch * 0.6 +
       ease(alert * 2) * 0.16;
-    rig.bend("neck1", s * neck[0] + lift * 0.55 + nod, lookYaw * 0.3);
-    rig.bend("neck2", s * neck[1] + lift * 0.45 + nod, lookYaw * 0.32);
+    rig.bend(
+      "neck1",
+      s * neck[0] + lift * 0.55 + nod + shown.nod * 0.3,
+      lookYaw * 0.3 + shown.turn * 0.35,
+    );
+    rig.bend(
+      "neck2",
+      s * neck[1] + lift * 0.45 + nod + shown.nod * 0.3,
+      lookYaw * 0.32 + shown.turn * 0.35,
+    );
     const level = 0.2;
     rig.bend(
       "head",
@@ -642,16 +662,17 @@ export function createBeast(
         nod * 1.6 +
         inhale * 0.16 +
         bellow * 0.36 +
+        shown.nod * 0.4 +
         shake,
-      lookYaw * 0.38,
+      lookYaw * 0.38 + shown.turn * 0.3,
       shake * 2 + lookYaw * 0.08,
     );
 
     if (act.reach > 0) bite();
 
-    const open = Math.max(act.gape, bellow * (0.86 + Math.sin(clock * 9) * 0.035), inhale * 0.28);
+    const open = Math.max(shown.gape, bellow * (0.86 + Math.sin(clock * 9) * 0.035), inhale * 0.28);
     rig.bend("jaw", species.gape - open * 0.78 - Math.max(0, breath) * 0.006);
-    const angry = Math.max(bellow, act.snarl);
+    const angry = Math.max(bellow, shown.snarl);
     for (const side of ["L", "R"] as const) {
       const sign = side === "L" ? -1 : 1;
       rig.bend(`lip_${side}`, angry * 0.3, 0, 0);
@@ -678,12 +699,12 @@ export function createBeast(
       const idle = Math.sin(clock * 0.9 - lag) * 0.09 + Math.sin(clock * 0.37 - lag * 0.6) * 0.09;
       const swing = (idle + Math.sin(beat - lag) * 0.09 * walk - sway * 0.18) * (0.4 + i * 0.14);
       const name = `tail${String(i)}`;
-      const rise = (i > 4 ? 0.12 : 0) - species.tail.lift - act.tail * (i < 3 ? 0.45 : 0.12);
+      const rise = (i > 4 ? 0.12 : 0) - species.tail.lift - shown.tail * (i < 3 ? 0.45 : 0.12);
       rig.bend(name, Math.sin(clock * 0.7 - lag) * 0.03 + rise, swing * stand);
       trail(name, tailbones[i - 1] ?? tailbones[TAIL - 2], i * curl + idle * 1.6, s);
     }
 
-    if (trunkbones.length > 0) dangle(dt, beat, walk, angry);
+    if (trunkbones.length > 0) dangle(dt, beat, walk, Math.max(bellow * 5, shown.snarl));
 
     const stretch = () =>
       feet.reduce(
@@ -741,6 +762,7 @@ export function createBeast(
     animal,
     species,
     act,
+    mood,
     limp,
     feet,
     put: (x, z, angle, sitting) => {
@@ -757,6 +779,8 @@ export function createBeast(
       root.y = level();
     },
     walkTo: (x, z, angle, haste = 1, way = []) => {
+      if (driven) plant();
+      driven = false;
       goal = { x, z, heading: angle ?? null };
       hurry = haste;
       wantsSit = false;
@@ -785,6 +809,10 @@ export function createBeast(
       wantsSit = false;
       roaring = -1;
     },
+    stand: (upright) => {
+      steadfast = upright;
+      if (upright) wantsSit = false;
+    },
     drop: () => {
       limp.begin();
       limping = true;
@@ -795,6 +823,7 @@ export function createBeast(
       vector.copy(muzzle).applyQuaternion(rig.turnOf("head")).add(rig.at("head"));
       return toWorld(vector, out);
     },
+    at: (bone, out) => toWorld(vector.copy(rig.at(bone)), out),
     toWorld: (x, y, z, out) => toWorld(vector.set(x, y, z), out),
     roar: () => {
       if (roaring < 0) roaring = 0;

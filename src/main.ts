@@ -52,9 +52,13 @@ view.sit("title", facing(), true);
 const [cam, at] = [vector("cam"), vector("at")];
 if (cam && at) view.look(cam, at);
 
-const match = createMatch(stage.scene, board, cast, habits, refresh, (save) => {
-  saved = save;
-  keepGame(save);
+const match = createMatch(stage.scene, board, cast, habits, {
+  changed: refresh,
+  keep: (save) => {
+    saved = save;
+    keepGame(save);
+  },
+  mourn: view.mourn,
 });
 const settle = (wanted: number) => {
   seat = wanted % SEATS.length;
@@ -79,7 +83,10 @@ const hud = createHud(document.body, {
     match.quit();
     view.sit("title", facing());
   },
-  undo: match.undo,
+  undo: () => {
+    match.undo();
+    if (view.isMourning()) settle(seat);
+  },
   hint: match.hint,
   promote: match.promote,
   setPace: (pace) => {
@@ -105,6 +112,7 @@ const ray = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.08);
 const touched = new THREE.Vector3();
+const gaze = new THREE.Vector3();
 const pressed = new THREE.Vector2();
 
 const touch = (event: PointerEvent): number | null => {
@@ -116,6 +124,13 @@ const touch = (event: PointerEvent): number | null => {
   return ray.ray.intersectPlane(floor, touched) ? squareAt(touched.x, touched.z) : null;
 };
 
+canvas.addEventListener("pointermove", (event) => {
+  touch(event);
+  match.notice(ray.ray.intersectPlane(floor, touched) && gaze.copy(touched).setY(0.7));
+});
+canvas.addEventListener("pointerleave", () => {
+  match.notice(null);
+});
 canvas.addEventListener("pointerdown", (event) => {
   pressed.set(event.clientX, event.clientY);
 });

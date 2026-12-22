@@ -21,7 +21,14 @@ function theatre(game: Game) {
     asides.push(script);
   };
   const act = (move: Move): number => {
-    const script = perform(move, { troupe, board, blood, aside });
+    const script = perform(move, {
+      troupe,
+      board,
+      blood,
+      aside,
+      startle: () => undefined,
+      boast: () => undefined,
+    });
     script.next();
     let seconds = 0;
     for (let done = false; !done && seconds < 60; seconds += DT) {

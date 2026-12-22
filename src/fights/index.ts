@@ -1,0 +1,27 @@
+import { clinch } from "./clinch.ts";
+import { dart } from "./dart.ts";
+import { unitOf } from "./duel.ts";
+import { kick } from "./kick.ts";
+import { maul } from "./maul.ts";
+import { pounce } from "./pounce.ts";
+import type { Clash, Script } from "./scene.ts";
+import { trample } from "./trample.ts";
+
+const SMALL = 0.55;
+
+export function fight(clash: Clash): Script {
+  const { hunter, prey } = clash;
+  const small = unitOf(prey) < SMALL * unitOf(hunter);
+  switch (hunter.species.style) {
+    case "cat":
+      return small ? pounce(clash) : clinch(clash);
+    case "ape":
+      return small ? maul(clash) : clinch(clash);
+    case "tusker":
+      return trample(clash);
+    case "hoof":
+      return kick(clash);
+    case "dart":
+      return unitOf(prey) < 1.5 * unitOf(hunter) ? pounce(clash) : dart(clash);
+  }
+}

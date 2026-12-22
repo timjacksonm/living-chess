@@ -74,7 +74,7 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
       occlusion.thickness.value = 1;
       occlusion.samples.value = 10;
       occlusion.useTemporalFiltering = true;
-      const contact = mix(float(1), occlusion.getTextureNode().r, 0.9);
+      const contact = mix(float(1), occlusion.getTextureNode().r, 0.9).max(0.36);
 
       shafts = createShafts(depth, camera, toSun, sunlight, 0.3);
       const haze = vec3(1, 0.84, 0.58).mul(shafts.glow).mul(0.034);

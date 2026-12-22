@@ -191,7 +191,9 @@ def rooted(points, faces, most=40):
 
 class Dressing:
     def __init__(self, skin):
+        ears = [i for i, name in enumerate(skin.order) if name.startswith("ear_")]
         self.skin, self.tree, self.parts = skin, skin.tree(), []
+        self.earless = skin.tree(skin.weights[:, ears].sum(1) < 0.15)
 
     def pin(self, shape, turn, at, scale=1.0, follow=False):
         vertices, faces, uvs, colors = shape.arrays()
@@ -200,7 +202,7 @@ class Dressing:
         a, b, c = (points[faces[:, i]] for i in range(3))
         for i in range(4):
             np.add.at(normal, faces[:, i], np.cross(b - a, c - a))
-        held = nearest(self.skin, self.tree, rooted(points, faces) if follow else np.asarray(at)[None])
+        held = nearest(self.skin, self.earless, rooted(points, faces)) if follow else nearest(self.skin, self.tree, np.asarray(at)[None])
         self.parts.append(
             {
                 "position": points,

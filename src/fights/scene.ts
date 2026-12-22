@@ -12,6 +12,7 @@ export interface Clash {
   square: { x: number; z: number };
   board: BoardView;
   blood: Blood;
+  bury: () => boolean;
 }
 
 export function* over(seconds: number, each: (share: number, dt: number) => void): Script {
@@ -46,6 +47,16 @@ export function* buried(beast: Beast, board: BoardView): Script {
     board.step(at.x, at.z, depthOf(beast, 0.44), 0.4);
   });
   animal.dispose();
+}
+
+export function* mourned(beast: Beast, board: BoardView): Script {
+  const { animal, act, limp } = beast;
+  const { x, z } = limp.point("mid");
+  board.step(x, z, depthOf(beast, 0.5), 1);
+  yield* over(16, (t) => {
+    animal.wear.overgrown = 0.62 * ease(t);
+    act.sink = 0.07 * depthOf(beast, 1) * ease(t);
+  });
 }
 
 export function* grown(beast: Beast, board: BoardView): Script {

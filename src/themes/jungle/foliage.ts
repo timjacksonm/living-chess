@@ -14,6 +14,7 @@ import {
   uv,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
 import { squareCenter } from "../../board/squares.ts";
 import { detail } from "../../render/detail.ts";
@@ -21,7 +22,7 @@ import { swaying } from "../../render/motion.ts";
 import { type JungleAssets, type Placement, shapeOf } from "./assets.ts";
 import type { Influence } from "./influence.ts";
 
-interface Look {
+export interface Look {
   tint: [number, number, number];
   dry?: number;
   shine?: number;
@@ -30,6 +31,12 @@ interface Look {
   sway?: number;
   blooming?: boolean;
   shines?: [number, number, number];
+  tall?: number;
+}
+
+export interface Roaming {
+  spot: THREE.UniformNode<"vec3", THREE.Vector3>;
+  risen: THREE.UniformNode<"float", number>;
 }
 
 const LOOKS: Record<string, Look> = {
@@ -114,6 +121,7 @@ export function plant(
   shape: THREE.BufferGeometry,
   look: Look,
   spots: Placement[],
+  roaming?: Roaming,
 ): THREE.InstancedMesh {
   const { maps } = assets;
   const { time } = influence;
@@ -121,7 +129,8 @@ export function plant(
   spots.forEach(([x, y, z, , , side], i) => {
     roots.set([x, y, z, side], i * 4);
   });
-  const root = instancedBufferAttribute<"vec4">(new THREE.InstancedBufferAttribute(roots, 4));
+  const own = instancedBufferAttribute<"vec4">(new THREE.InstancedBufferAttribute(roots, 4));
+  const root = roaming ? own.add(vec4(roaming.spot, 0)) : own;
   const paint = attribute<"vec4">("color", "vec4");
   const variety = root.x.mul(12.9).add(root.z.mul(78.2)).sin().mul(43758.5).fract();
   const at = uv();
@@ -130,7 +139,7 @@ export function plant(
   const home = root.xz.clamp(-7.95, 7.95);
   const outcast = influence.outcast(home).toVertexStage();
   const wilt = smoothstep(0.45, 1, outcast)
-    .mul(0.55)
+    .mul(roaming ? 0 : 0.55)
     .add(look.dry ?? 0)
     .min(1);
   const grey = dot(base, vec3(0.3, 0.55, 0.15));
@@ -165,7 +174,10 @@ export function plant(
   const grown = smoothstep(0.35, 0.75, wanted.add(variety.sub(0.5).mul(0.35)));
   const lit = influence.glow(root.xz).mul(influence.prey(root.xz).oneMinus());
   const opened = smoothstep(variety.mul(0.55), variety.mul(0.55).add(0.45), lit);
-  const grow = look.blooming ? opened : owner.abs().greaterThan(1.5).select(grown, float(1));
+  const settled = look.blooming ? opened : owner.abs().greaterThan(1.5).select(grown, float(1));
+  const grow = roaming
+    ? smoothstep(variety.mul(0.45), variety.mul(0.45).add(0.55), roaming.risen)
+    : settled;
   if (look.blooming) material.emissiveNode = color.mul(vec3(0.95, 1.1, 0.5)).mul(1.5);
   if (look.shines) {
     const pulse = time.mul(0.7).add(variety.mul(6.28)).sin().mul(0.22).add(0.78);
@@ -192,8 +204,8 @@ export function plant(
   }
   const press = influence.press(root.xz);
   const inside = smoothstep(8.6, 8.4, root.x.abs().max(root.z.abs()));
-  const squash = press.mul(inside).mul(0.78).oneMinus();
-  const local = positionLocal.sub(root.xyz);
+  const squash = roaming ? float(1) : press.mul(inside).mul(0.78).oneMinus();
+  const local = positionLocal.sub(own.xyz);
   const gust = time.mul(0.35).add(root.x.mul(0.25)).add(root.z.mul(0.15)).sin().mul(0.5).add(0.75);
   const phase = paint.w.mul(6.28).add(variety.mul(6.28));
   const flutter = time
@@ -222,7 +234,7 @@ export function plant(
     const lean = Math.sin(x * 37.1 - z * 63.9);
     dummy.scale.set(
       scale * (1 + stretch * 0.14),
-      scale * (1 - stretch * 0.12),
+      scale * (1 - stretch * 0.12) * (look.tall ?? 1),
       scale * (1 + lean * 0.14),
     );
     dummy.updateMatrix();

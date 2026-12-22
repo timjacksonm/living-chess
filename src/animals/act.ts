@@ -22,6 +22,10 @@ export interface Act {
   dive: number;
   whip: number;
   roll: number;
+  nod: number;
+  turn: number;
+  lean: number;
+  trunk: number;
   paws: Record<FootName, PawHold>;
 }
 
@@ -39,6 +43,10 @@ const CALM = {
   dive: 0,
   whip: 0,
   roll: 0,
+  nod: 0,
+  turn: 0,
+  lean: 0,
+  trunk: 0,
 };
 
 export const createAct = (): Act => ({
@@ -53,3 +61,19 @@ export function calm(act: Act) {
   Object.assign(act, CALM);
   for (const paw of Object.values(act.paws)) paw.weight = paw.curl = 0;
 }
+
+export const FEELINGS = [
+  "low",
+  "pitch",
+  "arch",
+  "wiggle",
+  "gape",
+  "snarl",
+  "tail",
+  "nod",
+  "turn",
+  "lean",
+  "trunk",
+] as const;
+export type Mood = Record<(typeof FEELINGS)[number], number>;
+export const createMood = (): Mood => Object.fromEntries(FEELINGS.map((name) => [name, 0])) as Mood;

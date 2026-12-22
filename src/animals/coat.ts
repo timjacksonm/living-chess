@@ -101,7 +101,11 @@ export function createCoat(
   const { size } = species;
   const spot = varying(uniform(model.frame).mul(vec4(positionGeometry, 1)).xyz);
   const patchy = mx_noise_float(spot.mul(26 / size));
-  const clots = patchy.mul(0.42).add(mx_noise_float(spot.mul(80 / size)).mul(0.34));
+  const runs = mx_noise_float(spot.mul(vec3(34 / size, 6 / size, 34 / size)));
+  const clots = patchy
+    .mul(0.34)
+    .add(runs.mul(0.4))
+    .add(mx_noise_float(spot.mul(80 / size)).mul(0.36));
   const bloody = stains
     .map((stain) => {
       const away = length(spot.sub(stain.xyz).mul(vec3(1, 0.62, 1)));
@@ -116,7 +120,11 @@ export function createCoat(
   const changed = (color: THREE.Node<"vec3">) => {
     const wet = mix(
       color,
-      vec3(0.085, 0.002, 0.0015).add(color.mul(vec3(0.16, 0.03, 0.02))),
+      mix(
+        vec3(0.012, 0.0012, 0.001),
+        vec3(0.052, 0.0016, 0.0012),
+        smoothstep(-0.35, 0.3, runs),
+      ).add(color.mul(vec3(0.14, 0.02, 0.014))),
       bloody.mul(0.93),
     );
     const moss = vec3(0.055, 0.095, 0.014).mul(patchy.mul(0.7).add(1));
@@ -141,7 +149,7 @@ export function createCoat(
   if (species.hide > 0) skin.normalNode = bumpMap(data.b.mul(bare), float(species.hide * 6));
   skin.roughnessNode = mix(
     mix(float(0.95), float(0.52 + 0.3 * species.hide), bare),
-    float(0.42),
+    float(0.42 + 0.2 * species.hide),
     bloody,
   );
   skin.specularIntensityNode = mix(float(0.4), float(1), bare);

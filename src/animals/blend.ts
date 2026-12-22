@@ -8,3 +8,6 @@ export const ease = (x: number) => {
 export const between = (a: number, b: number, x: number) => ease((x - a) / (b - a));
 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+export const turnBetween = (from: number, to: number) =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));

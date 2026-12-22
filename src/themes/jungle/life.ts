@@ -6,12 +6,15 @@ import {
   float,
   hash,
   instanceIndex,
+  interleavedGradientNoise,
   length,
   mix,
   mx_noise_float,
   positionLocal,
+  positionView,
   positionViewDirection,
   normalView,
+  screenCoordinate,
   sin,
   smoothstep,
   texture,
@@ -77,6 +80,10 @@ function createButterflies(assets: JungleAssets): Life {
   scales.metalness = 0.15;
   const velvet = new THREE.MeshStandardNodeMaterial({ roughness: 0.8 });
   velvet.colorNode = paint;
+  const clear = smoothstep(1.4, 3.4, positionView.z.negate());
+  scales.maskNode = velvet.maskNode = clear.greaterThan(
+    interleavedGradientNoise(screenCoordinate.xy),
+  );
   const source = shapeOf(assets, "butterfly");
   const make = (shape: THREE.BufferGeometry, material: THREE.Material) => {
     const mesh = new THREE.InstancedMesh(shape, material, count);

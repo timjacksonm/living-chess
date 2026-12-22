@@ -185,7 +185,7 @@ export function* pounce({ hunter, prey, square, board, blood }: Clash): Script {
         .copy(side)
         .multiplyScalar(Math.sign(Math.sin(beat)))
         .setY(0.35);
-      spurt(18, 2.6, spot, 0.5);
+      spurt(Math.round(1080 * dt), 2.6, spot, 0.5);
     } else if (Math.random() < dt * 40) spurt(1, 0.4, spot.set(0, -0.4, 0), 0.4);
     wound.w = lerp(0.17, 0.24, t) * prey.species.size;
     chops.w = lerp(0.11, 0.145, t) * species.size;

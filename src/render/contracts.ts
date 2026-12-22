@@ -1,6 +1,12 @@
 import type * as THREE from "three/webgpu";
 import type { Sunlight } from "./shafts.ts";
 
+export interface Thicket {
+  raise: (square: number, withered: boolean) => void;
+  risen: () => number;
+  part: () => void;
+}
+
 export interface BoardView {
   root: THREE.Object3D;
   toSun: THREE.Vector3;
@@ -10,6 +16,7 @@ export interface BoardView {
   setGlow: (squares: Iterable<number>, prey?: Iterable<number>) => void;
   step: (x: number, z: number, radius: number, weight: number) => void;
   bleed: (x: number, z: number, radius: number, depth: number) => void;
+  thicket: Thicket;
   leaves: THREE.Texture;
   hull: readonly THREE.BufferGeometry[];
   update: (dt: number) => void;

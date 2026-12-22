@@ -153,3 +153,39 @@ export function bendLimb(
   pole.copy(towards).addScaledVector(reach, -towards.dot(reach)).normalize();
   return elbow.copy(root).addScaledVector(reach, along).addScaledVector(pole, out);
 }
+
+export type Limb = (
+  upper: string,
+  lower: string,
+  end: string,
+  tip: string,
+  goal: THREE.Vector3,
+  body: THREE.Quaternion,
+  knee: THREE.Vector3,
+) => void;
+
+export function createLimb(rig: Rig): Limb {
+  const root = new THREE.Vector3();
+  const wrist = new THREE.Vector3();
+  const gap = new THREE.Vector3();
+  const other = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  return (upper, lower, end, tip, goal, body, knee) => {
+    root.copy(rig.at(upper));
+    wrist.subVectors(rig.rest(end), rig.rest(tip)).applyQuaternion(body).add(goal);
+    const joint = bendLimb(
+      root,
+      wrist,
+      rig.rest(upper).distanceTo(rig.rest(lower)),
+      rig.rest(lower).distanceTo(rig.rest(end)),
+      other.copy(knee).applyQuaternion(body),
+    );
+    gap.subVectors(joint, root);
+    rig.aim(upper, other.subVectors(rig.rest(lower), rig.rest(upper)), gap, body);
+    gap.subVectors(wrist, rig.at(lower));
+    rig.aim(lower, other.subVectors(rig.rest(end), rig.rest(lower)), gap, body);
+    turn.copy(rig.turnOf(lower)).slerp(body, 0.4);
+    rig.hold(end, turn);
+    rig.hold(tip, turn);
+  };
+}

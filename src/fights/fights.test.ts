@@ -1,0 +1,104 @@
+import * as THREE from "three/webgpu";
+import { describe, expect, it } from "vitest";
+import { type Kind, DT, KINDS, beastOn, bumpy } from "../animals/testing.ts";
+import { createBlood } from "../render/blood.ts";
+import type { BoardView } from "../render/contracts.ts";
+import { fight } from "./index.ts";
+import { type Script, buried } from "./scene.ts";
+
+const kinds = Object.keys(KINDS) as Kind[];
+const pairs = kinds.flatMap((hunter) => kinds.map((prey) => [hunter, prey] as const));
+
+function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}) {
+  const hunter = beastOn(bumpy, { kind: hunterKind });
+  const prey = beastOn(bumpy, { kind: preyKind });
+  const square = { x: 1, z: 1 };
+  const from = SMALL.has(hunterKind) ? { x: -1, z: 3 } : { x: 1, z: 4.6 };
+  hunter.beast.put(from.x, from.z, Math.PI / 2, false);
+  prey.beast.put(square.x, square.z, -Math.PI / 2, true);
+  const board = {
+    heightAt: bumpy,
+    step: () => undefined,
+    bleed: () => undefined,
+  } as unknown as BoardView;
+  const blood = createBlood(board);
+  const graves: Script[] = [];
+  const bury = () => {
+    if (taken && graves.length === 0) graves.push(buried(prey.beast, board));
+    return taken;
+  };
+  const script = fight({ hunter: hunter.beast, prey: prey.beast, square, board, blood, bury });
+  const hips = new THREE.Vector3();
+  const last = new THREE.Vector3(NaN);
+  const body = new THREE.Vector3();
+  const lying = new THREE.Vector3(NaN);
+  let seconds = 0;
+  let lowest = Infinity;
+  let quickest = 0;
+  let jolt = 0;
+  let bow = 0;
+  script.next();
+  while (seconds < 40) {
+    seconds += dt;
+    if (script.next(dt).done) break;
+    for (const grave of graves) grave.next(dt);
+    hunter.beast.update(dt);
+    prey.beast.update(dt);
+    bow = Math.min(bow, hunter.beast.act.nod, prey.beast.act.nod);
+    hunter.beast.at("hips", hips);
+    lowest = Math.min(lowest, hips.y - bumpy(hips.x, hips.z));
+    if (!Number.isNaN(last.x)) quickest = Math.max(quickest, hips.distanceTo(last) / dt);
+    last.copy(hips);
+    if (!prey.beast.isDown()) continue;
+    body.copy(prey.beast.limp.point("hips"));
+    if (!Number.isNaN(lying.x)) jolt = Math.max(jolt, body.distanceTo(lying) / dt);
+    lying.copy(body);
+  }
+  bury();
+  const rest = hunter.beast.spot(new THREE.Vector3());
+  return { hunter, prey, seconds, lowest, quickest, jolt, bow, rest, square };
+}
+
+const SMALL = new Set<Kind>(["meerkat", "mongoose"]);
+
+describe("a fight", () => {
+  it.each(pairs)("between the %s and the %s has a winner standing by the body", (one, other) => {
+    const { hunter, prey, seconds, lowest, quickest, jolt, rest, square } = fought(one, other);
+    expect(seconds).toBeLessThan(14);
+    expect(prey.beast.isDown()).toBe(true);
+    expect(hunter.beast.isDown()).toBe(false);
+    expect(Math.hypot(rest.x - square.x, rest.z - square.z)).toBeLessThan(1.6);
+    expect(lowest).toBeGreaterThan(0);
+    expect(quickest).toBeLessThan(14);
+    expect(jolt).toBeLessThan(14);
+    expect(Object.values(hunter.beast.act.paws).every((paw) => paw.weight === 0)).toBe(true);
+    expect(hunter.beast.act.air).toBe(0);
+  });
+
+  it.each(["mongoose", "lioness", "okapi", "elephant", "mandrill"] as const)(
+    "of the %s looks the same on slow and fast screens",
+    (killer) => {
+      const [slow, usual, fast] = [1 / 30, DT, 1 / 144].map((dt) =>
+        fought(killer, "okapi", { dt }),
+      );
+      for (const other of [slow!, fast!]) {
+        expect(Math.abs(other.seconds - usual!.seconds)).toBeLessThan(0.6);
+        expect(Math.abs(other.bow - usual!.bow)).toBeLessThan(0.12);
+        expect(other.quickest).toBeLessThan(14);
+      }
+    },
+  );
+
+  it.each(kinds)("leaves the king lying where the %s killed him", (killer) => {
+    const { hunter, prey, lowest, quickest, rest, square } = fought(killer, "lion", {
+      taken: false,
+    });
+    expect(prey.beast.isDown()).toBe(true);
+    expect(prey.beast.act.sink).toBe(0);
+    expect(hunter.beast.act.air).toBe(0);
+    expect(Object.values(hunter.beast.act.paws).every((paw) => paw.weight === 0)).toBe(true);
+    expect(lowest).toBeGreaterThan(0);
+    expect(quickest).toBeLessThan(14);
+    expect(Math.hypot(rest.x - square.x, rest.z - square.z)).toBeLessThan(2.4);
+  });
+});

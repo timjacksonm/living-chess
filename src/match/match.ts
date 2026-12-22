@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu";
 import type { Cast } from "../animals/cast.ts";
 import { pickBody } from "../board/pick.ts";
 import { squareCenter } from "../board/squares.ts";
-import { controlMap } from "../chess/attacks.ts";
+import { attackersOf, controlMap } from "../chess/attacks.ts";
 import { type Game, type SavedGame, createGame, restoreGame } from "../chess/game.ts";
 import { type Opponent, SearchCancelled, createOpponent } from "../chess/opponent.ts";
 import type { Habits } from "../keepsake.ts";
@@ -11,13 +11,20 @@ import { type Script, buried, grown } from "../fights/scene.ts";
 import { createBlood } from "../render/blood.ts";
 import type { BoardView } from "../render/contracts.ts";
 import type { HudState, Pace, Team } from "../ui/hud.ts";
-import { type Stagecraft, perform } from "./moves.ts";
+import { createMoods, gazeAt } from "./moods.ts";
+import { type Stagecraft, execute, perform } from "./moves.ts";
 import { type Actor, createTroupe, frontOf } from "./troupe.ts";
 
 export interface Save {
   team: Team;
   level: number;
   game: SavedGame;
+}
+
+export interface Audience {
+  changed: () => void;
+  keep: (save: Save | null) => void;
+  mourn: (x: number, z: number) => void;
 }
 
 export interface Match {
@@ -28,6 +35,8 @@ export interface Match {
   hint: () => void;
   promote: (kind: PromotionKind | null) => void;
   press: (ray: THREE.Ray, square: number | null) => void;
+  notice: (point: THREE.Vector3 | null) => void;
+  actors: () => readonly Actor[];
   state: () => Omit<HudState, "muted" | "saved">;
   update: (dt: number, camera: THREE.PerspectiveCamera, pixels: number) => void;
 }
@@ -40,6 +49,7 @@ const DRAWS: Record<DrawReason, string> = {
 };
 const LEAST_THOUGHT = 0.9;
 const ASTRAY = 0.3;
+const CURIOUS = 3.4;
 const sideOf = (team: Team): Side => (team === "pride" ? "white" : "black");
 const teamOf = (side: Side): Team => (side === "white" ? "pride" : "outcast");
 
@@ -48,8 +58,7 @@ export function createMatch(
   board: BoardView,
   cast: Cast,
   habits: Habits,
-  changed: () => void,
-  keep: (save: Save | null) => void,
+  { changed, keep, mourn }: Audience,
   opponent: Opponent = createOpponent(),
 ): Match {
   const troupe = createTroupe(scene, cast);
@@ -66,6 +75,12 @@ export function createMatch(
   let thought = 0;
   let onStage: Script | null = null;
   let playing: Move | null = null;
+  let players: (Actor | undefined)[] = [];
+  let noticed: THREE.Vector3 | null = null;
+  const moods = createMoods(
+    troupe,
+    (actor) => players.includes(actor) || actor.square === playing?.to,
+  );
   let asides: Script[] = [];
 
   const craft: Stagecraft = {
@@ -76,6 +91,8 @@ export function createMatch(
       script.next();
       asides.push(script);
     },
+    startle: moods.startle,
+    boast: moods.boast,
   };
 
   const mine = () => sideOf(team);
@@ -105,8 +122,34 @@ export function createMatch(
     phase = "over";
     keep(null);
     const status = game.status();
-    if (status.kind === "checkmate") troupe.kingOf(status.winner)?.beast.roar();
+    if (status.kind === "checkmate") moods.finish(status.winner);
   };
+
+  const heed = () => {
+    moods.read(game.position);
+    const king = game.status().kind === "check" ? troupe.kingOf(game.turn) : undefined;
+    const hunter = king && moods.focusOf(king);
+    if (!hunter) return;
+    king.beast.perk();
+    moods.boast(hunter, false);
+  };
+
+  function* stageMove(move: Move): Script {
+    players = [move.from, move.castling?.rookFrom ?? move.from].map((square) => troupe.at(square));
+    yield* perform(move, craft);
+    heed();
+    const { kind } = game.status();
+    const king = troupe.kingOf(game.turn);
+    if (kind !== "checkmate" || !king) return;
+    const [from] = attackersOf(game.position, king.square);
+    const hunter = from === undefined ? undefined : troupe.at(from);
+    if (!hunter) return;
+    players = [hunter];
+    playing = null;
+    const { x, z } = squareCenter(king.square);
+    mourn(x, z);
+    yield* execute(hunter, king, craft);
+  }
 
   const think = (tries = 2) => {
     if (game.isOver() || game.turn === mine()) return;
@@ -133,12 +176,14 @@ export function createMatch(
     board.setGlow([]);
     board.setControl(controlMap(game.position));
     if (habits.pace === "instant") {
+      asides = [];
       troupe.arrange(game.position.pieces());
+      heed();
       over();
     } else {
-      onStage = perform(move, craft);
-      onStage.next();
       playing = move;
+      onStage = stageMove(move);
+      onStage.next();
     }
     think();
     changed();
@@ -146,7 +191,9 @@ export function createMatch(
 
   const settle = () => {
     onStage = playing = promoting = null;
+    players = [];
     asides = [];
+    board.thicket.part();
     troupe.settle();
   };
 
@@ -159,6 +206,7 @@ export function createMatch(
     phase = "playing";
     troupe.arrange(game.position.pieces());
     board.setControl(controlMap(game.position));
+    heed();
     select(null);
     think();
     over();
@@ -181,31 +229,33 @@ export function createMatch(
   };
 
   const spots = new Map<Actor, THREE.Vector3>();
+  const nearestRival = (actor: Actor) => {
+    const here = actor.beast.animal.group.position;
+    let nearest = Infinity;
+    let rival: Actor | undefined;
+    for (const other of troupe.actors()) {
+      if (other.side === actor.side) continue;
+      const far = other.beast.animal.group.position.distanceTo(here);
+      if (far < nearest) [nearest, rival] = [far, other];
+    }
+    return rival;
+  };
   const watch = () => {
-    const hero = playing ? troupe.at(playing.to) : undefined;
+    const hero = playing ? troupe.at(playing.to) : players[0];
+    const fighting = onStage !== null && playing?.captured !== null;
     for (const actor of troupe.actors()) {
-      let target = hero === actor ? undefined : hero;
-      if (!target) {
-        const here = actor.beast.animal.group.position;
-        let nearest = Infinity;
-        for (const other of troupe.actors()) {
-          if (other.side === actor.side) continue;
-          const far = other.beast.animal.group.position.distanceTo(here);
-          if (far < nearest) [nearest, target] = [far, other];
-        }
-      }
-      if (!target) {
-        actor.beast.watch(null);
+      if (fighting && actor === hero) continue;
+      const gaze = spots.get(actor) ?? new THREE.Vector3();
+      spots.set(actor, gaze);
+      const curious =
+        noticed && !hero && noticed.distanceTo(actor.beast.animal.group.position) < CURIOUS;
+      if (curious && moods.feelingOf(actor) === "calm") {
+        actor.beast.watch(gaze.copy(noticed!));
         continue;
       }
-      const spot = spots.get(actor) ?? new THREE.Vector3();
-      spots.set(actor, spot);
-      const { species, animal } = target.beast;
-      actor.beast.watch(
-        spot
-          .copy(animal.group.position)
-          .setY(species.scale * species.size * species.bulk.tall * 0.8),
-      );
+      const target =
+        (hero === actor ? undefined : hero) ?? moods.focusOf(actor) ?? nearestRival(actor);
+      actor.beast.watch(target ? gazeAt(target, gaze) : null);
     }
     for (const actor of spots.keys()) if (!troupe.actors().includes(actor)) spots.delete(actor);
   };
@@ -247,6 +297,7 @@ export function createMatch(
       if (game.turn !== mine() && game.history.length > 0) game.undo();
       phase = "playing";
       regroup();
+      heed();
       board.setControl(controlMap(game.position));
       keep({ team, level, game: game.save() });
       select(null);
@@ -305,6 +356,10 @@ export function createMatch(
       chosen?.beast.perk();
       select(chosen?.square ?? null);
     },
+    notice: (point) => {
+      noticed = point;
+    },
+    actors: troupe.actors,
     state: () => {
       const status = game.status();
       const taken: Record<Team, HudState["taken"][Team][number][]> = { pride: [], outcast: [] };
@@ -334,6 +389,7 @@ export function createMatch(
       asides = asides.filter((script) => !script.next(swift).done);
       if (onStage?.next(swift).done) {
         onStage = playing = null;
+        players = [];
         over();
         changed();
       }
@@ -342,6 +398,7 @@ export function createMatch(
         play(reply);
       }
       blood.update(swift);
+      moods.update(dt);
       watch();
       for (const beast of troupe.bodies()) {
         beast.update(onStage ? swift : dt);

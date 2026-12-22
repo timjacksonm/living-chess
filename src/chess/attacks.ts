@@ -30,7 +30,7 @@ const GRIP = [0, 1, 0.8, 0.8, 0.55, 0.35, 0.3];
 const OCCUPIED_GRIP = 0.6;
 const CONTEST_SOFTNESS = 0.6;
 
-type AttackVisitor = (side: number, kind: number, target: number) => void;
+type AttackVisitor = (side: number, kind: number, target: number, from: number) => void;
 
 function visitAttacks({ board }: Position, visit: AttackVisitor): void {
   for (let from = 0; from < 64; from++) {
@@ -41,11 +41,12 @@ function visitAttacks({ board }: Position, visit: AttackVisitor): void {
     const base = from * 8;
     if (kind === PAWN) {
       const ahead = from + (side === WHITE ? -8 : 8);
-      if ((from & 7) > 0) visit(side, kind, ahead - 1);
-      if ((from & 7) < 7) visit(side, kind, ahead + 1);
+      if ((from & 7) > 0) visit(side, kind, ahead - 1, from);
+      if ((from & 7) < 7) visit(side, kind, ahead + 1, from);
     } else if (kind === KNIGHT || kind === KING) {
       const { targets, counts } = kind === KNIGHT ? KNIGHT_LEAPS : KING_LEAPS;
-      for (let leap = 0; leap < counts[from]!; leap++) visit(side, kind, targets[base + leap]!);
+      for (let leap = 0; leap < counts[from]!; leap++)
+        visit(side, kind, targets[base + leap]!, from);
     } else {
       const lastDirection = kind === ROOK ? FIRST_DIAGONAL : 8;
       for (
@@ -56,7 +57,7 @@ function visitAttacks({ board }: Position, visit: AttackVisitor): void {
         let target = from;
         for (let left = RAY_LENGTH[base + direction]!; left > 0; left--) {
           target += DIRECTIONS[direction]!;
-          visit(side, kind, target);
+          visit(side, kind, target, from);
           if (board[target] !== 0) break;
         }
       }
@@ -111,4 +112,13 @@ export function controlMap(position: Position): Float32Array {
     }
     return (black - white) / (black + white + CONTEST_SOFTNESS);
   });
+}
+
+export function attackersOf(position: Position, square: number): number[] {
+  const piece = position.board[square]!;
+  const found: { from: number; worth: number }[] = [];
+  visitAttacks(position, (side, kind, target, from) => {
+    if (target === square && side !== piece >> 3) found.push({ from, worth: WORTH[kind]! });
+  });
+  return found.sort((a, b) => a.worth - b.worth).map(({ from }) => from);
 }

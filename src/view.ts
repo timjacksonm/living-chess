@@ -8,6 +8,8 @@ const MIDDLE = [0, -2.4, 0] as const;
 const HOME = new THREE.Vector3(0, -1.7, 0.7);
 const CLEARANCE = 0.75;
 const GLIDE = 2.4;
+const DRIFT = 7.5;
+const GRAVE = { radius: 9.5, phi: 1.12 };
 
 export type Seat = "title" | "chair" | "low" | "side" | "above";
 export const SEATS = ["chair", "low", "side", "above"] as const satisfies readonly Seat[];
@@ -25,6 +27,8 @@ const PLACES: Record<
 export interface View {
   look: (cam: THREE.Vector3, at: THREE.Vector3) => void;
   sit: (seat: Seat, facing: 1 | -1, now?: boolean) => void;
+  mourn: (x: number, z: number) => void;
+  isMourning: () => boolean;
   update: (dt: number) => void;
 }
 
@@ -60,17 +64,31 @@ export function createView(
   const toAt = new THREE.Vector3();
   const offset = new THREE.Vector3();
   let gliding = 1;
+  let glide = GLIDE;
+  let mourning = false;
   controls.addEventListener("start", () => {
     gliding = 1;
+    mourning = false;
     controls.autoRotate = false;
   });
   controls.autoRotateSpeed = -0.12;
 
   const look = (cam: THREE.Vector3, at: THREE.Vector3) => {
     gliding = 1;
+    mourning = false;
     camera.position.copy(cam);
     controls.target.copy(at);
     controls.update();
+  };
+
+  const depart = (seconds: number) => {
+    fromAt.copy(controls.target);
+    from.setFromVector3(camera.position.clone().sub(fromAt));
+    const turn = to.theta - from.theta;
+    to.theta = from.theta + Math.atan2(Math.sin(turn), Math.cos(turn));
+    glide = seconds;
+    gliding = 0;
+    mourning = seconds === DRIFT;
   };
 
   return {
@@ -84,16 +102,20 @@ export function createView(
         look(offset.clone(), toAt.clone());
         return;
       }
-      fromAt.copy(controls.target);
-      from.setFromVector3(camera.position.clone().sub(fromAt));
       to.setFromVector3(offset.sub(toAt));
-      const turn = to.theta - from.theta;
-      to.theta = from.theta + Math.atan2(Math.sin(turn), Math.cos(turn));
-      gliding = 0;
+      depart(GLIDE);
     },
+    mourn: (x, z) => {
+      toAt.set(x, 0.6, z);
+      to.setFromVector3(offset.copy(camera.position).sub(toAt));
+      to.radius = Math.min(to.radius, GRAVE.radius);
+      to.phi = GRAVE.phi;
+      depart(DRIFT);
+    },
+    isMourning: () => mourning,
     update: (dt) => {
       if (gliding < 1) {
-        gliding = Math.min(1, gliding + dt / GLIDE);
+        gliding = Math.min(1, gliding + dt / glide);
         const t = ease(gliding);
         orbit.set(
           THREE.MathUtils.lerp(from.radius, to.radius, t),

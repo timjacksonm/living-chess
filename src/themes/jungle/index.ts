@@ -6,6 +6,7 @@ import { createBlooms, createFoliage } from "./foliage.ts";
 import { createInfluence } from "./influence.ts";
 import { createLife } from "./life.ts";
 import { createLight, createSurroundings } from "./light.ts";
+import { createThicket } from "./thicket.ts";
 import { createWater, createWaterfall } from "./water.ts";
 import type { BoardView } from "../../render/contracts.ts";
 
@@ -23,6 +24,7 @@ export async function createJungle(
   const light = createLight(influence.sun, canopy);
   const life = createLife(assets, influence, canopy.sunlight);
   const blooms = createBlooms(assets, influence);
+  const undergrowth = createThicket(assets, influence);
   let tick = 0;
   const root = new THREE.Group();
   root.add(
@@ -36,6 +38,7 @@ export async function createJungle(
     light.group,
     life.group,
     blooms,
+    undergrowth.group,
   );
   scene.add(root);
   return {
@@ -43,6 +46,7 @@ export async function createJungle(
     toSun: influence.sun,
     sunlight: canopy.sunlight,
     heightAt: assets.heightAt,
+    thicket: undergrowth.thicket,
     leaves: assets.maps.leaf_albedo,
     hull: ["field", "island", "underside"].map((name) => shapeOf(assets, name)),
     setControl: influence.setControl,
@@ -58,6 +62,7 @@ export async function createJungle(
       light.sun.shadow.needsUpdate = tick % 2 === 0;
       tick += 1;
       blooms.visible = tick < 4 || influence.isGlowing();
+      undergrowth.update(dt);
       life.update(dt, influence.time.value);
     },
   };
