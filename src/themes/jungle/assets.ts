@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { thinning } from "../../render/thin.ts";
 
 const BASE = `${import.meta.env.BASE_URL}assets/jungle/`;
 
@@ -124,6 +125,7 @@ export async function loadJungle(onProgress: (share: number) => void): Promise<J
     track(
       fetch(`${BASE}placements.json`).then((response) => response.json() as Promise<PlacementFile>),
     ),
+    thinning,
   ]);
 
   const shapes = new Map<string, THREE.Mesh>();

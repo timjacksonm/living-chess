@@ -5,15 +5,15 @@ import { nextPace } from "./words.ts";
 
 const LEAVE_PATIENCE = 4000;
 
-export function makeControl(icon: Icon, label: string, onClick: () => void) {
+function makeControl(icon: Icon, label: string, onClick: () => void) {
   const drawing = drawIcon(icon);
-  const tip = make("span", "tip", label);
-  const button = makeButton("control", onClick, drawing, tip);
+  const name = make("span", "name", label);
+  const button = makeButton("control", onClick, drawing, name);
   return {
     button,
     set(next: Icon, text: string) {
       redrawIcon(drawing, next);
-      setText(tip, text);
+      setText(name, text);
     },
     enable(enabled: boolean) {
       setAttribute(button, "aria-disabled", String(!enabled));
@@ -23,21 +23,21 @@ export function makeControl(icon: Icon, label: string, onClick: () => void) {
 
 function makeLeave(quit: () => void, say: (text: string) => void): HTMLButtonElement {
   let timer = 0;
-  const leave = makeControl("leave", "Leave", () => {
+  const leave = makeControl("leave", "Leave the game", () => {
     if (leave.button.classList.contains("asking")) {
       calm();
       quit();
       return;
     }
     leave.button.classList.add("asking");
-    leave.set("leave", "Leave the game?");
+    leave.set("leave", "Really leave?");
     say("Leave the game? Press again to leave.");
     timer = window.setTimeout(calm, LEAVE_PATIENCE);
   });
   const calm = () => {
     window.clearTimeout(timer);
     leave.button.classList.remove("asking");
-    leave.set("leave", "Leave");
+    leave.set("leave", "Leave the game");
   };
   leave.button.addEventListener("blur", calm);
   leave.button.addEventListener("keydown", (event) => {
@@ -46,21 +46,13 @@ function makeLeave(quit: () => void, say: (text: string) => void): HTMLButtonEle
   return leave.button;
 }
 
-export function createControls(
-  actions: HudActions,
-  toggleMoves: () => boolean,
-  say: (text: string) => void,
-) {
+export function createControls(actions: HudActions, say: (text: string) => void) {
   let pace: Pace = "calm";
   let muted = false;
-  const moves = makeControl("moves", "Moves", () => {
-    setAttribute(moves.button, "aria-expanded", String(toggleMoves()));
-  });
-  moves.button.setAttribute("aria-expanded", "false");
-  const undo = makeControl("undo", "Take back", () => {
+  const undo = makeControl("undo", "Take back a move", () => {
     actions.undo();
   });
-  const hint = makeControl("hint", "Hint", () => {
+  const hint = makeControl("hint", "Show a hint", () => {
     actions.hint();
   });
   const view = makeControl("view", "Turn the view", () => {
@@ -75,7 +67,6 @@ export function createControls(
   const element = make(
     "div",
     "controls",
-    moves.button,
     undo.button,
     hint.button,
     view.button,

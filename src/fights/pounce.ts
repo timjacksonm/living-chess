@@ -1,71 +1,69 @@
 import * as THREE from "three/webgpu";
 import { GRAVITY } from "../animals/limp.ts";
 import { between, ease, lerp } from "../animals/blend.ts";
-import { FLIGHT, createDuel, grip, leap, stalk } from "./duel.ts";
+import { FLIGHT, type Duel, createDuel, grip, leap, stalk } from "./duel.ts";
 import { type Clash, type Script, over, wounded } from "./scene.ts";
 
 const REACH = 2;
 const LANDING = 1.24;
 const DIVE = -0.35;
-const ASTRIDE = 0.14;
-const GIRTH = 0.18;
+const CORNER = 0.92;
+const NEARBY = 0.4;
 
 export function* pounce(clash: Clash): Script {
   const duel = createDuel(clash);
-  const { hunter, prey, unit, preyUnit, way, side, there } = duel;
-  const { square, board, blood } = clash;
+  const { hunter, prey, unit, way, side, there, board } = duel;
   const { act, species } = hunter;
-  const { size } = species;
-  const spot = new THREE.Vector3();
   const grips = [grip(), grip()] as const;
-  const paws = [
-    ["foreL", -1],
-    ["foreR", 1],
-  ] as const;
 
   yield* stalk(duel, { stop: REACH * unit, turn: Math.PI, low: 0.55, lands: LANDING * unit });
   hunter.say("threat");
-  for (const [i, [, sign]] of paws.entries())
-    grips[i as 0 | 1].at
-      .copy(there)
-      .addScaledVector(side, sign * ASTRIDE * unit)
-      .setY(there.y + 0.42 * preyUnit);
   const end = there.clone().addScaledVector(way, -LANDING * unit);
+  for (const [i, name] of ["fingers_L", "fingers_R"].entries()) {
+    const rest = hunter.animal.restOf(name);
+    const { at } = grips[i as 0 | 1];
+    at.copy(end)
+      .addScaledVector(way, rest.x * species.scale)
+      .addScaledVector(side, rest.z * species.scale);
+    at.y = board.heightAt(at.x, at.z);
+  }
   yield* leap(duel, { end, seconds: FLIGHT, height: 0.3 * unit, lands: -0.16, grips });
-  const { facing } = duel;
 
-  const clasp = (at: THREE.Vector3, sign: number) => {
-    const rise = (GIRTH * preyUnit) ** 2 - (ASTRIDE * unit) ** 2;
-    at.addScaledVector(side, sign * ASTRIDE * unit);
-    at.y += Math.sqrt(Math.max(0, rise));
-  };
   prey.say("scream");
   prey.drop();
-  const { limp } = prey;
   for (const name of ["chest", "neck", "mid", "skull"] as const)
-    limp.shove(name, way.x * 2.2, -3.4, way.z * 2.2);
+    prey.limp.shove(name, way.x * 2.2, -3.4, way.z * 2.2);
   board.step(there.x, there.z, 0.4 * unit, 1);
+  act.air = 0;
+  act.pitch = -0.16;
+  yield* savage(duel, duel.chased ? duel.there.clone() : duel.square);
+}
+
+export function* savage(duel: Duel, bed: Clash["square"]): Script {
+  const { hunter, prey, unit, preyUnit, way, side, there, square, board, blood, facing } = duel;
+  const { act, species } = hunter;
+  const { size } = species;
+  const { limp } = prey;
+  const spot = new THREE.Vector3();
+  const start = { pitch: act.pitch, low: act.low, gape: act.gape };
   const pinned = limp.point("chest").clone();
   const down = board.heightAt(there.x, there.z) + 0.17 * preyUnit;
   const throat = new THREE.Vector3();
   act.aim.copy(limp.point("neck"));
   yield* over(0.62, (t, dt) => {
-    act.air = 0;
-    act.pitch = -0.16 * (1 - ease(t * 2));
-    act.low = 0.55 + 0.4 * between(0, 0.3, t);
+    act.pitch = start.pitch * (1 - ease(t * 2));
+    act.low = lerp(start.low, 0.95, between(0, 0.3, t));
     pinned.y += (down - pinned.y) * (1 - Math.exp(-dt * 26));
     limp.hold("chest", pinned);
     limp.update(dt, 1 - t * 0.35);
-    for (const [name, sign] of paws)
-      clasp(
-        act.paws[name].at.lerpVectors(limp.point("chest"), limp.point("mid"), sign * 0.3),
-        sign,
-      );
+    for (const paw of Object.values(act.paws)) {
+      paw.weight = Math.min(paw.weight, 1 - between(0, 0.1, t));
+    }
     throat.lerpVectors(limp.point("neck"), limp.point("skull"), 0.35);
     act.aim.lerp(throat, 1 - Math.exp(-dt * 16));
     act.reach = between(0.12, 0.85, t);
     act.dive = DIVE * act.reach;
-    act.gape = lerp(0.8, 1, ease(t * 3));
+    act.gape = lerp(start.gape, 1, ease(t * 3));
   });
 
   const wound = prey.animal.wear.stains[0];
@@ -82,7 +80,7 @@ export function* pounce(clash: Clash): Script {
   spot.set(0, 0.9, 0).addScaledVector(way, 0.4);
   hunter.mouth(jaws);
   spurt(190, 2.3, spot, 0.95);
-  wounded(clash, "bite", jaws);
+  wounded(duel, "bite", jaws);
   yield* over(0.26, (t, dt) => {
     act.gape = lerp(1, 0.34, ease(t * 1.8));
     limp.hold("chest", pinned);
@@ -108,7 +106,6 @@ export function* pounce(clash: Clash): Script {
     act.dive = lerp(DIVE, 0.05, up);
     act.whip = Math.cos(beat) * 0.42 * shaking;
     act.roll = Math.sin(beat) * 0.4 * shaking;
-    for (const [name] of paws) act.paws[name].weight = 1 - between(0, 0.22, t);
     hunter.mouth(jaws);
     limp.hold("neck", jaws);
     limp.update(dt, 0.4 * (1 - between(0, 0.45, t)));
@@ -123,7 +120,7 @@ export function* pounce(clash: Clash): Script {
     chops.w = lerp(0.11, 0.145, t) * species.size;
   });
 
-  const corner = cornerPast(clash.chased ? there : square, way, side);
+  const corner = cornerPast(bed, duel.chased ? NEARBY : CORNER, way, side);
   const back = hunter.toWorld(
     0.98 * size,
     0.72 * size,
@@ -182,13 +179,14 @@ export function* pounce(clash: Clash): Script {
 
 function cornerPast(
   { x, z }: { x: number; z: number },
+  off: number,
   way: THREE.Vector3,
   side: THREE.Vector3,
 ): { x: number; z: number; lean: number } {
   let best = { x, z, lean: 1 };
   let score = -Infinity;
-  for (const dx of [-0.92, 0.92]) {
-    for (const dz of [-0.92, 0.92]) {
+  for (const dx of [-off, off]) {
+    for (const dz of [-off, off]) {
       const aside = side.x * dx + side.z * dz;
       const good = Math.abs(aside) + 0.6 * (way.x * dx + way.z * dz);
       if (good <= score) continue;

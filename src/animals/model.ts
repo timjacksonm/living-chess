@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { MeshoptSimplifier } from "meshoptimizer/simplifier";
+import { thinned, thinning } from "../render/thin.ts";
 
 const THINNING = { skin: 0.22, hard: 0.14, dress: 0.3 };
 export const PARTS = ["skin", "mane", "tuft", "whiskers", "eyes", "hard", "dress"] as const;
@@ -33,22 +33,6 @@ async function loadMap(url: string, colorSpace: string): Promise<THREE.Texture> 
   map.anisotropy = 8;
   map.needsUpdate = true;
   return map;
-}
-
-function thinned(shape: THREE.BufferGeometry, share: number): THREE.BufferGeometry {
-  const position = shape.getAttribute("position");
-  const index = shape.getIndex();
-  if (!index) throw new Error("the shape has no index");
-  const points = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++)
-    points.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3);
-  const target = Math.floor((index.count * share) / 3) * 3;
-  const [kept] = MeshoptSimplifier.simplify(new Uint32Array(index.array), points, 3, target, 0.02);
-  const thin = new THREE.BufferGeometry();
-  for (const [name, attribute] of Object.entries(shape.attributes))
-    thin.setAttribute(name, attribute);
-  thin.setIndex(new THREE.BufferAttribute(kept, 1));
-  return thin;
 }
 
 function metresAcross(shape: THREE.BufferGeometry): number {
@@ -96,7 +80,7 @@ export async function loadAnimal(
     counted(loader.loadAsync(`${base}${name}.glb`)),
     counted(loadMap(`${base}${name}_albedo.webp`, THREE.SRGBColorSpace)),
     counted(loadMap(`${base}${name}_coat.webp`, THREE.NoColorSpace)),
-    MeshoptSimplifier.ready,
+    thinning,
   ]);
   const found = new Map<string, THREE.BufferGeometry>();
   let skeleton: THREE.Skeleton | null = null;

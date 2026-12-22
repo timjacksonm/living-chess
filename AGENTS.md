@@ -91,7 +91,7 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   `heightAt(x, z)` reads it, for feet and anything else that stands on the ground.
 - `influence.ts` holds what the board reacts to: who controls each square (-1 Pride to 1 Outcasts), the
   glow of legal squares, footprints and ripples. Shaders read it by world position.
-- Frames are smoothed over time (`TAAUNode`), which needs true motion for every pixel. A rooted thing with
+- Frames are smoothed over time (`steady.ts`), which needs true motion for every pixel. A rooted thing with
   its own `positionNode`, such as a plant, wraps it in `swaying` (`src/render/motion.ts`). That throws
   away instance and skinning motion, so never use it on anything that travels, animals included. Sprites
   and other transparent things set `mrtNode` to `leavesNoMotion`.
@@ -99,14 +99,18 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   rest inside `If`, reading textures with `detailWithin` and gradients taken outside the branch. Sampling
   every layer everywhere made the frame twice as slow.
 - The glow of the plants below is baked into the rock's `glow` attribute when it loads (`glow.ts`).
-- `pacer.ts` starts at the screen's full sharpness, steps down only when frames run slow, and tries
-  stepping back up after a calm spell. Fix a slow
-  frame before lowering the sharpness: the picture has to stay crisp. Drawing the scene smaller and letting
-  `TAAUNode` scale it up saves little and leaves speckled edges on everything that moves.
-- With 32 animals a frame takes about 14 ms at sharpness 1, 17 at 1.25, 20 at 1.5 and 30 at 2 on an M3 Pro, and an
-  endgame costs the same: the animals are nearly free. The cost is spread evenly over the jungle's pixels, with
-  about 6 ms that no sharpness changes. Occlusion, shafts and shadows take 1 to 2 ms each, so fewer samples buy
-  almost nothing.
+- The canvas always has the screen's full resolution (up to 2 per point). `pacer.ts` lowers only the size the
+  scene is drawn at (`stage.setDetail`, 1 down to 0.5) when frames run slow, and `steady.ts` rebuilds the
+  full picture from the last frames. Never lower the canvas's own resolution: the browser stretches it back
+  up and everything turns soft.
+- `steady.ts` replaces the resolve shader of three's `TAAUNode` and keeps its jitter and history. Three's own
+  version locks old pixels at every edge in brightness, which leaves specks behind on moving stripes and
+  shadows, and reads the last frame with a soft filter, which blurs whatever moves. Judge a change to it on
+  a walking okapi and a turning camera, enlarged, never on a still picture.
+- With 32 animals a frame takes about 24 ms at detail 1, 18 at 0.75, 16 at 0.625 and 14 at 0.5 on an M3 Pro
+  at 3024 × 1964. Time it the way the game runs, with two frames under way: waiting for the graphics chip
+  after every frame adds 2 ms that players never see. Animals and plants take 4 ms each, occlusion and
+  shafts 1 ms each. From far away the plants use thinner shapes (`thin.ts`).
 - `VEIL` in `stage.ts` thins the haze in front of anything solid. The shafts belong to the black around the
   board; over the pieces they wash the picture out. Check a change to the light from all four seats.
 - The canopy is never drawn. `canopy.ts` bakes it once into a soft light mask. `sunlight(point)` reads it for
@@ -214,8 +218,9 @@ src/render/blood.ts        flying drops, which stain the board where they land
 - `match.point` finds what a click would act on right now and lights it: the stone through `board.setChosen`
   and the animal through `wear.lit`. Nothing lights up that a click would ignore, and `press` uses the same
   `goalAt` and `ownAt`, so the two can't disagree.
-- The screen stays empty while you play. The controls, the losses and the status text show only while the
-  dock in the corner is open (`createDock` in `ui/playing.ts`); check is the one word that shows by itself.
+- The screen stays empty while you play. Whose turn it is, the controls, the losses and the moves are all in
+  the drawer behind the menu button in the top right corner (`createDrawer` in `ui/playing.ts`); check is the
+  one word that shows by itself.
 - Pieces of one breed share materials. Anything that differs per piece (blood, moss, fur layers, wind) lives
   in its `Wear` and reaches the shader with `onObjectUpdate`. The materials outlive every piece, so an
   animal that leaves the board needs `dispose()`, or the renderer keeps its bones and buffers.
@@ -229,7 +234,9 @@ src/render/blood.ts        flying drops, which stain the board where they land
   there, never at a bone. `act.perch` raises the ground under an animal that stands on a body. `release` hands the
   body back.
 - Get a hunter's distance from `duel.standoff` or `duel.build`, never from a fixed number: an arm that is too short
-  hangs in the air. `fights.test.ts` measures every paw in every kill, against its grip and from frame to frame.
+  hangs in the air. `fights.test.ts` measures every paw in every kill, against its target and from frame to frame.
+- Only jaws hold on. A forepaw strikes through `swipe` (`fights/swipe.ts`), which swings past the target and
+  returns to the chest; a paw that rests on the other animal looks like a hug, and a test fails it.
 - `Clash.hurry` is how fast the hunter comes. From `SPRINT` up, `stalk` skips the halt: a cat coils, runs and leaps
   out of the run. Each species' top speed is `gait.dash`, and the lioness gallops with `gait.sprint`.
 - `fight` (`src/fights/index.ts`) picks the script from the hunter's `style` and how big the prey is. `fights.test.ts`

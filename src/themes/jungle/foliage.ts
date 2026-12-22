@@ -19,8 +19,14 @@ import {
 import { squareCenter } from "../../board/squares.ts";
 import { detail } from "../../render/detail.ts";
 import { swaying } from "../../render/motion.ts";
+import { thinned } from "../../render/thin.ts";
 import { type JungleAssets, type Placement, shapeOf } from "./assets.ts";
 import type { Influence } from "./influence.ts";
+
+const THIN = 0.3;
+const COARSE = 0.06;
+const FAR = 9;
+const NEAREST = new THREE.Box3(new THREE.Vector3(-9, -1, -9), new THREE.Vector3(9, 1, 9));
 
 export interface Look {
   tint: [number, number, number];
@@ -72,15 +78,38 @@ const LOOKS: Record<string, Look> = {
   daisy: { tint: [1.05, 1.02, 0.95], shadow: false, sway: 0.5 },
 };
 
-export function createFoliage(assets: JungleAssets, influence: Influence): THREE.Group {
+export function createFoliage(
+  assets: JungleAssets,
+  influence: Influence,
+): { group: THREE.Group; face: (camera: THREE.Camera) => void } {
   const group = new THREE.Group();
+  const plants: {
+    mesh: THREE.InstancedMesh;
+    whole: THREE.BufferGeometry;
+    thin: THREE.BufferGeometry;
+  }[] = [];
   for (const [name, spots] of Object.entries(assets.placements)) {
     const kind = name.replace(/_\d+$/, "");
     const look = LOOKS[kind];
     if (!look) throw new Error(`no look for ${kind}`);
-    group.add(plant(assets, influence, shapeOf(assets, name), look, spots));
+    const whole = shapeOf(assets, name);
+    const mesh = plant(assets, influence, whole, look, spots);
+    plants.push({ mesh, whole, thin: thinned(whole, THIN, COARSE) });
+    group.add(mesh);
   }
-  return group;
+  const eye = new THREE.Vector3();
+  let far = false;
+  return {
+    group,
+    face: (camera) => {
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      const away = NEAREST.distanceToPoint(eye);
+      const now = away > (far ? FAR - 1 : FAR);
+      if (now === far) return;
+      far = now;
+      for (const { mesh, whole, thin } of plants) mesh.geometry = far ? thin : whole;
+    },
+  };
 }
 
 export function createBlooms(assets: JungleAssets, influence: Influence): THREE.InstancedMesh {

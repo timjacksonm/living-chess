@@ -21,11 +21,12 @@ import {
 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
-import { taau } from "three/addons/tsl/display/TAAUNode.js";
 import { crispen } from "./crispen.ts";
+import { steadied } from "./steady.ts";
 import { type Shafts, type Sunlight, createShafts } from "./shafts.ts";
 
 const VEIL = 0.3;
+const OCCLUSION = 0.36;
 const normalsFromDepth = null as unknown as THREE.Node;
 
 export interface Stage {
@@ -34,6 +35,8 @@ export interface Stage {
   camera: THREE.PerspectiveCamera;
   compose: (toSun: THREE.Vector3, beams: Sunlight) => void;
   setPixelRatio: (ratio: number) => void;
+  detail: () => number;
+  setDetail: (share: number) => void;
   resize: (width: number, height: number) => void;
   render: (time: number) => void;
 }
@@ -55,6 +58,8 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   const pipeline = new THREE.RenderPipeline(renderer);
   pipeline.outputColorTransform = false;
   let shafts: Shafts | null = null;
+  let detail = 1;
+  let refine: (share: number) => void = () => undefined;
 
   return {
     renderer,
@@ -70,20 +75,26 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
       const motion = scenePass.getTextureNode("velocity");
 
       const occlusion = ao(depth, normalsFromDepth, camera);
-      occlusion.resolutionScale = 0.36;
       occlusion.radius.value = 0.7;
       occlusion.thickness.value = 1;
       occlusion.samples.value = 10;
       occlusion.useTemporalFiltering = true;
       const contact = mix(float(1), occlusion.getTextureNode().r, 0.9).max(0.36);
 
-      shafts = createShafts(depth, camera, toSun, beams, 0.3);
+      shafts = createShafts(depth, camera, toSun, beams);
       const open = depth.sample(screenUV).r.greaterThanEqual(1).select(float(1), float(VEIL));
       const haze = vec3(1, 0.67, 0.31).mul(shafts.glow).mul(open).mul(0.17);
       const lit = color.rgb.mul(contact).add(haze);
 
       const small = rtt(vec4(lit, 1));
-      const steady = taau(small, depth, motion, camera);
+      const steady = steadied(small, depth, motion, camera);
+      refine = (share) => {
+        scenePass.setResolutionScale(share);
+        small.setResolutionScale(share);
+        occlusion.resolutionScale = OCCLUSION * share;
+        shafts?.setDetail(share);
+      };
+      refine(detail);
       const inner = screenUV.clamp(vec2(2).div(screenSize), vec2(1).sub(vec2(2).div(screenSize)));
       const picture = steady.getTextureNode();
       const glow = bloom(picture.sample(inner), 0.22, 0.4, 1);
@@ -107,6 +118,11 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
     },
     setPixelRatio: (ratio) => {
       renderer.setPixelRatio(ratio);
+    },
+    detail: () => detail,
+    setDetail: (share) => {
+      detail = share;
+      refine(share);
     },
     resize: (width, height) => {
       renderer.setSize(width, height, false);

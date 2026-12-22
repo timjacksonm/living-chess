@@ -1,6 +1,6 @@
 import type { Spot } from "../board/paths.ts";
+import { brawl } from "./brawl.ts";
 import { chase } from "./chase.ts";
-import { clinch } from "./clinch.ts";
 import { dart } from "./dart.ts";
 import { defy } from "./defy.ts";
 import { unitOf } from "./duel.ts";
@@ -17,9 +17,9 @@ export function fight(clash: Clash): Script {
   const small = unitOf(prey) < SMALL * unitOf(hunter);
   switch (hunter.species.style) {
     case "cat":
-      return small ? pounce(clash) : clinch(clash);
+      return small ? pounce(clash) : brawl(clash);
     case "ape":
-      return small ? maul(clash) : clinch(clash);
+      return small ? maul(clash) : brawl(clash);
     case "tusker":
       return trample(clash);
     case "hoof":

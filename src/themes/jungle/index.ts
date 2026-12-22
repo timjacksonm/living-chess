@@ -29,6 +29,7 @@ export async function createJungle(
   const light = createLight(influence.sun, canopy);
   const life = createLife(assets, influence, canopy.sunlight);
   const blooms = createBlooms(assets, influence);
+  const foliage = createFoliage(assets, influence);
   const undergrowth = createThicket(assets, influence);
   let tick = 0;
   const root = new THREE.Group();
@@ -39,7 +40,7 @@ export async function createJungle(
     createBones(assets),
     createWater(assets, influence),
     createWaterfall(assets, influence),
-    createFoliage(assets, influence),
+    foliage.group,
     light.group,
     life.group,
     blooms,
@@ -64,6 +65,7 @@ export async function createJungle(
       influence.splash(x, z, weight);
     },
     bleed: influence.bleed,
+    face: foliage.face,
     update: (dt) => {
       influence.update(renderer, dt);
       canopy.update(influence.time.value, dt);

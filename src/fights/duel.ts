@@ -122,7 +122,8 @@ export function createDuel(clash: Clash): Duel {
     measure: () => {
       const { here, there, side } = duel;
       hunter.spot(here);
-      if (!prey.isDown()) prey.spot(there);
+      if (prey.isDown()) there.copy(limp.point("chest"));
+      else prey.spot(there);
       duel.facing = headingTo(here, there);
       way.set(Math.cos(duel.facing), 0, -Math.sin(duel.facing));
       side.set(-way.z, 0, way.x);

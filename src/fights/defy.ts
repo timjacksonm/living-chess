@@ -4,6 +4,7 @@ import { between, clamp, ease, lerp, turnBetween } from "../animals/blend.ts";
 import type { Beast } from "../animals/beast.ts";
 import { type Duel, createDuel, unitOf } from "./duel.ts";
 import type { Clash, Script } from "./scene.ts";
+import { guard, swipe } from "./swipe.ts";
 
 const FORES = [
   ["foreL", -1],
@@ -17,13 +18,14 @@ const SCRATCH = 0.075;
 const CHARGE = 5;
 const REACH = 0.94;
 const YIELD = 0.2;
+const SWITCH = 0.46;
 
 interface Blow {
   seconds: number;
   hits: readonly number[];
   noise: "bite" | "crack";
   reach: number;
-  show: (t: number, duel: Duel, target: THREE.Vector3) => void;
+  show: (t: number, duel: Duel, target: THREE.Vector3, dt: number) => void;
 }
 
 const spot = new THREE.Vector3();
@@ -41,60 +43,32 @@ const before = ({ prey }: Duel, x: number, y: number, z: number) => {
   return prey.toWorld(x * size, y * size, z * size, spot);
 };
 
-const SWIPES: Blow = {
-  seconds: 1.15,
-  hits: [0.36, 0.74],
+const swipes = (rear: number, reach: number): Blow => ({
+  seconds: 1.3,
+  hits: [0.32, 0.77],
   noise: "crack",
-  reach: 1.12,
-  show: (t, duel, target) => {
-    const { act } = duel.prey;
-    const up = between(0, 0.2, t) * (1 - between(0.86, 1, t));
-    act.pitch = 0.26 * up;
+  reach,
+  show: (t, duel, target, dt) => {
+    const { prey } = duel;
+    const { act } = prey;
+    const { arm } = duel.build(prey);
+    const up = between(0, 0.16, t) * (1 - between(0.86, 1, t));
+    const later = t >= SWITCH;
+    const share = later ? (t - SWITCH) / (1 - SWITCH) : t / SWITCH;
+    const [name, other] = later ? (["foreR", "foreL"] as const) : (["foreL", "foreR"] as const);
+    const sign = later ? 1 : -1;
+    const back = between(0, 0.4, share) * (1 - between(0.44, 0.6, share));
+    const through = between(0.46, 0.64, share) * (1 - between(0.72, 1, share));
+    act.pitch = (rear + 0.06 * back - 0.1 * through) * up;
+    act.turn = sign * (-0.28 * back + 0.32 * through);
     act.gape = 0.85 * up;
     act.snarl = 1;
-    act.low = 0.25 * (1 - up);
-    act.turn = 0.3 * Math.sin(t * Math.PI * 2) * up;
-    for (const [i, [name, sign]] of FORES.entries()) {
-      const from = i * 0.38;
-      const raised = between(from, from + 0.22, t);
-      const across = between(from + 0.24, from + 0.5, t);
-      const held = raised * (1 - between(from + 0.46, from + 0.6, t));
-      const hand = paw(duel, name);
-      hand.at
-        .copy(before(duel, 0.72, 1.02, sign * 0.42))
-        .lerp(target, Math.sin(Math.PI * Math.min(across, 0.5)))
-        .addScaledVector(duel.side, sign * lerp(0, 0.3, between(0.5, 1, across)) * duel.preyUnit);
-      hand.weight = held;
-      hand.curl = 0.6 * (1 - across);
-    }
+    act.low = 0.25 * (1 - up) + 0.15 * through;
+    swipe(prey, name, share, target, arm);
+    guard(prey, other, target, arm, 1 - Math.exp(-dt * 14));
+    paw(duel, name).weight = paw(duel, other).weight = up;
   },
-};
-
-const SLAM: Blow = {
-  seconds: 0.95,
-  hits: [0.6],
-  noise: "bite",
-  reach: 1.05,
-  show: (t, duel, target) => {
-    const { act } = duel.prey;
-    const up = between(0, 0.36, t) * (1 - between(0.44, 0.62, t));
-    const down = between(0.44, 0.62, t) * (1 - between(0.82, 1, t));
-    act.pitch = 0.6 * up;
-    act.gape = between(0, 0.2, t) * (1 - 0.7 * between(0.56, 0.66, t));
-    act.snarl = 1;
-    act.low = 0.3 * down;
-    act.reach = 0.7 * down;
-    act.aim.copy(target);
-    for (const [name, sign] of FORES) {
-      const hand = paw(duel, name);
-      hand.at
-        .copy(before(duel, lerp(0.6, 0.98, down), lerp(1.05, 0.34, down), sign * 0.16))
-        .lerp(target, 0.4 * down);
-      hand.weight = between(0, 0.16, t) * (1 - between(0.8, 0.98, t));
-      hand.curl = 0.7 * up;
-    }
-  },
-};
+});
 
 const GORE: Blow = {
   seconds: 0.95,
@@ -161,8 +135,8 @@ const NIP: Blow = {
 };
 
 const BLOWS: Record<Style, Blow> = {
-  cat: SWIPES,
-  ape: SLAM,
+  cat: swipes(0.26, 1.12),
+  ape: swipes(0.42, 1.05),
   tusker: GORE,
   hoof: HOOVES,
   dart: NIP,
@@ -243,11 +217,11 @@ export function* defy(clash: Clash): Script {
   const first = blow.hits[0]!;
   const { low: guard, gape: bared, nod: bent } = act;
   let struck = 0;
-  yield* duel.play(blow.seconds, (t) => {
+  yield* duel.play(blow.seconds, (t, dt) => {
     aim();
     const closer = gap * ease((t / first) * 1.2);
     prey.drive(contact.x - way.x * closer, contact.z - way.z * closer, facing + turn);
-    blow.show(t, duel, target);
+    blow.show(t, duel, target, dt);
     for (const [name] of FORES) if (paw(duel, name).weight > 0) withinReach(duel, name);
     const back = ease((t - first) / (1 - first));
     hunter.drive(from.x - way.x * give * back, from.z - way.z * give * back, duel.facing);

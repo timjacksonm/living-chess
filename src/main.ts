@@ -184,14 +184,20 @@ canvas.addEventListener("pointerup", (event) => {
 });
 
 const resize = () => {
+  stage.setPixelRatio(Math.min(2, Math.max(1, window.devicePixelRatio)));
   stage.resize(window.innerWidth, window.innerHeight);
   view.refit();
 };
 window.addEventListener("resize", resize);
-resize();
+const followScreen = () => {
+  resize();
+  const sharpness = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  sharpness.addEventListener("change", followScreen, { once: true });
+};
+followScreen();
 
 const timer = new THREE.Timer();
-const pacer = createPacer(stage.setPixelRatio, window.devicePixelRatio);
+const pacer = createPacer(stage.setDetail);
 let drawn = 0;
 let frames = 0;
 let started = performance.now();
@@ -201,8 +207,9 @@ await stage.renderer.setAnimationLoop((now) => {
   const dt = Math.min(timer.getDelta(), 0.1);
   view.update(dt);
   sound.listen(stage.camera);
+  board.face(stage.camera);
   board.update(dt);
-  match.update(dt, stage.camera, stage.renderer.domElement.height);
+  match.update(dt, stage.camera, stage.renderer.domElement.height * stage.detail());
   if (pointing) nameUnder(pointing);
   stage.render(timer.getElapsed());
   drawn += 1;
@@ -217,6 +224,7 @@ await stage.renderer.setAnimationLoop((now) => {
         fps: Math.round((frames * 1000) / (now - started)),
         triangles: stage.renderer.info.render.triangles,
         calls: stage.renderer.info.render.drawCalls,
+        detail: stage.detail(),
       },
     });
     frames = 0;

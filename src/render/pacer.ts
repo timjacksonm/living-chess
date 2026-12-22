@@ -5,15 +5,13 @@ const PAUSE = 1000;
 const PATIENCE = 20;
 const WORTHWHILE = 0.93;
 
-export const LADDER: readonly number[] = [2, 1.75, 1.5, 1.25, 1];
+export const LADDER: readonly number[] = [1, 0.85, 0.72, 0.6, 0.5];
 
 export interface Pacer {
   frame: (now: number) => void;
 }
 
-export function createPacer(apply: (pixelRatio: number) => void, screenRatio: number): Pacer {
-  const sharpest = Math.min(2, Math.max(1, screenRatio));
-  const steps = [sharpest, ...LADDER.filter((ratio) => ratio < sharpest)];
+export function createPacer(apply: (detail: number) => void): Pacer {
   let step = 0;
   let last = -Infinity;
   let spent = 0;
@@ -27,7 +25,7 @@ export function createPacer(apply: (pixelRatio: number) => void, screenRatio: nu
     step = next;
     count = -SETTLE;
     calm = 0;
-    apply(steps[step] ?? 1);
+    apply(LADDER[step] ?? 1);
   };
 
   const judge = (average: number) => {
@@ -45,7 +43,7 @@ export function createPacer(apply: (pixelRatio: number) => void, screenRatio: nu
     }
     calm = 0;
     descent ??= average;
-    if (step < steps.length - 1) {
+    if (step < LADDER.length - 1) {
       use(step + 1);
     } else if (step > 0 && average > descent * WORTHWHILE) {
       descent = null;
@@ -55,7 +53,7 @@ export function createPacer(apply: (pixelRatio: number) => void, screenRatio: nu
     }
   };
 
-  apply(sharpest);
+  apply(1);
   return {
     frame: (now) => {
       const gap = now - last;

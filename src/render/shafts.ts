@@ -23,12 +23,15 @@ export type Sunlight = (point: THREE.Node<"vec3">) => THREE.Node<"float">;
 
 const STEPS = 14;
 const TAPS = 7;
+const MARCHED = 0.3;
+const GATHERED = 0.5;
 const REACH = 15.5;
 const CENTER = [0, 2.5, 0] as const;
 
 export interface Shafts {
   glow: THREE.Node<"float">;
   update: (time: number) => void;
+  setDetail: (share: number) => void;
 }
 
 export function createShafts(
@@ -36,7 +39,6 @@ export function createShafts(
   camera: THREE.PerspectiveCamera,
   toSun: THREE.Vector3,
   beams: Sunlight,
-  resolutionScale: number,
 ): Shafts {
   const unproject = uniform(camera.projectionMatrixInverse);
   const toWorld = uniform(camera.matrixWorld);
@@ -75,14 +77,14 @@ export function createShafts(
     return vec4(total.mul(toward.pow(3).mul(1.4).add(0.55)), 0, 0, 1);
   });
 
-  const raw = rtt(march(), null, null, { resolutionScale });
+  const raw = rtt(march(), null, null, { resolutionScale: MARCHED });
   const range = uniform(new THREE.Vector2(camera.near, camera.far));
   const away = (at: THREE.Node<"vec2">) =>
     perspectiveDepthToViewZ(depth.sample(at).r, range.x, range.y).negate();
   const gather = Fn(() => {
     const at = uv();
     const here = away(at).toVar();
-    const texel = vec2(1).div(screenSize.mul(resolutionScale));
+    const texel = vec2(1).div(screenSize.mul(MARCHED / GATHERED));
     const spin = interleavedGradientNoise(screenCoordinate.xy.add(frame.mul(5.588238))).mul(6.283);
     const sum = float(0).toVar();
     const share = float(0).toVar();
@@ -96,8 +98,13 @@ export function createShafts(
     });
     return vec4(sum.div(share), 0, 0, 1);
   });
+  const gathered = rtt(gather(), null, null, { resolutionScale: GATHERED });
   return {
-    glow: rtt(gather(), null, null, { resolutionScale: 0.5 }).r,
+    glow: gathered.r,
+    setDetail: (share) => {
+      raw.setResolutionScale(MARCHED * share);
+      gathered.setResolutionScale(GATHERED * share);
+    },
     update: (now) => {
       frame.value = (frame.value + 1) % 64;
       time.value = now;

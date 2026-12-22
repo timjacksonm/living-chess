@@ -1,6 +1,6 @@
-import { createControls, makeControl } from "./controls.ts";
-import { make, makeScreen, setAttribute, setText } from "./dom.ts";
-import { drawAnimal } from "./drawings.ts";
+import { createControls } from "./controls.ts";
+import { make, makeButton, makeScreen, setAttribute, setText } from "./dom.ts";
+import { drawAnimal, drawIcon, redrawIcon } from "./drawings.ts";
 import type { HudActions, HudState, Screen, Team } from "./state.ts";
 import {
   TEAM_NAMES,
@@ -12,11 +12,9 @@ import {
   turnsOf,
 } from "./words.ts";
 
-const LINGER = 1200;
-
 function createTaken(team: Team) {
   const animals = make("span", "animals");
-  const element = make("div", "taken", make("span", "team", TEAM_NAMES[team]), animals);
+  const element = make("div", "taken", make("span", "team", `${TEAM_NAMES[team]} lost`), animals);
   element.setAttribute("role", "img");
   let shown = "";
   return {
@@ -45,18 +43,13 @@ function createMoveList() {
   element.tabIndex = 0;
   element.setAttribute("role", "region");
   element.ariaLabel = "Moves";
-  element.hidden = true;
   let shown = "";
   const toEnd = () => {
     element.scrollTop = element.scrollHeight;
   };
   return {
     element,
-    toggle() {
-      element.hidden = !element.hidden;
-      toEnd();
-      return !element.hidden;
-    },
+    toEnd,
     update({ moves }: HudState) {
       const key = moves.join(" ");
       if (key === shown && list.childElementCount > 0) return;
@@ -76,41 +69,40 @@ function createMoveList() {
   };
 }
 
-function createDock(playing: HTMLElement, controls: HTMLElement, moves: HTMLElement): HTMLElement {
-  let timer = 0;
-  let pinned = false;
-  const set = (open: boolean) => {
-    window.clearTimeout(timer);
-    pinned &&= open;
+function createDrawer(playing: HTMLElement, onOpen: () => void, ...contents: HTMLElement[]) {
+  let open = false;
+  const icon = drawIcon("menu");
+  const drawer = make("div", "drawer", ...contents);
+  const set = (next: boolean) => {
+    open = next;
     playing.classList.toggle("open", open);
-    controls.inert = !open;
-    setAttribute(more.button, "aria-expanded", String(open));
+    drawer.inert = !open;
+    redrawIcon(icon, open ? "close" : "menu");
+    button.ariaLabel = open ? "Close the menu" : "Menu";
+    setAttribute(button, "aria-expanded", String(open));
+    if (open) onOpen();
   };
-  const more = makeControl("more", "Menu", () => {
-    pinned = !pinned;
-    set(pinned);
-  });
-  more.button.classList.add("more");
-  more.button.ariaLabel = "Menu";
-  const dock = make("div", "dock", more.button, controls);
-  dock.addEventListener("pointerenter", (event) => {
-    if (event.pointerType !== "touch") set(true);
-  });
-  dock.addEventListener("pointerleave", (event) => {
-    if (event.pointerType === "touch" || pinned) return;
-    timer = window.setTimeout(set, LINGER, false);
-  });
+  const button = makeButton(
+    "corner",
+    () => {
+      set(!open);
+    },
+    icon,
+  );
+  const element = make("div", "aside", button, drawer);
+  const close = () => {
+    if (!open) return;
+    if (drawer.contains(document.activeElement)) button.focus();
+    set(false);
+  };
   window.addEventListener("pointerdown", ({ target }) => {
-    if (target instanceof Node && (dock.contains(target) || moves.contains(target))) return;
-    set(false);
+    if (!(target instanceof Node && element.contains(target))) close();
   });
-  dock.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    more.button.focus();
-    set(false);
+  element.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close();
   });
   set(false);
-  return dock;
+  return { element, close };
 }
 
 export function createPlaying(actions: HudActions, say: (text: string) => void): Screen {
@@ -120,19 +112,36 @@ export function createPlaying(actions: HudActions, say: (text: string) => void):
   const caption = make("p", "caption none");
   const losses = [createTaken("pride"), createTaken("outcast")];
   const moveList = createMoveList();
-  const controls = createControls(actions, () => moveList.toggle(), say);
-  element.append(
-    make("div", "losses", ...losses.map((loss) => loss.element)),
-    caption,
-    status,
-    pulse,
-    moveList.element,
-    createDock(element, controls.element, moveList.element),
+  const turn = make("p", "turn");
+  const controls = createControls(
+    {
+      ...actions,
+      hint() {
+        drawer.close();
+        actions.hint();
+      },
+      quit() {
+        drawer.close();
+        actions.quit();
+      },
+    },
+    say,
   );
+  const drawer = createDrawer(
+    element,
+    moveList.toEnd,
+    turn,
+    controls.element,
+    make("div", "losses", ...losses.map((loss) => loss.element)),
+    moveList.element,
+  );
+  element.append(caption, status, pulse, drawer.element);
   return {
     element,
     update(state: HudState) {
+      if (state.phase !== "playing" || state.promoting) drawer.close();
       setText(status, statusText(state));
+      setText(turn, statusText(state));
       pulse.classList.toggle("thinking", state.thinking);
       const named = captionText(state);
       caption.classList.toggle("none", !named);

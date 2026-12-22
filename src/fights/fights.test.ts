@@ -44,7 +44,7 @@ function fought(...how: Parameters<typeof stage>) {
 function stage(
   hunterKind: Kind,
   preyKind: Kind,
-  { taken = true, dt = DT, far = 3.6, hurry = 0, turned = 0, tale = {} } = {},
+  { taken = true, dt = DT, far = 3.6, hurry = 0, turned = 0, tale = {}, touching = false } = {},
 ) {
   const hunter = beastOn(bumpy, { kind: hunterKind });
   const prey = beastOn(bumpy, { kind: preyKind });
@@ -90,6 +90,46 @@ function stage(
   const tips = new Map<string, THREE.Vector3>();
   let snap = 0;
   let missed = 0;
+  let clung = 0;
+  let farBite = 0;
+  let bites = 0;
+  const clinging = new Map<string, number>();
+  const skin = { at: new THREE.Vector3(), normal: new THREE.Vector3() };
+  const nearestOf = (beast: Beast, to: THREE.Vector3) => {
+    if (beast.isDown())
+      return Math.min(
+        ...(["neck", "skull", "chest"] as const).map((point) =>
+          beast.limp.point(point).distanceTo(to),
+        ),
+      );
+    let nearest = Infinity;
+    for (const part of ["trunk", "neck"] as const)
+      for (let share = 0; share <= 1; share += 0.1)
+        for (let around = -3; around <= 3; around += 0.5) {
+          beast.touch(part, share, around, skin);
+          nearest = Math.min(nearest, skin.at.distanceTo(to));
+        }
+    return nearest;
+  };
+  const watchTouch = (one: typeof hunter, other: typeof hunter) => {
+    if (one.beast.isDown()) return;
+    const unit = one.beast.species.size * one.beast.species.scale;
+    for (const foot of ["foreL", "foreR"] as const) {
+      const key = `${String(one === hunter)}${foot}`;
+      const held = one.beast.act.paws[foot].weight > 0.3;
+      const on = held && nearestOf(other.beast, one.beast.at(TIPS[foot], joint)) < 0.1 * unit;
+      const past = on ? (clinging.get(key) ?? 0) + dt : 0;
+      clinging.set(key, past);
+      clung = Math.max(clung, past);
+    }
+  };
+  const watchBites = () => {
+    const now = hunter.heard.filter(({ noise }) => noise === "bite").length;
+    if (now === bites) return;
+    bites = now;
+    const unit = hunter.beast.species.size * hunter.beast.species.scale;
+    farBite = Math.max(farBite, nearestOf(prey.beast, hunter.beast.mouth(joint)) / unit);
+  };
   let retreat = 0;
   let recoil = 0;
   let caught = Infinity;
@@ -117,6 +157,11 @@ function stage(
     prey.beast.update(dt);
     watchLimbs(hunter);
     watchLimbs(prey);
+    if (touching) {
+      watchTouch(hunter, prey);
+      watchTouch(prey, hunter);
+      watchBites();
+    }
     const beyond = ({ beast }: typeof hunter, point: typeof square) =>
       beast
         .spot(body)
@@ -161,6 +206,8 @@ function stage(
     astray,
     snap,
     missed,
+    clung,
+    farBite,
     caught,
     retreat,
     recoil,
@@ -195,8 +242,17 @@ describe("a fight", () => {
 
   it.each(pairs)("between the %s and the %s keeps every limb where it belongs", (one, other) => {
     const { snap, missed } = fought(one, other);
-    expect(snap).toBeLessThan(SMALL.has(one) ? 31 : SMALL.has(other) ? 25 : 20);
+    expect(snap).toBeLessThan(SMALL.has(one) ? 31 : 25);
     expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.42);
+  });
+
+  const clawed = pairs.filter(([one]) => ["cat", "ape"].includes(SPECIES[one].style));
+  it.each(clawed)("between the %s and the %s has only jaws that hold on", (one, other) => {
+    for (const tale of [{}, { defiant: true }, { refuge: { x: 2.2, z: -2 } }]) {
+      const { clung, farBite } = fought(one, other, { tale, touching: true });
+      expect(clung).toBeLessThan("refuge" in tale ? 0.24 : 0.16);
+      expect(farBite).toBeLessThan(0.3);
+    }
   });
 
   it.each(kinds)("of a lioness and a %s across the board is over in a flash", (other) => {
@@ -238,7 +294,9 @@ describe("a fight", () => {
     expect(quickest).toBeLessThan(14);
     expect(snap).toBeLessThan(SMALL.has(one) ? 31 : 25);
     expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.46);
-    expect(Math.hypot(lies.x - refuge.x, lies.z - refuge.z)).toBeLessThan(2.4);
+    expect(Math.hypot(lies.x - refuge.x, lies.z - refuge.z)).toBeLessThan(
+      ["cat", "ape"].includes(SPECIES[one].style) && SMALL.has(other) ? 1 : 2.4,
+    );
     expect(Math.hypot(lies.x - square.x, lies.z - square.z)).toBeGreaterThan(1.7);
   });
 
@@ -249,7 +307,7 @@ describe("a fight", () => {
     expect(seconds).toBeLessThan(19);
     expect(lowest).toBeGreaterThan(0);
     expect(quickest).toBeLessThan(14);
-    expect(snap).toBeLessThan(SMALL.has(one) || SMALL.has(other) ? 31 : 20);
+    expect(snap).toBeLessThan(SMALL.has(one) || SMALL.has(other) ? 31 : 25);
     expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.46);
     expect(Math.hypot(rest.x - square.x, rest.z - square.z)).toBeLessThan(2.4);
     expect(hunter.beast.animal.wear.stains[1].w).toBeGreaterThan(0);

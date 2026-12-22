@@ -22,5 +22,6 @@ export interface BoardView {
   partCanopy: (over: { x: number; z: number } | null) => void;
   leaves: THREE.Texture;
   hull: readonly THREE.BufferGeometry[];
+  face: (camera: THREE.Camera) => void;
   update: (dt: number) => void;
 }
