@@ -107,13 +107,29 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   version locks old pixels at every edge in brightness, which leaves specks behind on moving stripes and
   shadows, and reads the last frame with a soft filter, which blurs whatever moves. Judge a change to it on
   a walking okapi and a turning camera, enlarged, never on a still picture.
-- With 32 animals a frame takes about 24 ms at detail 1, 18 at 0.75, 16 at 0.625 and 14 at 0.5 on an M3 Pro
-  at 3024 × 1964. Time it the way the game runs, with two frames under way: waiting for the graphics chip
-  after every frame adds 2 ms that players never see. Animals and plants take 4 ms each, occlusion and
-  shafts 1 ms each. From far away the plants use thinner shapes (`thin.ts`).
-- `VEIL` in `stage.ts` thins the haze in front of anything solid. The shafts belong to the black around the
-  board; over the pieces they wash the picture out. Check a change to the light from all four seats.
-- The canopy is never drawn. `canopy.ts` bakes it once into a soft light mask. `sunlight(point)` reads it for
+- With 32 animals a frame at 3024 × 1964 on an M3 Pro takes about 22 ms at detail 1 and 14 at 0.6 from the
+  chair, and 27 and 18.5 from the low seat, the dearest one. Time it the way the game runs, with two frames
+  under way: waiting for the graphics chip after every frame adds 2 ms that players never see. From the low
+  seat the fur shells take about 4 ms, the plants 2.5 and the forest 1.6.
+- `VEIL` in `stage.ts` thins the haze over the board and lets it grow with the distance from the board's
+  middle, never from the camera, and the contact shadows fade out the same way. On misty leaves they show as
+  dark smudges.
+- `forest.ts` plants the rainforest around the board from the shapes in `blender/jungle/forest.py`. Its
+  materials are unlit: light, mist and beams are worked out in the shader, mostly per vertex, and it casts no
+  shadows. `castBeams` places the beams, and `poolsOf` paints where they land into one map that lights the leaves, so
+  a beam and its pool always agree. Above `EYE_LEVEL` `face` hides the canopy and the beams, because a phone held
+  upright pulls the camera over the treetops.
+- `src/render/clearing.ts` says where the camera may go. The player's controls turn a camera of their own (`rig`
+  in `view.ts`), and only the copy that takes the picture is held inside: holding back the controls themselves
+  would lose the distance a player chose. `forest.test.ts` fails
+  when a plant grows into it. A seat that would back into the trees on a narrow screen rises instead.
+- Thin a leafy plant with `thinned(..., "kept")`, which leaves every outline alone, and an error worked out from
+  world units, as `forest.ts` does. Without that, leaves turn into shards.
+- A shader that sets `positionNode` must read the untouched shape through `positionGeometry`. By the time a
+  `varying` is worked out, `positionLocal` already holds the moved position.
+- The jungle lights the animals: `createSurroundings` captures the forest from the middle of the board as
+  `scene.environment`. Leave out anything with an `mrtNode`, which can't be drawn into that capture.
+- The gap over the board is a light mask, not leaves: `canopy.ts` bakes it once. `sunlight(point)` reads it for
   the ground's light, and `beams(point)` for the shafts you see (`src/render/shafts.ts`): a hand-placed list
   (`BEAMS`), because haze that follows every gap in the leaves adds up to a grey wall.
 - Build a closed rock in any winding: `outward` in `board.py` turns every piece's faces out. Only front
@@ -254,7 +270,7 @@ src/render/blood.ts        flying drops, which stain the board where they land
   in a lion's jaws. The physics moves points and `pose` turns the spine to follow them (`bridge`), so keep the
   drawn hips and chest on their points. `pose` still shifts the whole body the last little bit to a grip; a
   larger shift pushes the legs into the stone.
-- The black void gives an eye nothing to reflect, so `coat.ts` draws a patch of sky (`GLINT`) high on every eye.
+- The dim forest gives an eye little to reflect, so `coat.ts` draws a patch of sky (`GLINT`) high on every eye.
 - `hull.ts` measures how far the slab reaches in every direction, and `view.ts` keeps the camera outside it.
 
 ## Sound

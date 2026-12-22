@@ -3,6 +3,7 @@ import { loadJungle, shapeOf } from "./assets.ts";
 import { createCanopy } from "./canopy.ts";
 import { createBones, createField, createIsland, createWood } from "./ground.ts";
 import { createBlooms, createFoliage } from "./foliage.ts";
+import { createForest } from "./forest.ts";
 import { createInfluence } from "./influence.ts";
 import { createLife } from "./life.ts";
 import { createLight, createSurroundings } from "./light.ts";
@@ -22,8 +23,9 @@ export async function createJungle(
 ): Promise<BoardView> {
   const assets = await loadJungle(onProgress);
   const influence = createInfluence(new THREE.Vector3(-0.52, 0.8, -0.38).normalize());
-  scene.environment = await createSurroundings(renderer, influence.sun);
-  scene.environmentIntensity = 0.75;
+  const forest = createForest(assets, influence.sun, influence.time);
+  scene.environment = await createSurroundings(renderer, forest);
+  scene.environmentIntensity = 0.55;
   scene.background = new THREE.Color(0x010202);
   const canopy = createCanopy(renderer, assets, influence.sun);
   const light = createLight(influence.sun, canopy);
@@ -42,6 +44,7 @@ export async function createJungle(
     createWaterfall(assets, influence),
     foliage.group,
     light.group,
+    forest.group,
     life.group,
     blooms,
     undergrowth.group,
@@ -65,7 +68,10 @@ export async function createJungle(
       influence.splash(x, z, weight);
     },
     bleed: influence.bleed,
-    face: foliage.face,
+    face: (camera) => {
+      foliage.face(camera);
+      forest.face(camera);
+    },
     update: (dt) => {
       influence.update(renderer, dt);
       canopy.update(influence.time.value, dt);

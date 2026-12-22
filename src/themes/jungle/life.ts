@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import {
   attribute,
+  cameraPosition,
   cos,
   dot,
   float,
@@ -399,13 +400,15 @@ function createFireflies(influence: Influence): THREE.Sprite {
     mx_noise_float(vec3(pace, own.mul(33), 3.5)),
   );
   const material = new THREE.SpriteNodeMaterial({ blending: THREE.AdditiveBlending });
-  material.positionNode = home.add(wander.mul(3.2));
+  const spot = home.add(wander.mul(3.2));
+  material.positionNode = spot;
+  const faint = smoothstep(4, 11, spot.distance(cameraPosition)).toVertexStage();
   const blink = smoothstep(0.35, 0.95, sin(time.mul(own.mul(0.9).add(0.8)).add(own.mul(40))));
   const reach = length(uv().sub(0.5)).mul(2);
   const core = smoothstep(0.22, 0, reach)
     .mul(5)
     .add(smoothstep(1, 0, reach).pow(3).mul(0.55));
-  material.colorNode = vec3(0.85, 1, 0.3).mul(core).mul(blink);
+  material.colorNode = vec3(0.85, 1, 0.3).mul(core).mul(blink).mul(faint);
   material.scaleNode = vec2(0.15);
   return motes(70, material);
 }

@@ -85,7 +85,7 @@ function readHeights(map: THREE.Texture): (x: number, z: number) => number {
 }
 
 export async function loadJungle(onProgress: (share: number) => void): Promise<JungleAssets> {
-  const total = COLOR_MAPS.length + DATA_MAPS.length + 3;
+  const total = COLOR_MAPS.length + DATA_MAPS.length + 4;
   let done = 0;
   const track = async <T>(work: Promise<T>): Promise<T> => {
     const result = await work;
@@ -115,13 +115,14 @@ export async function loadJungle(onProgress: (share: number) => void): Promise<J
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [maps, model, creatures, file] = await Promise.all([
+  const [maps, model, creatures, forest, file] = await Promise.all([
     Promise.all([
       ...COLOR_MAPS.map((name) => track(loadMap(name, THREE.SRGBColorSpace))),
       ...DATA_MAPS.map((name) => track(loadMap(name, THREE.NoColorSpace))),
     ]),
     track(loader.loadAsync(`${BASE}board.glb`)),
     track(loader.loadAsync(`${BASE}creatures.glb`)),
+    track(loader.loadAsync(`${BASE}forest.glb`)),
     track(
       fetch(`${BASE}placements.json`).then((response) => response.json() as Promise<PlacementFile>),
     ),
@@ -129,7 +130,7 @@ export async function loadJungle(onProgress: (share: number) => void): Promise<J
   ]);
 
   const shapes = new Map<string, THREE.Mesh>();
-  for (const { scene } of [model, creatures]) {
+  for (const { scene } of [model, creatures, forest]) {
     scene.updateMatrixWorld(true);
     scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;

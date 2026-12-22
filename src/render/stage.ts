@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import {
   dot,
   float,
+  getViewPosition,
   interleavedGradientNoise,
   length,
   mix,
@@ -14,6 +15,7 @@ import {
   screenSize,
   screenUV,
   smoothstep,
+  uniform,
   vec2,
   vec3,
   vec4,
@@ -54,7 +56,7 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   await renderer.init();
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 120);
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 400);
   const pipeline = new THREE.RenderPipeline(renderer);
   pipeline.outputColorTransform = false;
   let shafts: Shafts | null = null;
@@ -74,6 +76,8 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
       const depth = scenePass.getTextureNode("depth");
       const motion = scenePass.getTextureNode("velocity");
 
+      const unproject = uniform(camera.projectionMatrixInverse);
+      const toWorld = uniform(camera.matrixWorld);
       const occlusion = ao(depth, normalsFromDepth, camera);
       occlusion.radius.value = 0.7;
       occlusion.thickness.value = 1;
@@ -82,9 +86,13 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
       const contact = mix(float(1), occlusion.getTextureNode().r, 0.9).max(0.36);
 
       shafts = createShafts(depth, camera, toSun, beams);
-      const open = depth.sample(screenUV).r.greaterThanEqual(1).select(float(1), float(VEIL));
-      const haze = vec3(1, 0.67, 0.31).mul(shafts.glow).mul(open).mul(0.17);
-      const lit = color.rgb.mul(contact).add(haze);
+      const seen = getViewPosition(screenUV, depth.sample(screenUV).r, unproject);
+      const around = smoothstep(16, 32, toWorld.mul(vec4(seen, 1)).xyz.length());
+      const haze = vec3(1, 0.67, 0.31)
+        .mul(shafts.glow)
+        .mul(mix(VEIL, 1, around))
+        .mul(0.17);
+      const lit = color.rgb.mul(mix(contact, 1, around)).add(haze);
 
       const small = rtt(vec4(lit, 1));
       const steady = steadied(small, depth, motion, camera);

@@ -5,6 +5,7 @@ import type { Species } from "./species.ts";
 
 const MANE = 42;
 const TUFT = 30;
+const SHELLS_PER_PIXEL = 0.7;
 
 export interface Breed {
   species: Species;
@@ -123,7 +124,11 @@ export function createAnimal({ species, model, coat }: Breed): Animal {
       skin.geometry = from.skin;
       hard.geometry = from.hard;
       dress.geometry = from.dress;
-      wear.layers = THREE.MathUtils.clamp(Math.ceil(sharp * species.fur.long * 1.2), 3, LAYERS);
+      wear.layers = THREE.MathUtils.clamp(
+        Math.ceil(sharp * species.fur.long * SHELLS_PER_PIXEL),
+        3,
+        LAYERS,
+      );
       if (fur) {
         fur.geometry = skin.geometry;
         fur.count = wear.layers;

@@ -1,12 +1,14 @@
 import * as THREE from "three/webgpu";
 import { describe, expect, it, vi } from "vitest";
 import type { BoardView } from "./render/contracts.ts";
-import { createView } from "./view.ts";
+import { isClear } from "./render/clearing.ts";
+import { SEATS, createView } from "./view.ts";
 
 const canvas = () =>
   Object.assign(new EventTarget(), {
     style: {},
     clientHeight: 800,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1200, height: 800 }),
     getRootNode: () => new EventTarget(),
     setPointerCapture: () => undefined,
     releasePointerCapture: () => undefined,
@@ -43,6 +45,49 @@ function seated(aspect: number) {
 
 vi.stubGlobal("window", new EventTarget());
 
+const pointer = (type: string, x: number, y: number) =>
+  Object.assign(new Event(type), {
+    pointerId: 1,
+    pointerType: "mouse",
+    button: 0,
+    clientX: x,
+    clientY: y,
+    pageX: x,
+    pageY: y,
+  });
+
+function drag({ surface, run }: ReturnType<typeof seated>, down: number) {
+  const places = [surface, surface.ownerDocument, surface.getRootNode()];
+  surface.dispatchEvent(pointer("pointerdown", 600, 400));
+  for (let i = 1; i <= 10; i++) {
+    for (const place of places)
+      place.dispatchEvent(pointer("pointermove", 600, 400 + (down * i) / 10));
+    run(1 / 60);
+  }
+  for (const place of places) place.dispatchEvent(pointer("pointerup", 600, 400 + down));
+  run(2);
+}
+
+function scroll(
+  { surface, run }: ReturnType<typeof seated>,
+  notches: number,
+  x: number,
+  y: number,
+) {
+  for (let i = 0; i < Math.abs(notches); i++) {
+    surface.dispatchEvent(
+      Object.assign(new Event("wheel", { cancelable: true }), {
+        deltaY: 100 * Math.sign(notches),
+        deltaMode: 0,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+    run(1 / 30);
+  }
+  run(1);
+}
+
 describe("the camera", () => {
   it.each([0.46, 0.75, 1.2, 1.54, 2.2])("shows the whole front row in a %f window", (aspect) => {
     expect(seated(aspect).corner()).toBeLessThan(1.02);
@@ -52,6 +97,67 @@ describe("the camera", () => {
     const { view, run } = seated(0.46);
     view.sit("title", 1);
     expect(run(3)).toBeLessThan(2);
+  });
+
+  it.each([0.46, 0.6, 0.75, 1, 1.6])("never sits among the trees in a %f window", (aspect) => {
+    const { camera, view, run } = seated(aspect);
+    for (const facing of [1, -1] as const)
+      for (const seat of SEATS) {
+        view.sit(seat, facing);
+        run(3);
+        const far = camera.position.length();
+        expect(isClear(camera.position), seat).toBe(true);
+        run(0.5);
+        expect(Math.abs(camera.position.length() - far), seat).toBeLessThan(0.2);
+      }
+  });
+
+  it("stays in the clearing when it is pushed low or far", () => {
+    for (const turn of [0, 1, 2, 3, 4, 5, 6])
+      for (const [far, high] of [
+        [60, 20],
+        [36, 0],
+        [30, -12],
+        [14, -20],
+      ] as const) {
+        const { camera, view, run } = seated(1.6);
+        const from = new THREE.Vector3(far * Math.sin(turn), high, far * Math.cos(turn));
+        view.look(from, new THREE.Vector3());
+        run(1);
+        expect(isClear(camera.position)).toBe(true);
+      }
+  });
+
+  it.each([0.46, 0.75, 1.6])("finds its distance again after a tilt in a %f window", (aspect) => {
+    const seat = seated(aspect);
+    const before = seat.camera.position.clone();
+    drag(seat, -120);
+    expect(seat.camera.position.y).toBeLessThan(before.y - 5);
+    drag(seat, 120);
+    expect(seat.camera.position.distanceTo(before)).toBeLessThan(1);
+    expect(seat.corner()).toBeLessThan(1.02);
+  });
+
+  it.each([0.46, 1.78])("never sinks when it is pushed far out in a %f window", (aspect) => {
+    for (const [x, y] of [
+      [60, 40],
+      [600, 80],
+    ] as const) {
+      const seat = seated(aspect);
+      seat.view.sit("low", 1);
+      seat.run(3);
+      scroll(seat, 120, x, y);
+      expect(seat.camera.position.y).toBeGreaterThan(0);
+      expect(isClear(seat.camera.position)).toBe(true);
+    }
+  });
+
+  it("comes closer at once, even from the edge of the clearing", () => {
+    const seat = seated(0.46);
+    drag(seat, -160);
+    const before = seat.camera.position.length();
+    scroll(seat, -4, 600, 400);
+    expect(seat.camera.position.length()).toBeLessThan(before * 0.9);
   });
 
   it("finds its place again when the window turns, but leaves a wide one alone", () => {
@@ -196,16 +302,7 @@ describe("the camera", () => {
 
   it("never pulls on a camera the player is holding", () => {
     const { camera, view, run, surface } = seated(1.6);
-    const press = Object.assign(new Event("pointerdown"), {
-      pointerId: 1,
-      pointerType: "mouse",
-      button: 0,
-      clientX: 10,
-      clientY: 10,
-      pageX: 10,
-      pageY: 10,
-    });
-    surface.dispatchEvent(press);
+    surface.dispatchEvent(pointer("pointerdown", 10, 10));
     const before = camera.position.clone();
     view.mourn(farewell(() => false));
     run(3);

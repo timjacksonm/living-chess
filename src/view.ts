@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ease } from "./animals/blend.ts";
 import type { Farewell } from "./match/farewell.ts";
+import { CLEARING, keepClear } from "./render/clearing.ts";
 import type { BoardView } from "./render/contracts.ts";
 import { createHull } from "./render/hull.ts";
 
@@ -20,9 +21,11 @@ const GRAVE = {
 };
 const CLIMBS = [0, 0.17, 0.34];
 const TURNS = Array.from({ length: 31 }, (_, i) => (i - 15) * 0.2);
-const FARTHEST = 48;
+const FARTHEST = 37;
 const WIDE = 1.5;
 const NARROWEST = 90;
+const SPARE = 1;
+const NEARING = 0.995;
 const KINGS_FILE = 1;
 const SWAY = { speed: 0.15, pace: 0.16 };
 const LIFT = 0.3;
@@ -56,7 +59,8 @@ export function createView(
   canvas: HTMLCanvasElement,
   board: BoardView,
 ): View {
-  const controls = new OrbitControls(camera, canvas);
+  const rig = camera.clone();
+  const controls = new OrbitControls(rig, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.enablePan = false;
@@ -93,6 +97,7 @@ export function createView(
   let place: { seat: Seat; facing: 1 | -1 } | null = null;
   const fit = () => Math.max(1, WIDE / camera.aspect);
   let held = false;
+  let reached = 0;
   controls.addEventListener("end", () => {
     held = false;
   });
@@ -103,17 +108,29 @@ export function createView(
     controls.autoRotate = false;
   });
 
+  const film = () => {
+    const far = rig.position.distanceTo(controls.target);
+    camera.position.copy(rig.position);
+    camera.quaternion.copy(rig.quaternion);
+    if (keepClear(camera.position, controls.target)) {
+      if (far < reached * NEARING) rig.position.copy(camera.position);
+      if (hull.keepOut(camera.position, CLEARANCE)) camera.lookAt(controls.target);
+    }
+    reached = far;
+  };
+
   const jump = (cam: THREE.Vector3, at: THREE.Vector3) => {
     gliding = 1;
     mourning = false;
-    camera.position.copy(cam);
+    rig.position.copy(cam);
     controls.target.copy(at);
     controls.update();
+    film();
   };
 
   const depart = (side: number) => {
     fromAt.copy(controls.target);
-    from.setFromVector3(camera.position.clone().sub(fromAt));
+    from.setFromVector3(rig.position.clone().sub(fromAt));
     const turn = to.theta - from.theta;
     const short = Math.atan2(Math.sin(turn), Math.cos(turn));
     const around = side * short < 0 && Math.abs(short) > HALFWAY ? side * 2 * Math.PI : 0;
@@ -135,8 +152,13 @@ export function createView(
     controls.autoRotate = titled;
     const back = titled ? 1 : fitted;
     limit = Math.min(NARROWEST, FARTHEST * back);
-    controls.maxDistance = Math.max(limit, camera.position.distanceTo(controls.target));
-    offset.sub(toAt).multiplyScalar(back).clampLength(0, NARROWEST).add(toAt);
+    controls.maxDistance = Math.max(limit, rig.position.distanceTo(controls.target));
+    offset.sub(toAt).multiplyScalar(back).clampLength(0, NARROWEST);
+    const out = Math.hypot(offset.x, offset.z);
+    const most = Math.min(out, CLEARING - SPARE);
+    offset.y = Math.sqrt(offset.lengthSq() - most * most);
+    offset.setX((offset.x / out) * most).setZ((offset.z / out) * most);
+    offset.add(toAt);
     if (now) {
       jump(offset.clone(), toAt.clone());
       return;
@@ -158,7 +180,7 @@ export function createView(
       if (held || (fallen && !mourning)) return;
       if (!mourning) {
         fromAt.copy(controls.target);
-        from.setFromVector3(offset.copy(camera.position).sub(fromAt));
+        from.setFromVector3(offset.copy(rig.position).sub(fromAt));
         softAt.copy(fromAt);
         soft.copy(from);
       }
@@ -192,6 +214,10 @@ export function createView(
     },
     isMourning: () => mourning,
     update: (dt) => {
+      if (rig.aspect !== camera.aspect) {
+        rig.aspect = camera.aspect;
+        rig.updateProjectionMatrix();
+      }
       if (mourning) {
         const share = 1 - Math.exp(-dt * GRAVE.pull);
         for (const key of ["radius", "phi", "theta"] as const) {
@@ -200,7 +226,7 @@ export function createView(
         }
         fromAt.lerp(softAt.lerp(toAt, share), share);
         controls.target.copy(fromAt);
-        camera.position.setFromSpherical(from).add(fromAt);
+        rig.position.setFromSpherical(from).add(fromAt);
       } else if (gliding < 1) {
         gliding = Math.min(1, gliding + dt / GLIDE);
         const t = ease(gliding);
@@ -212,17 +238,18 @@ export function createView(
           THREE.MathUtils.lerp(from.theta, to.theta, t),
         );
         controls.target.lerpVectors(fromAt, toAt, t);
-        camera.position.setFromSpherical(orbit).add(controls.target);
+        rig.position.setFromSpherical(orbit).add(controls.target);
       } else {
         controls.maxDistance = limit;
       }
       swung = gliding < 1 ? 0 : swung + dt * SWAY.pace;
       controls.autoRotateSpeed = SWAY.speed * Math.cos(swung);
       controls.update(dt);
-      const far = camera.position.distanceTo(controls.target);
+      const far = rig.position.distanceTo(controls.target);
       controls.target.lerp(HOME, THREE.MathUtils.smoothstep(far, 20, 34) * 0.08);
       controls.target.clamp(low, high);
-      if (hull.keepOut(camera.position, CLEARANCE)) camera.lookAt(controls.target);
+      if (hull.keepOut(rig.position, CLEARANCE)) rig.lookAt(controls.target);
+      film();
     },
   };
 }

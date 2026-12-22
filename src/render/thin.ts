@@ -7,6 +7,7 @@ export function thinned(
   shape: THREE.BufferGeometry,
   share: number,
   error = 0.02,
+  outline: "kept" | "free" = "free",
 ): THREE.BufferGeometry {
   const position = shape.getAttribute("position");
   const index = shape.getIndex();
@@ -15,7 +16,14 @@ export function thinned(
   for (let i = 0; i < position.count; i++)
     points.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3);
   const target = Math.floor((index.count * share) / 3) * 3;
-  const [kept] = MeshoptSimplifier.simplify(new Uint32Array(index.array), points, 3, target, error);
+  const [kept] = MeshoptSimplifier.simplify(
+    new Uint32Array(index.array),
+    points,
+    3,
+    target,
+    error,
+    outline === "kept" ? ["LockBorder"] : [],
+  );
   const thin = new THREE.BufferGeometry();
   for (const [name, attribute] of Object.entries(shape.attributes))
     thin.setAttribute(name, attribute);

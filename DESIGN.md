@@ -27,13 +27,14 @@
 
 ## The look: the board
 
-- **The idea:** a piece of ancient jungle torn out of the earth, floating in black. The checker pattern grew there; nobody laid it.
+- **The idea:** a piece of ancient jungle torn out of the earth, floating in the middle of the rainforest it came from. The checker pattern grew there; nobody laid it.
 - **Light squares:** pale, weathered limestone, worn smooth, with cracks, lichen and fossils. **Dark squares:** deep moss, wet soil and leaf litter. No two squares are alike.
 - **Between the squares:** thin channels of clear water and fine roots, which catch the light and ripple when something heavy steps near.
 - **The rim:** buttress roots, ferns, orchids, fungi and a mossy fallen log, kept low so they never hide a piece.
 - **Underneath:** an inverted mountain of banded stone, with spires, caves, stalactites, hanging roots and dripping water. A waterfall breaks on the ledges at one edge and turns to mist in the dark.
 - **A touch of fantasy, only below:** plants that glow. Amber lantern flowers hang under the Pride, violet ones under the Outcasts, with trailing pearls and luminous fungi. Plants only, no extra creatures.
-- **Light:** one warm shaft of sun through a canopy you never see, with moving leaf shadows, drifting haze and glowing leaf edges, and a cool rim light that cuts the slab out of the black.
+- **Light:** one warm shaft of sun through a gap in the canopy, with moving leaf shadows, drifting haze and glowing leaf edges.
+- **All around:** a dense, dim rainforest. Giants with finned roots, saplings, climbers and hanging vines close off every view, the canopy hides most of the sky, and beams of sun fall through its holes and light the leaves they land on. The ground is never seen: banana, palms, elephant ears and tree ferns cover it, and mist takes the rest. The board stays the brightest thing in the picture.
 - **Small life:** leafcutter ants on a root, butterflies, fireflies, a frog, falling leaves, dew.
 - **It reacts:** moss holds footprints and slowly recovers, leaves scatter behind a gallop, and legal squares answer with small blooms and light.
 - **It takes sides:** the Pride's end is lush and flowering, the Outcasts' end thorned and withered. As one side controls more squares, its growth creeps across the board, always subtle enough to read the squares.
