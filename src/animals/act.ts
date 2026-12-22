@@ -3,6 +3,7 @@ import { FEET, type FootName } from "./species.ts";
 
 export interface PawHold {
   at: THREE.Vector3;
+  normal: THREE.Vector3;
   weight: number;
   curl: number;
 }
@@ -16,6 +17,7 @@ export interface Act {
   snarl: number;
   tail: number;
   air: number;
+  perch: number;
   sink: number;
   aim: THREE.Vector3;
   reach: number;
@@ -26,6 +28,7 @@ export interface Act {
   turn: number;
   lean: number;
   trunk: number;
+  ears: number;
   paws: Record<FootName, PawHold>;
 }
 
@@ -38,6 +41,7 @@ const CALM = {
   snarl: 0,
   tail: 0,
   air: 0,
+  perch: 0,
   sink: 0,
   reach: 0,
   dive: 0,
@@ -47,19 +51,26 @@ const CALM = {
   turn: 0,
   lean: 0,
   trunk: 0,
+  ears: 0,
 };
 
 export const createAct = (): Act => ({
   ...CALM,
   aim: new THREE.Vector3(),
   paws: Object.fromEntries(
-    FEET.map((name) => [name, { at: new THREE.Vector3(), weight: 0, curl: 0 }]),
+    FEET.map((name) => [
+      name,
+      { at: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0), weight: 0, curl: 0 },
+    ]),
   ) as Record<FootName, PawHold>,
 });
 
 export function calm(act: Act) {
   Object.assign(act, CALM);
-  for (const paw of Object.values(act.paws)) paw.weight = paw.curl = 0;
+  for (const paw of Object.values(act.paws)) {
+    paw.weight = paw.curl = 0;
+    paw.normal.set(0, 1, 0);
+  }
 }
 
 export const FEELINGS = [
@@ -74,6 +85,7 @@ export const FEELINGS = [
   "turn",
   "lean",
   "trunk",
+  "ears",
 ] as const;
 export type Mood = Record<(typeof FEELINGS)[number], number>;
 export const createMood = (): Mood => Object.fromEntries(FEELINGS.map((name) => [name, 0])) as Mood;

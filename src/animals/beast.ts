@@ -5,7 +5,7 @@ import { between, clamp, ease, lerp, turnBetween } from "./blend.ts";
 import { createHeavy } from "./heavy.ts";
 import { type Limp, createLimp } from "./limp.ts";
 import { bendLimb, createRig } from "./rig.ts";
-import { FEET, type FootName, type Species } from "./species.ts";
+import { FEET, type FootName, type Run, type Species } from "./species.ts";
 import { type Call, DEAF, type Ears, FOOTFALLS, type Noise, VOICES } from "../sound/noises.ts";
 
 const ROAR = 4.6;
@@ -16,16 +16,23 @@ const LYING = 0.32;
 const PAUSE = 0.02;
 const THUD = 3;
 const SHUFFLE = 0.4;
+const LATE = 0.25;
 const CORNER = 0.42;
 const TAIL = 6;
 const TRUMPET = [0.62, 0.62, 0.55, 0.4, 0.2, 0, -0.2, -0.25];
 const COIL = [0.05, 0.15, 0.35, 0.55, 0.7, 0.8, 0.8, 0.7];
 const HEAVY = 0.7;
-const SINK = 0.16;
-const SINKING = 2;
-const RISING = 5;
+const SINK = 0.085;
+const SINKING = 45;
+const RISING = 0.7;
 const CLEARANCE = 0.14;
 const AIMING = 16;
+const HELD = 0.98;
+const SWIVEL = 0.6;
+const SCRAMBLE = 1.8;
+const SLACK = 0.048;
+const STAGGER = 0.12;
+const LEAD = 0.14;
 const BACKING = 0.75;
 const BACK_UP = 3.3;
 const STRETCH = [
@@ -50,7 +57,18 @@ interface Foot {
   lift: number;
   shuffle: number;
   began: number;
+  held: boolean;
 }
+
+export type Part = "trunk" | "neck";
+export interface Touch {
+  at: THREE.Vector3;
+  normal: THREE.Vector3;
+}
+const PARTS = {
+  trunk: ["hips", "chest", "spine2"],
+  neck: ["chest", "head", "neck2"],
+} as const;
 
 export interface Temper {
   crouch: number;
@@ -75,14 +93,15 @@ export interface Beast {
     route?: readonly { x: number; z: number }[],
   ) => void;
   drive: (x: number, z: number, heading: number) => void;
-  plant: () => void;
   release: () => void;
   rise: () => void;
   stand: (upright: boolean) => void;
+  sit: () => void;
   drop: () => void;
   spot: (out: THREE.Vector3) => THREE.Vector3;
   mouth: (out: THREE.Vector3) => THREE.Vector3;
   at: (bone: string, out: THREE.Vector3) => THREE.Vector3;
+  touch: (part: Part, along: number, around: number, hold: Touch) => void;
   toWorld: (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3;
   roar: () => void;
   say: (call: Call, loud?: number) => void;
@@ -93,6 +112,7 @@ export interface Beast {
   isWalking: () => boolean;
   isDown: () => boolean;
   goalOr: (out: THREE.Vector3) => THREE.Vector3;
+  bearing: () => number;
   update: (dt: number) => void;
 }
 
@@ -117,6 +137,9 @@ export function createBeast(
   const mood = createMood();
   const shown = createMood();
   const root = new THREE.Vector3();
+  const trod = new THREE.Vector3();
+  const drift = new THREE.Vector3();
+  let floor = 0;
   let driven = false;
   let limping = false;
   let steadfast = false;
@@ -125,10 +148,12 @@ export function createBeast(
   let hurry = 1;
   let route: { x: number; z: number }[] = [];
   let running = 0;
+  let sprinting = 0;
   let alert = 0;
   let speed = 0;
   let gear = 1;
   let sunk = 0;
+  let needed = 0;
   let tuck = 0;
   let cycle = 0;
   let lead = 0;
@@ -173,6 +198,7 @@ export function createBeast(
       lift: 0,
       shuffle: -1,
       began: gait.stance,
+      held: false,
     };
   });
 
@@ -205,7 +231,7 @@ export function createBeast(
     const [c, s] = [Math.cos(angle), Math.sin(angle)];
     const px = x + spot.x * c + spot.z * s;
     const pz = z - spot.x * s + spot.z * c;
-    return spot.set(px, ground.heightAt(px, pz), pz);
+    return spot.set(px, ground.heightAt(px, pz) + act.perch, pz);
   };
 
   const [footfall, tread] = FOOTFALLS[species.style];
@@ -243,6 +269,8 @@ export function createBeast(
   const advance = (dt: number) => {
     let wanted = 0;
     let turn = 0;
+    let swing = agility * Math.max(1, hurry);
+    let gain = 2.4 * swing;
     let most = Infinity;
     if (goal && sit < 0.12) {
       while (route[0] && Math.hypot(route[0].x - root.x, route[0].z - root.z) < CORNER * unit)
@@ -261,18 +289,21 @@ export function createBeast(
           hurry *
           facing *
           clamp(left / (0.7 * unit * Math.max(hurry, agility)), 0.12, 1);
-      } else if (goal.heading !== null && Math.abs(turnBetween(heading, goal.heading)) > 0.03) {
-        turn = turnBetween(heading, goal.heading);
-        wanted = 0.0001;
       } else {
-        goal = null;
-        rested = 0;
+        turn = turnBetween(heading, goal.heading ?? heading);
+        gain = 2.4 * agility;
+        wanted = 0.0001;
+        if (Math.abs(turn) < 0.03 && Math.abs(turning) < 0.12) {
+          goal = null;
+          rested = 0;
+        }
       }
     }
+    if (!goal) swing = 0;
     speed = clamp(speed + (wanted - speed) * (1 - Math.exp(-dt * 3.2 * agility)), -most, most);
     const swift = Math.abs(speed);
     if (!goal && swift < 0.02) speed = 0;
-    const limit = clamp(turn * 2.4, -1, 1) * (goal ? agility * Math.max(1, hurry) : 0);
+    const limit = clamp(turn * gain, -swing, swing);
     turning += (limit - turning) * (1 - Math.exp(-dt * 5 * agility));
     heading += turning * dt;
     root.x += Math.cos(heading) * speed * dt;
@@ -283,16 +314,21 @@ export function createBeast(
     const cadence = Math.max(swift, Math.abs(turning) * 0.336 * unit, least);
     const walking = busy && cadence >= 0.02;
     if (walking && !walked) {
-      cycle = lead;
+      cycle = wrap(lead + gait.stance);
       lead = 0.5 - lead;
     }
     walked = walking;
     const wantsRun = between(1.5, 2.6, speed / pace);
     running += (wantsRun - running) * (1 - Math.exp(-dt * 4 * agility));
-    const long = lerp(stride, gait.run.stride * unit, running);
+    const wantsSprint = gait.sprint ? between(3.4, 5, speed / pace) : 0;
+    sprinting += (wantsSprint - sprinting) * (1 - Math.exp(-dt * 5));
+    const long = lerp(stride, blend((run) => run.stride) * unit, running);
     if (walking) cycle = wrap(cycle + (cadence * dt) / long);
     return { walking, cadence, long };
   };
+
+  const blend = (of: (run: Run) => number) =>
+    gait.sprint ? lerp(of(gait.run), of(gait.sprint), sprinting) : of(gait.run);
 
   const lift = (foot: Foot) => {
     foot.lifted = true;
@@ -302,12 +338,43 @@ export function createBeast(
 
   const rest = (foot: Foot, dt: number) => {
     foot.lift *= Math.exp(-dt * 14);
+    if (driven) foot.planted.y = ground.heightAt(foot.planted.x, foot.planted.z) + act.perch;
     foot.at.y += (foot.planted.y - foot.at.y) * (1 - Math.exp(-dt * 20));
+  };
+
+  const nextHome = (foot: Foot) =>
+    homeOf(foot, root.x + drift.x * LEAD, root.z + drift.z * LEAD, heading, ease(poise));
+
+  const grasped = (foot: Foot) => {
+    const { at, weight } = act.paws[foot.name];
+    if (weight > HELD) {
+      foot.held = foot.lifted = true;
+      foot.shuffle = -1;
+      foot.lift = 0;
+      foot.at.copy(at);
+      foot.heading = heading;
+      foot.planted.copy(homeOf(foot, root.x, root.z, heading, ease(poise)));
+      return true;
+    }
+    if (foot.held) {
+      foot.held = false;
+      lift(foot);
+      foot.shuffle = 0;
+    }
+    return false;
+  };
+
+  const letGo = () => {
+    for (const foot of feet) {
+      if (act.paws[foot.name].weight === 0) continue;
+      foot.at.copy(pawAt(foot));
+      foot.held = true;
+    }
   };
 
   const shift = (foot: Foot, dt: number) => {
     foot.shuffle = Math.min(1, foot.shuffle + (dt * Math.sqrt(agility)) / SHUFFLE);
-    foot.planted.copy(homeOf(foot, root.x, root.z, heading, ease(poise)));
+    foot.planted.copy(nextHome(foot));
     const k = ease(foot.shuffle);
     const rise = Math.sin(Math.PI * foot.shuffle);
     foot.at.lerpVectors(foot.from, foot.planted, k);
@@ -321,10 +388,28 @@ export function createBeast(
   };
 
   const carry = (dt: number, cadence: number, long: number) => {
-    const stance = lerp(gait.stance, gait.run.stance, running);
+    const stance = lerp(
+      gait.stance,
+      blend((run) => run.stance),
+      running,
+    );
     for (const foot of feet) {
-      const share = wrap(cycle + lerp(gait.phase[foot.name], gait.run.phase[foot.name], running));
-      if (share < stance) {
+      if (grasped(foot)) continue;
+      const share = wrap(
+        cycle +
+          lerp(
+            gait.phase[foot.name],
+            blend((run) => run.phase[foot.name]),
+            running,
+          ),
+      );
+      const fresh = !foot.lifted || foot.shuffle >= 0;
+      const late = fresh && 1 - share < (1 - stance) * LATE;
+      if (late && foot.shuffle < 0) {
+        foot.shuffle = 0;
+        lift(foot);
+      }
+      if (share < stance || late) {
         if (foot.shuffle >= 0) {
           shift(foot, dt);
           continue;
@@ -333,7 +418,6 @@ export function createBeast(
         rest(foot, dt);
         continue;
       }
-      const fresh = !foot.lifted || foot.shuffle >= 0;
       if (fresh) {
         foot.shuffle = -1;
         foot.began = share;
@@ -349,26 +433,29 @@ export function createBeast(
         fresh ? 1 : 1 - Math.exp(-dt * AIMING),
       );
       const k = ease(t);
-      const rise = Math.sin(Math.PI * t ** 0.85);
+      const rise = Math.sin(Math.PI * t ** swung);
       foot.at.lerpVectors(foot.from, foot.planted, k);
-      foot.at.y += rise * gait.lift[foot.hind ? 1 : 0] * unit;
+      foot.at.y += rise * gait.lift[foot.hind ? 1 : 0] * (1 + 0.7 * running * supple) * unit;
       foot.lift = Math.max(foot.lift * Math.exp(-dt * 14), rise);
       foot.heading = foot.fromHeading + turnBetween(foot.fromHeading, later) * k;
     }
   };
 
   const shuffle = (dt: number) => {
+    const slack = driven ? STAGGER : SLACK;
     for (const foot of feet) {
-      homeOf(foot, root.x, root.z, heading, ease(poise));
+      if (grasped(foot)) continue;
+      nextHome(foot);
       const off =
         Math.hypot(foot.at.x - spot.x, foot.at.z - spot.z) +
         Math.abs(turnBetween(foot.heading, heading)) * 0.3;
       const others = feet.some((other) => other.hind === foot.hind && other.shuffle >= 0);
-      if (foot.shuffle < 0 && (foot.lifted || (off > 0.048 * unit && !others))) {
+      const free = act.air <= 0 && foot.shuffle < 0;
+      if (free && (foot.lifted || (off > slack * unit && !others))) {
         foot.shuffle = 0;
         lift(foot);
       }
-      if (foot.shuffle >= 0) shift(foot, dt);
+      if (foot.shuffle >= 0) shift(foot, driven ? dt * SCRAMBLE : dt);
       else rest(foot, dt);
     }
   };
@@ -421,19 +508,83 @@ export function createBeast(
     return foot.lift * (1 - held.weight) + held.curl * held.weight;
   };
 
+  const facing = new THREE.Vector3();
+  const tipped = new THREE.Quaternion();
+  const soleOf = (foot: Foot) => {
+    const { normal, weight } = act.paws[foot.name];
+    const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    facing.set(normal.x * c - normal.z * s, normal.y, normal.x * s + normal.z * c);
+    facing.lerpVectors(upward, facing, weight).normalize();
+    tipped.setFromUnitVectors(upward, facing);
+    return facing;
+  };
+
+  const along = new THREE.Vector3();
+  const above = new THREE.Vector3();
+  const beside = new THREE.Vector3();
+  const touch = (part: Part, share: number, around: number, hold: Touch) => {
+    const [from, to, turned] = PARTS[part];
+    const [top, low, wide] = species.bulk[part];
+    const start = local.copy(rig.at(from));
+    along.copy(rig.at(to)).sub(start);
+    start.addScaledVector(along, share);
+    along.normalize();
+    const turn = rig.turnOf(turned);
+    above.copy(upward).applyQuaternion(turn);
+    above.addScaledVector(along, -above.dot(along)).normalize();
+    beside.crossVectors(along, above);
+    const tall = (top - low) / 2;
+    const [c, s] = [Math.cos(around), Math.sin(around)];
+    start.addScaledVector(above, (top + low) / 2 + c * tall).addScaledVector(beside, s * wide);
+    toWorld(start, hold.at);
+    above.multiplyScalar(c / tall).addScaledVector(beside, s / wide);
+    const [hc, hs] = [Math.cos(heading), Math.sin(heading)];
+    hold.normal.set(above.x * hc + above.z * hs, above.y, above.z * hc - above.x * hs).normalize();
+  };
+
   const supple = 1 - gait.stiff;
+  const swung = lerp(0.72, 0.62, gait.stiff);
   const missing = (socket: THREE.Vector3, ankle: THREE.Vector3, longest: number) => {
     if (socket.distanceTo(ankle) <= longest) return 0;
     const flat = Math.hypot(socket.x - ankle.x, socket.z - ankle.z);
     const tall = Math.sqrt(Math.max(0, longest * longest - flat * flat));
     return Math.max(0, socket.y - ankle.y - tall);
   };
+  const folded = (foot: Foot, target: THREE.Vector3) => {
+    const { weight } = act.paws[foot.name];
+    return lerp(clamp(1.1 - (target.x - foot.home.x) / (0.42 * size), 0.1, 1.5), 1, weight);
+  };
+
+  const rolled = (span: THREE.Vector3, target: THREE.Vector3, angle: number) => {
+    quat.setFromAxisAngle(across, angle).premultiply(face);
+    return vector.copy(span).applyQuaternion(quat).add(target);
+  };
+  const rollOff = (
+    span: THREE.Vector3,
+    target: THREE.Vector3,
+    socket: THREE.Vector3,
+    longest: number,
+    angle: number,
+    most: number,
+  ): THREE.Vector3 => {
+    const far = rolled(span, target, angle).distanceTo(socket);
+    if (far <= longest || most === 0) return vector;
+    if (rolled(span, target, angle + most * 0.02).distanceTo(socket) >= far)
+      return rolled(span, target, angle);
+    let [low, high] = [0, most];
+    for (let i = 0; i < 10; i++) {
+      const mid = (low + high) / 2;
+      if (rolled(span, target, angle + mid).distanceTo(socket) > longest) low = mid;
+      else high = mid;
+    }
+    return rolled(span, target, angle + high);
+  };
   const foreleg = (foot: Foot, seated: number, bob: number): number => {
     const { side } = foot;
     const sign = side === "L" ? -1 : 1;
     const lift = liftOf(foot);
-    const target = paw.copy(intoBody(pawAt(foot)));
-    target.y += foot.home.y;
+    const { weight } = act.paws[foot.name];
+    const target = paw.copy(intoBody(pawAt(foot))).addScaledVector(soleOf(foot), foot.home.y);
     const raised = resting?.hands ? between(0.25, 0.8, seated) : 0;
     if (resting?.hands && raised > 0) {
       const [x, y, z] = resting.hands;
@@ -441,27 +592,29 @@ export function createBeast(
       other.set(x + jitter, y + jitter, sign * z).add(rig.at(`humerus_${side}`));
       target.lerp(other, raised);
     }
-    const swing = clamp(((target.x - foot.home.x) * 0.55) / size, -0.35, 0.4) * (1 - seated);
+    const swing = clamp(((target.x - foot.home.x) * gait.blade) / size, -0.4, 0.45) * (1 - seated);
     const chestPitch = rig.turnOf("chest");
     const pitch = 2 * Math.atan2(chestPitch.z, chestPitch.w);
     rig.bend(`scapula_${side}`, swing - pitch * 0.72 + bob * 0.02, 0, 0);
     const drag = clamp(((foot.home.x - target.x) * 0.9) / size, 0, 0.55) * (1 - seated) * supple;
-    const flex = Math.max(lift * 1.05 + drag, raised * 1.25);
-    quat.setFromAxisAngle(across, -flex);
-    face.setFromAxisAngle(upward, turnBetween(heading, foot.heading));
-    quat.premultiply(face);
-    const wrist = vector
-      .copy(toward(`fingers_${side}`, `hand_${side}`))
-      .applyQuaternion(quat)
-      .add(target);
+    const flex = Math.max(lift * 1.05 * folded(foot, target) + drag, raised * 1.25);
+    face.setFromAxisAngle(upward, turnBetween(heading, foot.heading)).premultiply(tipped);
     const shoulder = socket.copy(rig.at(`humerus_${side}`));
+    const wrist = rollOff(
+      toward(`fingers_${side}`, `hand_${side}`),
+      target,
+      shoulder,
+      (bones.humerus + bones.forearm) * 0.985,
+      -flex,
+      -0.9 * (1 - weight) * (1 - seated),
+    );
     const short = missing(shoulder, wrist, (bones.humerus + bones.forearm) * 0.998);
     const joint = bendLimb(
       shoulder,
       wrist,
       bones.humerus,
       bones.forearm,
-      other.set(-1, -0.1, sign * 0.12),
+      other.set(-1 + 0.3 * weight, -0.1 - 0.5 * weight, sign * (0.12 + 0.4 * weight)),
     );
     rig.aim(
       `humerus_${side}`,
@@ -481,36 +634,38 @@ export function createBeast(
 
   const hindleg = (foot: Foot, seated: number): number => {
     const { side } = foot;
+    const { weight } = act.paws[foot.name];
     const sign = side === "L" ? -1 : 1;
     const lift = liftOf(foot);
-    const target = paw.copy(intoBody(pawAt(foot)));
-    target.y += foot.home.y;
+    const target = paw.copy(intoBody(pawAt(foot))).addScaledVector(soleOf(foot), foot.home.y);
     const roll = clamp(((foot.home.x - target.x) * 1.1) / size, 0, 0.6) * (1 - seated) * supple;
     const flat = seated * (resting?.sole ?? 0);
     const [high, wide] = resting?.knees ?? [0, 0];
-    face.setFromAxisAngle(upward, turnBetween(heading, foot.heading) + sign * seated * -0.16);
+    face
+      .setFromAxisAngle(upward, turnBetween(heading, foot.heading) + sign * seated * -0.16)
+      .premultiply(tipped);
     const hip = socket.copy(rig.at(`femur_${side}`));
     const instep = toward(`toes_${side}`, `foot_${side}`);
-    const hock = vector;
-    const longest = (bones.femur + bones.tibia) * 0.995;
-    let nearest = Infinity;
-    for (let i = 0; i < 9 && nearest > longest; i++) {
-      bent.copy(instep);
-      still.setFromAxisAngle(across, -lift * 0.75 - roll + flat - i * 0.12).premultiply(face);
-      bent.applyQuaternion(still).add(target);
-      const far = bent.distanceTo(hip);
-      if (far >= nearest) break;
-      nearest = far;
-      quat.copy(still);
-      hock.copy(bent);
-    }
+    const longest = (bones.femur + bones.tibia) * 0.985;
+    const hock = rollOff(
+      instep,
+      target,
+      hip,
+      longest,
+      -lift * 0.75 * folded(foot, target) - roll + flat,
+      -1,
+    );
     const short = missing(hip, hock, (bones.femur + bones.tibia) * 0.998);
     const joint = bendLimb(
       hip,
       hock,
       bones.femur,
       bones.tibia,
-      other.set(1, 0.15 + seated * high, sign * (0.1 + seated * wide)),
+      other.set(
+        1,
+        0.15 - 0.55 * running * (1 - weight) + seated * high,
+        sign * (0.1 + seated * wide),
+      ),
     );
     rig.aim(`femur_${side}`, toward(`femur_${side}`, `tibia_${side}`), bent.subVectors(joint, hip));
     rig.aim(
@@ -613,19 +768,32 @@ export function createBeast(
     const crouch = temper.crouch * stand;
     const dip = Math.cos(beat * 2 + 0.6) * 0.012 * walk;
     const gallop =
-      lerp(Math.sin(beat * 2) * gait.bound, Math.sin(beat + 0.9) * gait.run.bound, running) * walk;
+      lerp(
+        Math.sin(beat * 2) * gait.bound,
+        Math.sin(beat + lerp(1.6, 2.2, sprinting)) * blend((run) => run.bound),
+        running,
+      ) * walk;
+    const hop =
+      lerp(Math.cos(beat), Math.cos(beat * 2 - 4.84), sprinting) *
+      blend((run) => run.hop) *
+      running *
+      walk;
     hips.set(
       lerp(rig.rest("hips").x, seatX, s),
       lerp(
         rig.rest("hips").y -
           (species.hip +
-            (walk * 0.03 * supple + crouch * 0.07 * supple + shown.low * 0.2 - dip * supple) *
+            (walk * (gait.drop + running * 0.03) +
+              crouch * 0.07 * supple +
+              shown.low * 0.2 -
+              dip * supple -
+              hop) *
               size),
         seatY,
         s,
       ) +
         breath * 0.002 * size,
-      Math.sin(beat) * 0.016 * walk * size,
+      Math.sin(beat) * 0.016 * gait.sway * walk * (1 - running) * size,
     );
     rig.place("hips", hips);
     const chestDrop = crouch * 0.1 + shown.low * 0.3;
@@ -634,7 +802,7 @@ export function createBeast(
       "hips",
       s * trunk[0] - chestDrop * 0.3 + gallop * 0.5 + shown.pitch + shown.arch * 0.5,
       Math.sin(beat) * 0.07 * walk + wag,
-      Math.sin(beat) * 0.05 * walk + shown.lean,
+      Math.sin(beat) * 0.04 * gait.sway * walk * (1 - running) + shown.lean,
     );
     rig.bend(
       "spine1",
@@ -672,7 +840,7 @@ export function createBeast(
     const follow = 1 - Math.exp(-dt * 3.4);
     lookYaw += (yaw * (1 - bellow * 0.7) - lookYaw) * follow;
     lookPitch += (tilt - lookPitch) * follow;
-    const nod = Math.sin(beat * 2 + 0.2) * 0.025 * walk;
+    const nod = (Math.sin(beat * 2 + 0.2) * 0.02 * gait.sway * (1 - running) + gallop * 0.5) * walk;
     const drop = temper.headDrop * (0.55 + walk * 0.45) + walk * 0.12;
     const lift =
       s * 0.02 -
@@ -725,7 +893,8 @@ export function createBeast(
           Math.sin(clock * 0.57 + sign) * 0.05 -
           ease(alert * 2) * 0.2,
         sign *
-          (-0.06 - angry * species.ear.fold - flick * (species.ear.flap > 0 ? 0.25 : 0.7) + fan),
+          (-0.06 - angry * species.ear.fold - flick * (species.ear.flap > 0 ? 0.25 : 0.7) + fan) +
+          shown.ears * SWIVEL,
         sign * angry * -0.3,
       );
       const shut = Math.max(blink, bellow * 0.62, 0.3);
@@ -747,13 +916,13 @@ export function createBeast(
     if (trunkbones.length > 0) dangle(dt, beat, walk, Math.max(bellow * 5, shown.snarl));
 
     const stretch = () =>
-      feet.reduce(
-        (most, foot) =>
-          Math.max(most, foot.hind ? hindleg(foot, s) : foreleg(foot, s, Math.sin(beat))),
-        0,
-      );
-    const short = Math.min(stretch(), SINK * size) * walk;
-    sunk = Math.max(Math.min(short, sunk + dt * SINKING * size), sunk * Math.exp(-dt * RISING));
+      feet.reduce((most, foot) => {
+        const short = foot.hind ? hindleg(foot, s) : foreleg(foot, s, Math.sin(beat));
+        return foot.lifted ? most : Math.max(most, short);
+      }, 0);
+    const short = Math.min(stretch(), SINK * (1 - 0.65 * running) * size) * walk;
+    needed = Math.max(short, needed * Math.exp(-dt * (walk > 0.5 ? RISING : SINKING)));
+    sunk += (needed - sunk) * (1 - Math.exp(-dt * SINKING));
     if (sunk > 1e-4) {
       hips.y -= sunk;
       rig.place("hips", hips);
@@ -787,7 +956,7 @@ export function createBeast(
 
   const { group } = animal;
   group.scale.setScalar(scale);
-  const plant = () => {
+  const stance = () => {
     for (const foot of feet) {
       foot.at.copy(homeOf(foot, root.x, root.z, heading, ease(poise)));
       foot.planted.copy(foot.at);
@@ -795,6 +964,7 @@ export function createBeast(
       foot.lifted = false;
       foot.lift = 0;
       foot.shuffle = -1;
+      foot.held = false;
     }
   };
   const level = () =>
@@ -811,18 +981,20 @@ export function createBeast(
       heading = lastHeading = angle;
       root.set(x, 0, z);
       goal = null;
-      speed = sunk = tuck = 0;
+      speed = turning = running = sprinting = sway = swaySpeed = 0;
+      sunk = needed = tuck = 0;
       moving = 0;
       wantsSit = sitting && resting !== null;
       sit = poise = wantsSit ? 1 : 0;
       driven = limping = steadfast = false;
       roaring = -1;
       calm(act);
-      plant();
-      root.y = level();
+      stance();
+      trod.copy(root);
+      drift.set(0, 0, 0);
+      root.y = floor = level();
     },
     walkTo: (x, z, angle, haste = 1, way = []) => {
-      if (driven) plant();
       driven = false;
       goal = { x, z, heading: angle ?? null };
       hurry = haste;
@@ -840,9 +1012,8 @@ export function createBeast(
       root.set(x, root.y, z);
       heading = angle;
     },
-    plant,
     release: () => {
-      if (driven) plant();
+      letGo();
       driven = steadfast = false;
       if (roaring < BELLOW) roaring = -1;
       rested = 0;
@@ -857,6 +1028,9 @@ export function createBeast(
       steadfast = upright;
       if (upright) wantsSit = false;
     },
+    sit: () => {
+      wantsSit = resting !== null;
+    },
     drop: () => {
       limp.begin();
       limping = true;
@@ -870,6 +1044,7 @@ export function createBeast(
       return toWorld(vector, out);
     },
     at: (bone, out) => toWorld(vector.copy(rig.at(bone)), out),
+    touch,
     toWorld: (x, y, z, out) => toWorld(vector.set(x, y, z), out),
     say,
     sound: (noise, loud, at = root) => {
@@ -888,6 +1063,7 @@ export function createBeast(
     isWalking: () => goal !== null,
     isDown: () => limping,
     goalOr: (out) => (goal ? out.set(goal.x, 0, goal.z) : out.copy(root)),
+    bearing: () => goal?.heading ?? heading,
     update: (dt) => {
       express(dt);
       alert = Math.max(0, alert - dt * 0.8);
@@ -903,12 +1079,22 @@ export function createBeast(
       sit = clamp(sit + (wantsSit ? dt / (resting?.down ?? 1) : -dt / (resting?.up ?? 1)));
       const settled = clamp(sit + (wantsSit ? 0.45 : -0.45));
       poise += clamp(settled - poise, -dt * 2.2 * agility, dt * 2.2 * agility);
-      if (!driven) {
+      if (driven) {
+        const left = Math.exp(-dt * 5);
+        moving *= left;
+        running *= left;
+        sprinting *= left;
+        drift.subVectors(root, trod).divideScalar(Math.max(dt, 1e-4)).setY(0);
+        shuffle(dt);
+      } else {
+        drift.set(0, 0, 0);
         const { walking, cadence, long } = advance(dt);
         if (walking) carry(dt, cadence, long);
         else shuffle(dt);
       }
-      root.y += (level() + act.air - root.y) * (driven ? 1 : 1 - Math.exp(-dt * 8));
+      trod.copy(root);
+      floor += (level() - floor) * (1 - Math.exp(-dt * (driven ? 18 : 8)));
+      root.y = floor + act.air;
       group.position.copy(root);
       group.position.y -= act.sink;
       group.rotation.y = heading;

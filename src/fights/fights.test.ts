@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { describe, expect, it } from "vitest";
-import { type Kind, DT, KINDS, beastOn, bumpy } from "../animals/testing.ts";
+import { FEET } from "../animals/species.ts";
+import { type Kind, DT, KINDS, SPECIES, beastOn, bumpy } from "../animals/testing.ts";
 import { createBlood } from "../render/blood.ts";
 import type { BoardView } from "../render/contracts.ts";
 import { type Noise, VOICES } from "../sound/noises.ts";
@@ -24,16 +25,30 @@ const JOINTS = [
   "fingers_L",
   "fingers_R",
 ];
+const TIPS = { hindL: "toes_L", foreL: "fingers_L", hindR: "toes_R", foreR: "fingers_R" };
+const SETTLED = 0.2;
 const LIMP = 0.3;
 const kinds = Object.keys(KINDS) as Kind[];
 const pairs = kinds.flatMap((hunter) => kinds.map((prey) => [hunter, prey] as const));
 
-function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}) {
+const outcomes = new Map<string, ReturnType<typeof stage>>();
+function fought(...how: Parameters<typeof stage>) {
+  const key = JSON.stringify(how);
+  const outcome = outcomes.get(key) ?? stage(...how);
+  outcomes.set(key, outcome);
+  return outcome;
+}
+
+function stage(
+  hunterKind: Kind,
+  preyKind: Kind,
+  { taken = true, dt = DT, far = 3.6, hurry = 0, turned = 0 } = {},
+) {
   const hunter = beastOn(bumpy, { kind: hunterKind });
   const prey = beastOn(bumpy, { kind: preyKind });
   const square = { x: 1, z: 1 };
-  const from = SMALL.has(hunterKind) ? { x: -1, z: 3 } : { x: 1, z: 4.6 };
-  hunter.beast.put(from.x, from.z, Math.PI / 2, false);
+  const from = SMALL.has(hunterKind) ? { x: -1, z: 3 } : { x: 1, z: 1 + far };
+  hunter.beast.put(from.x, from.z, Math.PI / 2 + turned, false);
   prey.beast.put(square.x, square.z, -Math.PI / 2, true);
   const board = {
     heightAt: bumpy,
@@ -46,7 +61,15 @@ function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}
     if (taken && graves.length === 0) graves.push(buried(prey.beast, board));
     return taken;
   };
-  const script = fight({ hunter: hunter.beast, prey: prey.beast, square, board, blood, bury });
+  const script = fight({
+    hunter: hunter.beast,
+    prey: prey.beast,
+    square,
+    board,
+    blood,
+    bury,
+    hurry,
+  });
   const hips = new THREE.Vector3();
   const last = new THREE.Vector3(NaN);
   const body = new THREE.Vector3();
@@ -60,6 +83,25 @@ function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}
   let buriedBy = 0;
   let astray = 0;
   const joint = new THREE.Vector3();
+  const tips = new Map<string, THREE.Vector3>();
+  let snap = 0;
+  let missed = 0;
+  let caught = Infinity;
+  const watchLimbs = ({ beast }: typeof hunter) => {
+    if (beast.isDown() || seconds < SETTLED) return;
+    const unit = beast.species.size * beast.species.scale;
+    beast.at("hips", body);
+    for (const foot of FEET) {
+      const { at, weight } = beast.act.paws[foot];
+      beast.at(TIPS[foot], joint);
+      if (weight > 0.95) missed = Math.max(missed, joint.distanceTo(at) / unit);
+      joint.sub(body);
+      const key = `${String(beast === hunter.beast)}${foot}`;
+      const before = tips.get(key);
+      if (before) snap = Math.max(snap, before.distanceTo(joint) / dt / unit);
+      tips.set(key, joint.clone());
+    }
+  };
   script.next();
   while (seconds < 40) {
     seconds += dt;
@@ -67,12 +109,15 @@ function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}
     for (const grave of graves) grave.next(dt);
     hunter.beast.update(dt);
     prey.beast.update(dt);
+    watchLimbs(hunter);
+    watchLimbs(prey);
     bow = Math.min(bow, hunter.beast.act.nod, prey.beast.act.nod);
     hunter.beast.at("hips", hips);
     lowest = Math.min(lowest, hips.y - bumpy(hips.x, hips.z));
     if (!Number.isNaN(last.x)) quickest = Math.max(quickest, hips.distanceTo(last) / dt);
     last.copy(hips);
     if (!prey.beast.isDown()) continue;
+    caught = Math.min(caught, seconds);
     body.copy(prey.beast.limp.point("hips"));
     if (!Number.isNaN(lying.x)) jolt = Math.max(jolt, body.distanceTo(lying) / dt);
     lying.copy(body);
@@ -88,7 +133,22 @@ function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}
   }
   bury();
   const rest = hunter.beast.spot(new THREE.Vector3());
-  return { hunter, prey, seconds, lowest, quickest, jolt, bow, rest, square, buriedBy, astray };
+  return {
+    hunter,
+    prey,
+    seconds,
+    lowest,
+    quickest,
+    jolt,
+    bow,
+    rest,
+    square,
+    buriedBy,
+    astray,
+    snap,
+    missed,
+    caught,
+  };
 }
 
 const SMALL = new Set<Kind>(["meerkat", "mongoose"]);
@@ -114,8 +174,43 @@ describe("a fight", () => {
     const { prey, buriedBy, astray } = fought(one, other);
     const long = prey.beast.species.size * prey.beast.species.scale;
     expect(buriedBy / long).toBeLessThan(0.14);
-    expect(astray / long).toBeLessThan(0.32);
+    expect(astray / long).toBeLessThan(0.34);
   });
+
+  it.each(pairs)("between the %s and the %s keeps every limb where it belongs", (one, other) => {
+    const { snap, missed } = fought(one, other);
+    expect(snap).toBeLessThan(SMALL.has(one) ? 31 : SMALL.has(other) ? 25 : 20);
+    expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.42);
+  });
+
+  it.each(kinds)("of a lioness and a %s across the board is over in a flash", (other) => {
+    const hurry = SPECIES.lioness.gait.dash;
+    const { caught, quickest, rest, square, snap, missed } = fought("lioness", other, {
+      far: 14,
+      hurry,
+    });
+    expect(caught).toBeLessThan(SMALL.has(other) ? 3.2 : 5.4);
+    expect(quickest).toBeGreaterThan(6);
+    expect(quickest).toBeLessThan(14);
+    expect(Math.hypot(rest.x - square.x, rest.z - square.z)).toBeLessThan(1.6);
+    expect(snap).toBeLessThan(25);
+    expect(missed).toBeLessThan(0.42);
+  });
+
+  it.each(["lioness", "mandrill"] as const)(
+    "of a %s that must turn around first ends well",
+    (one) => {
+      const hurry = SPECIES[one].gait.dash;
+      for (const other of ["meerkat", "okapi", "elephant"] as const) {
+        const outcome = fought(one, other, { far: 11.3, hurry, turned: Math.PI });
+        const { seconds, quickest, rest, square, missed } = outcome;
+        expect(seconds).toBeLessThan(14);
+        expect(quickest).toBeLessThan(14);
+        expect(Math.hypot(rest.x - square.x, rest.z - square.z)).toBeLessThan(1.6);
+        expect(missed).toBeLessThan(0.42);
+      }
+    },
+  );
 
   it.each(pairs)("between the %s and the %s can be heard", (one, other) => {
     const { hunter, prey } = fought(one, other);

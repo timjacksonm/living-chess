@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import { turnBetween } from "../animals/blend.ts";
 import type { Cast } from "../animals/cast.ts";
 import { pickBody } from "../board/pick.ts";
 import { squareCenter } from "../board/squares.ts";
@@ -54,6 +55,7 @@ const DRAWS: Record<DrawReason, string> = {
 const LEAST_THOUGHT = 0.9;
 const LONGEST_STEP = 1 / 30;
 const ASTRAY = 0.3;
+const ASKEW = 0.3;
 const ARRIVAL = 1.5;
 const CURIOUS = 3.4;
 const LIGHTING = 14;
@@ -247,7 +249,9 @@ export function createMatch(
       const { x, z } = squareCenter(actor.square);
       const { x: ahead, z: aside } = actor.beast.goalOr(spot);
       const long = Math.hypot(ahead - x, aside - z);
-      if (long > ASTRAY) actor.beast.walkTo(x, z, frontOf(actor), Math.max(2, haste(long)));
+      const askew = Math.abs(turnBetween(actor.beast.bearing(), frontOf(actor)));
+      if (long > ASTRAY || askew > ASKEW)
+        actor.beast.walkTo(x, z, frontOf(actor), Math.max(2, haste(actor.beast, long)));
     }
     for (const piece of back) craft.aside(grown(troupe.recruit(piece).beast, board));
   };

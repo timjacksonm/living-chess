@@ -135,6 +135,33 @@ describe("a match", () => {
     expectOrder(stage);
   });
 
+  it.each([0.4, 0.8, 1.2, 2, 5])("turns the lioness back after %f s of a sprint", (seconds) => {
+    const stage = theatre("4k3/8/8/3Q3p/8/8/8/4K3 w - - 0 1");
+    const queen = stage.onStage().find((beast) => distance(beast, squareOf("d5")) < 0.1)!;
+    const front = queen.bearing();
+    stage.play("d5", "h5");
+    stage.run(seconds);
+    const chance = vi.spyOn(Math, "random").mockReturnValue(0.99);
+    stage.match.undo();
+    stage.run(8);
+    chance.mockRestore();
+    expect(distance(queen, squareOf("d5"))).toBeLessThan(0.4);
+    expect(Math.cos(queen.animal.group.rotation.y - front)).toBeGreaterThan(0.98);
+  });
+
+  it("frees the paws of an animal that is caught in the middle of a habit", () => {
+    const stage = theatre("4k3/8/4p3/3b4/8/8/8/3QK3 w - - 0 1");
+    const prey = stage.onStage().find((beast) => distance(beast, squareOf("d5")) < 0.1)!;
+    const busy = () => Object.values(prey.act.paws).some(({ weight }) => weight > 0.3);
+    const chance = vi.spyOn(Math, "random").mockReturnValue(0.01);
+    for (let i = 0; i < 400 && !busy(); i++) stage.run(0.1);
+    chance.mockRestore();
+    expect(busy()).toBe(true);
+    stage.play("d1", "d5");
+    stage.run(0.4);
+    expect(busy()).toBe(false);
+  });
+
   it.each([1, 1.5, 4, 7])("takes back a knight's capture after %f s", (seconds) => {
     const stage = theatre(KNIGHT_TAKES);
     stage.play("c3", "d5");
@@ -407,7 +434,7 @@ describe("moods", () => {
     stage.run(3);
     stage.play("d4", "f5");
     stage.run(9);
-    expect(lowest(stage, "f5", 1)).toBeLessThan(0.1);
+    expect(lowest(stage, "f5", 12)).toBeLessThan(0.1);
   });
 
   it("leaves an animal alone while it fights", () => {

@@ -49,11 +49,20 @@ LOOKS = {
     },
 }
 
+DROOP = ((0.17, 0.0), (0.23, 0.008), (0.29, 0.024), (0.345, 0.049))
+LIPS = ((0.215, -0.126), (0.245, -0.120), (0.28, -0.107), (0.32, -0.093), (0.36, -0.083))
+WHISKERS = [(0.336 - 0.0125 * i - 0.004 * (row % 2), -0.052 - 0.0095 * row - 0.0036 * i) for row in range(4) for i in range(6)]
+
+
+def along(line, x):
+    return np.interp(x, *np.transpose(line))
+
+
 SCARS = [
     ((0.128, 0.040, 0.098), (0.226, 0.072, 0.004), 0.0060, 1),
     ((0.226, 0.072, 0.004), (0.262, 0.070, -0.022), 0.0044, 1),
-    ((0.236, 0.010, 0.074), (0.305, 0.044, 0.024), 0.0028, -1),
-    ((0.268, 0.004, 0.064), (0.326, 0.040, 0.018), 0.0024, -1),
+    ((0.236, 0.010, 0.066), (0.305, 0.044, -0.008), 0.0028, -1),
+    ((0.268, 0.004, 0.046), (0.326, 0.040, -0.020), 0.0024, -1),
     ((0.112, 0.082, 0.050), (0.150, 0.100, -0.030), 0.0030, -1),
 ]
 CLAWED = [((-0.63 + 0.042 * i, 0.13, 0.92 - 0.012 * i), (-0.53 + 0.042 * i, 0.17, 0.70 - 0.01 * i), 0.0050, 1) for i in range(4)]
@@ -124,12 +133,15 @@ def coat(p, n, jawed, look):
     outer = smooth(-0.4, 0.5, n[:, 1] * np.sign(p[:, 1]))
     color = mix(color, mix(pale, base, (0.35 + 0.5 * outer)[:, None]), (legs * 0.8)[:, None])
     color = mix(color, base * 0.92, (smooth(-0.76, -0.86, p[:, 0]))[:, None])
-    top = smooth(-0.02, 0.05, h[:, 2])
+    level = h[:, 2] + along(DROOP, h[:, 0])
+    line = along(LIPS, h[:, 0])
+    top = smooth(-0.02, 0.05, level)
     face = mix(mix(pale, base, 0.45), mix(base, back, 0.45), top[:, None])
     bridge = smooth(0.036, 0.018, h[:, 1]) * smooth(0.17, 0.24, h[:, 0]) * top
     face = mix(face, back * 0.92, (bridge * 0.75)[:, None])
-    pads = smooth(0.075, 0.035, np.linalg.norm((h - (0.315, 0.036, -0.045)) * (0.9, 1, 1), axis=1)) * (1 - jawed)
-    face = mix(face, white, (pads * 0.8)[:, None])
+    pads = smooth(0.075, 0.035, np.linalg.norm((h - (0.315, 0.036, -0.078)) * (0.9, 1, 1), axis=1)) * (1 - jawed)
+    face = mix(face, white, (pads * 0.62)[:, None])
+    face = mix(face, white, (smooth(0.022, 0.006, np.abs(h[:, 2] - line - 0.012)) * smooth(0.27, 0.33, h[:, 0]) * (1 - jawed) * 0.6)[:, None])
     face = mix(face, white, (jawed * smooth(0.10, 0.24, j[:, 0]) * 0.7)[:, None])
     eye = (h - EYE) @ GAZE
     under = smooth(0.034, 0.018, np.linalg.norm((eye - (0.012, -0.001, -0.027)) * (0.9, 0.75, 1.3), axis=1))
@@ -144,40 +156,39 @@ def coat(p, n, jawed, look):
     rim = smooth(0.0290, 0.0258, reach) * smooth(0.0, 0.006, eye[:, 0])
     tear = tearful(eye, TEAR)
     lash = smooth(0.0055, 0.002, np.abs(eye[:, 1] - 0.026 + 0.3 * eye[:, 2])) * smooth(0.012, 0.004, np.abs(eye[:, 2] + 0.002)) * (eye[:, 0] > -0.01)
-    nose = smooth(0.0415, 0.036, h[:, 1]) * smooth(0.350, 0.359, h[:, 0]) * smooth(-0.022, -0.014, h[:, 2]) * smooth(0.036, 0.030, h[:, 2])
-    nose = np.maximum(nose, smooth(0.024, 0.018, h[:, 1]) * smooth(0.362, 0.369, h[:, 0]) * smooth(-0.034, -0.026, h[:, 2]) * smooth(0.04, 0.03, h[:, 2])) * (1 - jawed)
-    split = smooth(0.005, 0.002, h[:, 1]) * smooth(0.355, 0.366, h[:, 0]) * smooth(0.0, -0.01, h[:, 2]) * (1 - jawed)
-    line_up = -0.081 + 0.010 * smooth(0.03, 0.012, h[:, 1])
+    tip = 0.024 - 0.036 * smooth(0.040, 0.002, h[:, 1])
+    nose = smooth(0.0425, 0.038, h[:, 1]) * smooth(0.336, 0.345, h[:, 0]) * smooth(tip - 0.004, tip + 0.003, level) * smooth(0.037, 0.032, level) * (1 - jawed)
+    split = smooth(0.005, 0.002, h[:, 1]) * smooth(0.345, 0.355, h[:, 0]) * smooth(0.0, -0.01, level) * (1 - jawed)
+    line_up = line + 0.006 * smooth(0.03, 0.012, h[:, 1])
+    back_lip = smooth(0.31, 0.24, h[:, 0])
     down = smooth(-0.05, -0.55, (n @ head_frame()[1])[:, 2])
-    lip_up = np.maximum(smooth(0.007, 0.002, np.abs(h[:, 2] - line_up)), down * smooth(-0.066, -0.074, h[:, 2])) * smooth(0.19, 0.22, h[:, 0]) * (1 - jawed)
-    lip_low = smooth(0.015, 0.007, np.abs(j[:, 2] + 0.070)) * smooth(0.15, 0.20, j[:, 0]) * jawed
-    corner = smooth(0.03, 0.012, np.linalg.norm((h - (0.212, 0.066, -0.082)) * (1, 0.8, 1), axis=1))
-    mouth = np.where(jawed > 0.5, smooth(-0.080, -0.072, j[:, 2]) * (j[:, 1] < 0.045) * smooth(0.312, 0.295, j[:, 0]), smooth(-0.080, -0.072, h[:, 2]) * (h[:, 1] < 0.040) * (n @ head_frame()[1][:, 2] < -0.05)) * head * smooth(0.07, 0.10, h[:, 0]) * smooth(0.362, 0.345, h[:, 0])
+    lip_up = np.maximum(smooth(0.007, 0.002, np.abs(h[:, 2] - line_up)), down * smooth(line + 0.016, line + 0.007, h[:, 2])) * smooth(0.205, 0.235, h[:, 0]) * (1 - jawed)
+    lip_low = smooth(0.016, 0.008, np.abs(j[:, 2] + 0.076 + 0.014 * back_lip) - 0.010 * back_lip) * smooth(0.17, 0.21, j[:, 0]) * jawed
+    corner = smooth(0.03, 0.012, np.linalg.norm((h - (0.228, 0.064, -0.124)) * (1, 0.8, 1), axis=1))
+    mouth = np.where(jawed > 0.5, smooth(-0.082, -0.074, j[:, 2]) * (j[:, 1] < 0.045) * smooth(0.312, 0.295, j[:, 0]), smooth(line, line + 0.008, h[:, 2]) * (h[:, 1] < 0.040) * (n @ head_frame()[1][:, 2] < -0.05)) * head * smooth(0.07, 0.10, h[:, 0]) * smooth(0.362, 0.345, h[:, 0])
     inner = smooth(0.05, 0.03, np.abs(m[:, 1]))
     spots = np.zeros(len(p))
-    for row in range(4):
-        for i in range(6):
-            c = np.array([0.338 - 0.0125 * i - 0.004 * (row % 2), 0.0, -0.022 - 0.0105 * row - 0.0012 * i])
-            spots = np.maximum(spots, smooth(0.0038, 0.0018, np.hypot(h[:, 0] - c[0], h[:, 2] - c[2])))
+    for x, z in WHISKERS:
+        spots = np.maximum(spots, smooth(0.0046, 0.0024, np.hypot(h[:, 0] - x, h[:, 2] - z)))
     spots *= (h[:, 1] > 0.03) * (1 - jawed)
-    ear_local = h - (0.0, 0.1, 0.104)
-    ear = smooth(0.075, 0.055, np.linalg.norm(ear_local, axis=1)) * smooth(0.055, 0.075, h[:, 2])
+    ear_local = h - (0.0, 0.1, 0.112)
+    ear = smooth(0.083, 0.063, np.linalg.norm(ear_local, axis=1)) * smooth(0.055, 0.075, h[:, 2])
     _, axes = head_frame()
     forward = (n * np.stack([np.ones(len(p)), np.where(p[:, 1] >= 0, 1, -1), np.ones(len(p))], 1)) @ axes
-    ear_back = ear * smooth(-0.1, -0.5, forward[:, 0]) * smooth(0.085, 0.10, h[:, 2]) * smooth(0.150, 0.138, h[:, 2])
+    ear_back = ear * smooth(-0.1, -0.5, forward[:, 0]) * smooth(0.092, 0.108, h[:, 2]) * smooth(0.166, 0.152, h[:, 2])
     ear_in = ear * smooth(0.1, 0.5, forward[:, 0])
     pads_sole = smooth(-0.55, -0.85, n[:, 2]) * smooth(0.035, 0.02, p[:, 2])
 
     color = color * (1 + 0.10 * broad + 0.09 * fine)[:, None]
     color = mix(color, dark, (ear_back * 0.85)[:, None])
     color = mix(color, pale * 0.8, (ear_in * 0.6)[:, None])
-    color = mix(color, dark, (spots * 0.8)[:, None])
+    color = mix(color, dark, (spots * 0.95)[:, None])
     color = mix(color, back * 0.35, (tear * mix(0.85, 0.3, smooth(-0.004, -0.018, eye[:, 2])))[:, None])
     color = mix(color, dark, np.maximum.reduce([rim * 0.95, lash * 0.8, split * 0.9, lip_up * 0.92, lip_low * 0.92, corner * 0.85])[:, None])
     local_n = n @ head_frame()[1]
     nose = nose * smooth(0.05, 0.4, local_n[:, 0])
-    nostril = smooth(0.0105, 0.006, np.linalg.norm((h - (0.376, 0.021, 0.009)) * (0.5, 0.8, 1.2), axis=1))
-    leather = mix(srgb("#7a5244"), srgb("#2b1c18"), smooth(-0.3, 0.5, broad * 1.2 + fine * 0.8 + 0.25)[:, None])
+    nostril = smooth(0.0105, 0.006, np.linalg.norm((h - (0.369, 0.021, -0.040)) * (0.5, 0.8, 1.2), axis=1))
+    leather = mix(srgb("#8a5a49"), srgb("#3a211a"), np.clip(smooth(-0.5, 0.7, broad + fine * 0.8) * 0.6 + 0.6 * smooth(0.018, 0.034, h[:, 1]), 0, 1)[:, None])
     color = mix(color, leather, nose[:, None])
     color = mix(color, dark * 0.5, (nostril * nose)[:, None])
     color = mix(color, mix(srgb("#8c3f3a"), srgb("#4b1f1f"), smooth(0.30, 0.12, h[:, 0])[:, None]), (mouth * inner)[:, None])
@@ -203,7 +214,7 @@ def coat(p, n, jawed, look):
 def mane_area(p):
     h = in_head(lion, p)
     wide = np.abs(p[:, 1])
-    behind = smooth(0.085, 0.045, h[:, 0] - 0.35 * np.maximum(-h[:, 2] - 0.02, 0) - 0.10 * np.maximum(0.05 - h[:, 1], 0))
+    behind = smooth(0.090, 0.050, h[:, 0] - 0.75 * np.clip(0.01 - h[:, 2], 0, 0.11) - 0.10 * np.maximum(0.05 - h[:, 1], 0))
     ragged = 0.03 * noise(p, 9.0, 41, 2)
     back = smooth(0.27, 0.36, p[:, 0] + ragged - 0.10 * smooth(0.95, 0.8, p[:, 2]))
     low = smooth(0.60, 0.68, p[:, 2])
@@ -253,7 +264,7 @@ def grow_mane(skin, hair, look, rng):
 def grow_tufts(skin, hair, look, rng):
     surface = skin.surface
     chin_origin, chin_axes = jaw_frame()
-    chin = chin_origin + chin_axes @ np.array([0.30, 0, -0.135])
+    chin = chin_origin + chin_axes @ np.array([0.315, 0, -0.146])
     n = 900
     roots, weights = skin.scatter(lambda q: smooth(0.062, 0.02, np.linalg.norm((q - chin) * (0.8, 1, 1), axis=1)), n, rng)
     normal = surface.slope(roots)
@@ -280,15 +291,15 @@ def dress(skin, look, rng, mane=grow_mane, adornment=None):
     strands = mane(skin, hair, look, rng)
     tufts = grow_tufts(skin, hair, look, rng)
     spots = [
-        ((0.336 - 0.0125 * i, 0.075, -0.022 - 0.0105 * row - 0.0012 * i), (-0.35 - 0.16 * i, 1.0, 0.16 - 0.16 * row), 0.8 + 0.1 * i)
-        for row in range(4)
-        for i in range(5)
+        ((x, 0.075, z), (-0.35 - 0.16 * (i % 6), 1.0, 0.10 - 0.16 * (i // 6)), 0.8 + 0.1 * (i % 6))
+        for i, (x, z) in enumerate(WHISKERS)
+        if i % 6 < 5
     ]
     return {
         "mane": shuffled(strands, 8, rng),
         "tuft": shuffled(tufts, 6, rng),
         "dress": (adornment or adorn)(skin, look, rng),
-        "whiskers": hair.whiskers(lion, spots, look["whiskers"], 0.26, 0.145),
+        "whiskers": hair.whiskers(lion, spots, look["whiskers"] * 0.85, 0.16, 0.145),
     }
 
 

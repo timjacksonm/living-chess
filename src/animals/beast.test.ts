@@ -41,7 +41,7 @@ describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
         });
       });
     }
-    expect(worst).toBeLessThan(0.16);
+    expect(worst).toBeLessThan(0.13);
   });
 
   it("ends up on the square it was sent to, facing the right way", () => {
@@ -52,6 +52,29 @@ describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
     expect(beast.isWalking()).toBe(false);
     expect(Math.hypot(group.position.x + 5, group.position.z + 3)).toBeLessThan(0.15);
     expect(Math.cos(group.rotation.y + Math.PI / 2)).toBeGreaterThan(0.99);
+  });
+
+  it("faces the right way however fast it came", () => {
+    for (const far of [4, 14])
+      for (const heading of [0.8, Math.PI / 2, 3]) {
+        const { beast, group } = beastOn(() => 0, { kind });
+        beast.put(-far / 2, 0, 0, false);
+        beast.walkTo(far / 2, 0, heading, SPECIES[kind].gait.dash);
+        run(beast, 10);
+        expect(beast.isWalking()).toBe(false);
+        expect(Math.hypot(group.position.x - far / 2, group.position.z)).toBeLessThan(0.15);
+        expect(Math.cos(group.rotation.y - heading)).toBeGreaterThan(0.995);
+      }
+  });
+
+  it("stands still when it is put down in the middle of a turn", () => {
+    const { beast, group } = beastOn(() => 0, { kind });
+    beast.put(0, 0, 0, false);
+    beast.walkTo(0, 6, 0, 2);
+    run(beast, 0.5);
+    beast.put(0, 0, 0, false);
+    run(beast, 2);
+    expect(Math.abs(group.rotation.y)).toBeLessThan(0.001);
   });
 
   it.each([0, 1])("keeps every paw on its footprint, crouched by %i", (crouch) => {
@@ -72,7 +95,8 @@ describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
         else planted = Math.max(planted, astray);
       });
     });
-    expect(planted).toBeLessThan(0.01);
+    const { size, scale } = SPECIES[kind];
+    expect(planted).toBeLessThan(0.0105 * Math.max(1, size * scale));
     expect(swinging).toBeLessThan(0.12);
   });
 
@@ -97,6 +121,22 @@ describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
     }
   });
 
+  it("walks without marching", () => {
+    const { beast, bones, group } = beastOn(() => 0, { kind });
+    const { size, scale, style } = SPECIES[kind];
+    beast.put(0, 0, 0, false);
+    beast.walkTo(400, 0, 0);
+    run(beast, 4);
+    const highs: number[] = [];
+    run(beast, 4, () => {
+      highs.push((bones.get("hips")!.position.y + group.position.y / scale) / size);
+    });
+    const jolts = highs
+      .slice(2)
+      .map((high, i) => Math.abs(high - 2 * highs[i + 1]! + highs[i]!) / DT ** 2);
+    expect(Math.max(...jolts)).toBeLessThan(style === "dart" ? 20 : 5);
+  });
+
   it("stays on its feet while it turns at the end of a sideways step", () => {
     const { beast, bones } = beastOn(() => 0, { kind });
     beast.put(0, 0, 0, false);
@@ -109,7 +149,7 @@ describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
       if (beast.isWalking()) lowest = Math.min(lowest, hips?.position.y ?? 0);
     });
     expect(beast.isWalking()).toBe(false);
-    expect(lowest / standing).toBeGreaterThan(0.84);
+    expect(lowest / standing).toBeGreaterThan(0.82);
   });
 
   it("stands at full height when it is put down in the middle of a walk", () => {

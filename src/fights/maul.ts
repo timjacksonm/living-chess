@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { between, ease, lerp } from "../animals/blend.ts";
-import { UP, createDuel, leap } from "./duel.ts";
+import { UP, createDuel, grip, leap } from "./duel.ts";
 import type { Clash, Script } from "./scene.ts";
 
 export function* maul(clash: Clash): Script {
@@ -10,7 +10,7 @@ export function* maul(clash: Clash): Script {
   const { limp } = prey;
   const { size } = hunter.species;
   const spot = new THREE.Vector3();
-  const grips = [new THREE.Vector3(), new THREE.Vector3()] as const;
+  const grips = [grip(), grip()] as const;
   const hands = ["foreL", "foreR"] as const;
 
   yield* duel.approach({ stop: 2 * unit, turn: Math.PI, low: 0.25, haste: 2 });
@@ -22,7 +22,7 @@ export function* maul(clash: Clash): Script {
   });
   for (const [i, sign] of [-1, 1].entries())
     prey
-      .at("chest", grips[i as 0 | 1])
+      .at("chest", grips[i as 0 | 1].at)
       .addScaledVector(side, sign * 0.12 * preyUnit)
       .addScaledVector(UP, 0.1 * preyUnit);
   const end = there.clone().addScaledVector(way, -0.72 * unit);
@@ -76,7 +76,7 @@ export function* maul(clash: Clash): Script {
     );
     hunter.mouth(jaws);
     duel.stain(prey, "neck1", 0, 0.16 + deep * 0.07);
-    duel.stain(hunter, "head", 0, 0.12 + deep * 0.03);
+    duel.smear(0.12 + deep * 0.03);
     duel.wound("bite", jaws, 100, 2, spot.copy(way).setY(1), 1);
     yield* duel.play(
       0.5,

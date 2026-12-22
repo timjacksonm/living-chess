@@ -20,29 +20,23 @@ export interface Stagecraft {
   boast: (actor: Actor, great: boolean) => void;
 }
 
-const STALK = 3.6;
 const SHADING = 0.35;
 const DETOUR = 3;
-export const haste = (long: number) => Math.min(3, Math.max(1, 1 + (long - 2) / 2.4));
+const HURRY = 1.8;
+export const haste = ({ species }: Beast, long: number) =>
+  Math.min(species.gait.dash, Math.max(1, 1 + (long - 2) / HURRY));
 
 function* travel(beast: Beast, route: readonly Spot[], facing: number): Script {
   const goal = route.at(-1);
   if (!goal) return;
   const long = lengthOf(beast.animal.group.position, route);
-  beast.walkTo(goal.x, goal.z, facing, haste(long), route.slice(0, -1));
+  beast.walkTo(goal.x, goal.z, facing, haste(beast, long), route.slice(0, -1));
   yield* until(() => !beast.isWalking(), 4 + long * 1.6);
 }
 
-function approachTo(from: number, to: number): Spot[] {
-  const route = routeOf(from, to);
-  if (route.length > 1) return route.slice(0, -1);
-  const start = squareCenter(from);
-  const goal = squareCenter(to);
-  const long = Math.hypot(goal.x - start.x, goal.z - start.z);
-  if (long < STALK + 1) return [];
-  const near = 1 - STALK / long;
-  return [{ x: start.x + (goal.x - start.x) * near, z: start.z + (goal.z - start.z) * near }];
-}
+const cornersOf = (from: number, to: number) => routeOf(from, to).slice(0, -1);
+const hurryOf = ({ beast }: Actor, target: Spot) =>
+  haste(beast, lengthOf(beast.animal.group.position, [target]));
 
 function* castle(move: Move, king: Actor, { troupe }: Stagecraft): Script {
   if (!move.castling) return;
@@ -65,7 +59,7 @@ function* capture(move: Move, hunter: Actor, prey: Actor, craft: Stagecraft): Sc
   const goal = squareCenter(move.to);
   troupe.dismiss(prey);
   hunter.square = move.to;
-  const approach = approachTo(move.from, move.to);
+  const approach = cornersOf(move.from, move.to);
   const last = approach.at(-1);
   brace(prey, hunter);
   if (last) yield* travel(hunter.beast, approach, headingTo(last, target));
@@ -79,7 +73,16 @@ function* capture(move: Move, hunter: Actor, prey: Actor, craft: Stagecraft): Sc
     return true;
   };
   craft.startle(target.x, target.z);
-  yield* fight({ hunter: hunter.beast, prey: prey.beast, square: goal, board, blood, bury });
+  const hurry = hurryOf(hunter, target);
+  yield* fight({
+    hunter: hunter.beast,
+    prey: prey.beast,
+    square: goal,
+    board,
+    blood,
+    bury,
+    hurry,
+  });
   bury();
   yield* travel(hunter.beast, [goal], frontOf(hunter));
   craft.boast(hunter, prey.kind !== "pawn");
@@ -125,7 +128,7 @@ export function* execute(
   const vigil = squareCenter(watch);
   mourn(watch);
   yield* over(0.8, () => undefined);
-  const approach = approachTo(hunter.square, king.square);
+  const approach = cornersOf(hunter.square, king.square);
   const last = approach.at(-1);
   troupe.dismiss(king);
   brace(king, hunter);
@@ -135,6 +138,7 @@ export function* execute(
     hunter: hunter.beast,
     prey: king.beast,
     square,
+    hurry: hurryOf(hunter, square),
     board,
     blood,
     bury: () => false,

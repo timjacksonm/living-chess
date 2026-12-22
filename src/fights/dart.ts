@@ -66,7 +66,7 @@ export function* dart(clash: Clash): Script {
     act.gape = lerp(1, 0.25, between(0.55, 1, t));
   });
   duel.stain(prey, left ? "foot_L" : "foot_R", 1, 0.08);
-  duel.stain(hunter, "head", 0, 0.11);
+  duel.smear(0.11);
   duel.wound("bite", hunter.mouth(jaws), 70, 1.6, spot.set(0, 0.7, 0), 1);
   yield* duel.play(0.75, (t, dt) => {
     const tug = Math.sin(t * 30);
@@ -138,41 +138,35 @@ export function* dart(clash: Clash): Script {
         .addScaledVector(UP, 0.45 * thick)
         .addScaledVector(aside, tug * 0.1 * unit);
       act.whip = tug * 0.4;
-      duel.stain(hunter, "head", 0, 0.12 + 0.05 * t);
+      duel.smear(0.12 + 0.05 * t);
       duel.drip(dt, 36, hunter.mouth(jaws), 3, 1.1, spot.set(0, 0.6, 0), 1);
     },
     (t) => 0.4 * (1 - between(0, 0.75, t)),
   );
-  const { size } = hunter.species;
-  yield* duel.play(1.1, (t) => {
-    const up = ease(t * 2.6);
+  yield* duel.play(0.45, (t) => {
+    const up = ease(t);
     act.reach = 0.92 * (1 - up);
-    act.whip = 0;
-    act.low = 0;
-    act.pitch = 0.62 * up;
-    act.nod = 0.3 * between(0.3, 0.55, t) * (1 - between(0.85, 1, t));
-    act.gape = 0.9 * between(0.35, 0.5, t) * (1 - between(0.8, 0.95, t));
-    for (const sign of [-1, 1] as const) {
-      const paw = act.paws[sign < 0 ? "foreL" : "foreR"];
-      hunter.toWorld(0.62 * size, 0.92 * size, sign * 0.12 * size, spot);
-      paw.at.lerp(spot, up);
-      paw.curl = 0.7 * up;
-    }
+    act.whip = act.low = 0;
+    act.gape = 0.25 * (1 - up);
+    for (const paw of Object.values(act.paws)) paw.weight = 1 - up;
+  });
+  hunter.sit();
+  yield* duel.play(1.5, (t) => {
+    act.gape = 0.9 * between(0.5, 0.6, t) * (1 - between(0.84, 0.95, t));
+    act.nod = 0.3 * between(0.5, 0.62, t) * (1 - between(0.84, 0.98, t));
+    act.snarl = 1 - ease(t);
   });
   if (!clash.bury()) {
+    yield* duel.play(0.4, () => undefined);
+    hunter.rise();
+    yield* duel.play(0.4, () => undefined);
     yield* dismount(duel, headingTo(perch, throat), perch, base, tall);
     return;
   }
   yield* duel.play(3.1, (t) => {
-    const settle = ease(t * 2.2);
-    act.air = tall * (1 - between(0.38, 0.98, t));
-    act.pitch = 0.62 * (1 - settle);
+    act.perch = tall * (1 - between(0.3, 0.98, t));
     act.nod = act.gape = 0;
-    act.snarl = 1 - settle;
-    standing(duel, 1);
-    for (const name of ["foreL", "foreR"] as const) act.paws[name].curl = 0.7 * (1 - settle);
   });
-  hunter.plant();
   hunter.release();
 }
 
@@ -188,8 +182,8 @@ function* dismount(
   const turn = turnBetween(start, headingTo(perch, base));
   yield* duel.play(0.62, (t) => {
     const go = ease(between(0.25, 1, t));
-    act.air = tall * (1 - go) + 4 * go * (1 - go) * 0.4 * unit;
-    act.pitch = 0.62 * (1 - ease(t * 2));
+    act.perch = tall * (1 - go);
+    act.air = 4 * go * (1 - go) * 0.4 * unit;
     act.nod = act.gape = 0;
     hunter.drive(
       lerp(perch.x, base.x, go),
@@ -199,7 +193,6 @@ function* dismount(
     standing(duel, 1);
     for (const name of ["foreL", "foreR"] as const) act.paws[name].curl = 0;
   });
-  hunter.plant();
   hunter.release();
 }
 
@@ -223,7 +216,8 @@ function* mount(duel: Duel, perch: THREE.Vector3, tall: number, facing: number):
   yield* duel.play(
     0.42,
     (t) => {
-      act.air = tall * ease(t * 1.2) + 4 * t * (1 - t) * 0.5 * unit;
+      act.perch = tall * ease(t * 1.2);
+      act.air = 4 * t * (1 - t) * 0.5 * unit;
       hunter.drive(
         lerp(from.x, perch.x, t),
         lerp(from.z, perch.z, t),

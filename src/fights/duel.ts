@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
-import type { Beast } from "../animals/beast.ts";
-import { between, ease, lerp } from "../animals/blend.ts";
+import type { Beast, Touch } from "../animals/beast.ts";
+import { between, clamp, ease, lerp, turnBetween } from "../animals/blend.ts";
 import type { LimpPoint } from "../animals/limp.ts";
 import type { Fright } from "../animals/species.ts";
 import { type Clash, type Script, headingTo, over, until, wounded } from "./scene.ts";
@@ -8,18 +8,36 @@ import { type Clash, type Script, headingTo, over, until, wounded } from "./scen
 export const unitOf = ({ species }: Beast) => species.scale * species.size;
 export const UP = new THREE.Vector3(0, 1, 0);
 const EDGE = 8.4;
+const SPRINT = 3;
+const BEYOND = 3;
+const COIL = 0.55;
+const GLIDE = 0.65;
+const ASKEW = 0.6;
+
+export const grip = (): Touch => ({
+  at: new THREE.Vector3(),
+  normal: new THREE.Vector3(0, 1, 0),
+});
+
+export interface Build {
+  fore: THREE.Vector3;
+  hind: THREE.Vector3;
+  arm: number;
+}
 
 export interface Approach {
   stop: number;
   turn: number;
   low?: number;
   haste?: number;
+  turned?: boolean;
 }
 
 export interface Duel extends Clash {
   unit: number;
   preyUnit: number;
   facing: number;
+  swift: number;
   way: THREE.Vector3;
   side: THREE.Vector3;
   here: THREE.Vector3;
@@ -58,8 +76,11 @@ export interface Duel extends Clash {
     spread: number,
   ) => void;
   stain: (beast: Beast, bone: string, which: 0 | 1, share: number) => void;
+  smear: (share: number) => void;
   fell: (push: THREE.Vector3, high: number) => void;
   within: (at: THREE.Vector3) => THREE.Vector3;
+  build: (beast: Beast) => Build;
+  standoff: (high: number, low?: number) => number;
   finish: (seconds: number) => Script;
 }
 
@@ -92,6 +113,7 @@ export function createDuel(clash: Clash): Duel {
     unit,
     preyUnit,
     facing: 0,
+    swift: 0,
     way,
     side: new THREE.Vector3(),
     here: new THREE.Vector3(),
@@ -110,7 +132,7 @@ export function createDuel(clash: Clash): Duel {
       for (const [name, most] of Object.entries(fright) as [keyof Fright, number][])
         prey.act[name] = most * ease(share);
     },
-    *approach({ stop, turn, low = 0, haste = 1.4 }) {
+    *approach({ stop, turn, low = 0, haste = 1.4, turned = false }) {
       const { here, there } = duel;
       const far = Math.hypot(there.x - here.x, there.z - here.z);
       const start = Math.min(far, stop);
@@ -119,7 +141,12 @@ export function createDuel(clash: Clash): Duel {
       hunter.watch(mark);
       prey.watch(eyes);
       prey.walkTo(there.x, there.z, duel.facing + turn, 1.6);
-      hunter.walkTo(there.x - way.x * start, there.z - way.z * start, duel.facing, haste);
+      hunter.walkTo(
+        there.x - way.x * start,
+        there.z - way.z * start,
+        duel.facing,
+        Math.max(haste, clash.hurry ?? 0),
+      );
       let fear = 0;
       prey.say("alarm");
       yield* until(
@@ -128,8 +155,14 @@ export function createDuel(clash: Clash): Duel {
           duel.dread(fear);
           hunter.at("head", eyes);
           prey.at("head", mark);
-          act.low += (low - act.low) * (1 - Math.exp(-dt * 2.6));
-          return !hunter.isWalking() && (fear === 1 || !prey.isWalking());
+          hunter.spot(here);
+          const left = Math.hypot(there.x - here.x, there.z - here.z) - start;
+          const crouch = low * (1 - between(1.2 * unit, 3 * unit, left));
+          act.low += (crouch - act.low) * (1 - Math.exp(-dt * 2.6));
+          const askew = Math.abs(turnBetween(prey.animal.group.rotation.y, duel.facing + turn));
+          return (
+            !hunter.isWalking() && ((fear === 1 && !turned) || askew < ASKEW || !prey.isWalking())
+          );
         },
         8 + (3 * far) / (hunter.species.gait.pace * unit),
       );
@@ -156,6 +189,12 @@ export function createDuel(clash: Clash): Duel {
       const { x, y, z } = beast.animal.restOf(bone);
       beast.animal.wear.stains[which].set(x, y, z, share * beast.species.size);
     },
+    smear: (share) => {
+      const { x, y, z } = hunter.animal.restOf("head");
+      const [ahead, down, aside] = hunter.species.mouth;
+      const { size } = hunter.species;
+      hunter.animal.wear.stains[0].set(x + ahead * 1.16, y + down * 0.95, z + aside, share * size);
+    },
     fell: (push, high) => {
       prey.drop();
       limp.topple(push);
@@ -166,6 +205,22 @@ export function createDuel(clash: Clash): Duel {
       at.x = Math.min(EDGE, Math.max(-EDGE, at.x));
       at.z = Math.min(EDGE, Math.max(-EDGE, at.z));
       return at;
+    },
+    build: ({ animal, species }) => {
+      const joint = (name: string) => animal.restOf(name).clone();
+      const chain = ["humerus_L", "forearm_L", "hand_L", "fingers_L"].map(joint);
+      const arm = chain.reduce((sum, at, i) => sum + at.distanceTo(chain[i - 1] ?? at), 0);
+      return {
+        fore: joint("humerus_L").setZ(0),
+        hind: joint("hips"),
+        arm: arm * species.scale,
+      };
+    },
+    standoff: (high, low = 0) => {
+      const { fore, arm } = duel.build(hunter);
+      const { scale } = hunter.species;
+      const drop = fore.y * scale - low * 0.4 * unit - high;
+      return fore.x * scale + Math.sqrt(Math.max(0.01, (0.9 * arm) ** 2 - drop ** 2));
     },
     *finish(seconds) {
       const [low, gape, pitch, nod, reach] = [act.low, act.gape, act.pitch, act.nod, act.reach];
@@ -191,24 +246,93 @@ export function createDuel(clash: Clash): Duel {
   return duel;
 }
 
+export interface Stalk {
+  stop: number;
+  turn: number;
+  low: number;
+  lands: number;
+}
+
+export function* stalk(duel: Duel, { stop, turn, low, lands }: Stalk): Script {
+  const { hunter, prey, unit, here, there, way, facing, hurry = 0 } = duel;
+  const { act } = hunter;
+  const coil = (t: number, from: number) => {
+    act.low = lerp(from, 1, ease(t));
+    act.wiggle = Math.sin(Math.PI * t);
+    act.snarl = ease(t) * 0.7;
+  };
+  if (hurry < SPRINT) {
+    yield* duel.approach({ stop, turn, low, turned: true });
+    yield* duel.play(COIL, (t) => coil(t, low));
+    return;
+  }
+  const eyes = new THREE.Vector3();
+  const mark = new THREE.Vector3();
+  const goal = facing + turn;
+  const pace = hurry * hunter.species.gait.pace * unit;
+  const far = Math.hypot(there.x - here.x, there.z - here.z);
+  const turning = () =>
+    Math.abs(turnBetween(prey.animal.group.rotation.y, goal)) / (1.2 * prey.species.agility);
+  hunter.rise();
+  prey.rise();
+  hunter.watch(mark);
+  prey.watch(eyes);
+  hunter.walkTo(here.x, here.z, facing);
+  prey.walkTo(there.x, there.z, goal, 1.6);
+  prey.say("alarm");
+  let past = 0;
+  let fear = 0;
+  const look = (dt: number) => {
+    past += dt;
+    fear = Math.min(1, fear + dt * 1.1);
+    duel.dread(fear);
+    hunter.at("head", eyes);
+    prey.at("head", mark);
+  };
+  yield* until((dt) => {
+    look(dt);
+    coil(Math.min(1, past / COIL), 0);
+    return past > COIL && !hunter.isWalking() && turning() < (0.9 * far) / pace;
+  }, 3);
+  act.wiggle = 0;
+  hunter.say("threat");
+  hunter.walkTo(there.x + way.x * BEYOND, there.z + way.z * BEYOND, facing, hurry);
+  const last = here.clone();
+  yield* until((dt) => {
+    look(dt);
+    hunter.spot(here);
+    if (dt > 0) duel.swift += (last.distanceTo(here) / dt - duel.swift) * (1 - Math.exp(-dt * 20));
+    last.copy(here);
+    const left = Math.hypot(there.x - here.x, there.z - here.z);
+    act.low += (0.12 - act.low) * (1 - Math.exp(-dt * 7));
+    act.gape = 0.4 * (1 - between(stop, stop + 2 * unit, left));
+    return left < clamp(lands + duel.swift * FLIGHT * 0.9, stop, stop + 1.5 * unit);
+  }, 8);
+  prey.drive(there.x, there.z, prey.animal.group.rotation.y);
+}
+
+export const FLIGHT = 0.4;
+
 export interface Leap {
   end: THREE.Vector3;
   seconds: number;
   height: number;
   lands: number;
-  grips: readonly [THREE.Vector3, THREE.Vector3];
+  grips: readonly [Touch, Touch];
 }
 
 export function* leap(duel: Duel, { end, seconds, height, lands, grips }: Leap): Script {
-  const { hunter, board, facing } = duel;
+  const { hunter, board, facing, unit } = duel;
   const { act } = hunter;
   const { size } = hunter.species;
   const from = hunter.spot(new THREE.Vector3());
+  const { low, swift } = { low: act.low, swift: duel.swift };
+  const launch = clamp((swift * seconds) / Math.max(0.1, from.distanceTo(end)), GLIDE, 2);
   yield* duel.play(seconds, (t) => {
-    const go = lerp(t, ease(t), 0.35);
+    const go = ease(t) + launch * t * (1 - t) ** 2 - GLIDE * t * t * (1 - t);
     act.air = 4 * t * (1 - t) * height;
     hunter.drive(lerp(from.x, end.x, go), lerp(from.z, end.z, go), facing);
-    act.low = lerp(1, 0.4, ease(t * 1.6));
+    act.low = lerp(low, 0.5, ease(t * 1.6));
     act.pitch = lerp(0.42, lands, ease(t)) * between(0, 0.18, t);
     act.wiggle = 0;
     act.gape = between(0.3, 0.9, t) * 0.8;
@@ -216,7 +340,10 @@ export function* leap(duel: Duel, { end, seconds, height, lands, grips }: Leap):
     for (const sign of [-1, 1] as const) {
       const fore = act.paws[sign < 0 ? "foreL" : "foreR"];
       hunter.toWorld(0.98 * size, 0.62 * size, sign * 0.17 * size, fore.at);
-      fore.at.lerp(grips[sign < 0 ? 0 : 1], between(0.5, 1, t));
+      const hold = grips[sign < 0 ? 0 : 1];
+      const near = between(0.45, 1, t);
+      fore.at.lerp(hold.at, near).addScaledVector(UP, Math.sin(Math.PI * near) * 0.14 * unit);
+      fore.normal.copy(UP).lerp(hold.normal, near).normalize();
       fore.weight = between(0, 0.22, t);
       fore.curl = 0.25 * (1 - t);
       const hind = act.paws[sign < 0 ? "hindL" : "hindR"];
@@ -227,11 +354,10 @@ export function* leap(duel: Duel, { end, seconds, height, lands, grips }: Leap):
         hind.at,
       );
       hind.at.y = Math.max(hind.at.y, board.heightAt(hind.at.x, hind.at.z));
-      hind.weight = between(0.28, 0.42, t);
+      hind.weight = between(0.2, 0.55, t);
       hind.curl = Math.sin(Math.PI * t) * 0.7;
     }
   });
-  hunter.plant();
   act.air = 0;
   for (const name of ["hindL", "hindR"] as const) act.paws[name].weight = act.paws[name].curl = 0;
 }

@@ -1,28 +1,36 @@
 import * as THREE from "three/webgpu";
 import { FEELINGS, type Mood, createMood } from "../animals/act.ts";
 import type { Beast } from "../animals/beast.ts";
-import { between, ease, turnBetween } from "../animals/blend.ts";
+import { ease, turnBetween } from "../animals/blend.ts";
 import type { Style } from "../animals/species.ts";
 import { squareCenter } from "../board/squares.ts";
 import { attackersOf, threats } from "../chess/attacks.ts";
 import type { Position, Side } from "../chess/rules.ts";
 import { headingTo } from "../fights/scene.ts";
-import type { Call } from "../sound/noises.ts";
+import {
+  CROSS,
+  compose,
+  type Gesture,
+  glance,
+  habitsOf,
+  nudge,
+  relax,
+  type Way,
+  WRIGGLE,
+} from "./gestures.ts";
 import { type Actor, type Troupe, frontOf } from "./troupe.ts";
 
 export type Feeling = "calm" | "afraid" | "hunting" | "cornered" | "proud" | "beaten";
-
-interface Gesture {
-  seconds: number;
-  call?: Call;
-  show: (share: number, into: Mood) => void;
-}
 
 interface Mind {
   feeling: Feeling;
   focus: number | null;
   now: Mood;
   gesture: Gesture | null;
+  last: Gesture | null;
+  way: Way;
+  tempo: number;
+  letting: number;
   past: number;
   wait: number;
   jolt: number;
@@ -39,121 +47,6 @@ export interface Moods {
   update: (dt: number) => void;
 }
 
-const wave = (share: number) => Math.sin(Math.PI * share);
-const held = (share: number) => between(0, 0.25, share) * (1 - between(0.75, 1, share));
-const gesture = (seconds: number, show: Gesture["show"], call?: Call): Gesture => ({
-  seconds,
-  show,
-  ...(call && { call }),
-});
-
-const YAWN = gesture(2.8, (t, into) => {
-  into.gape += 0.95 * between(0.1, 0.4, t) * (1 - between(0.62, 0.85, t));
-  into.nod += 0.32 * wave(t);
-});
-const SHAKE = gesture(1.1, (t, into) => {
-  into.turn += Math.sin(t * 34) * 0.24 * wave(t);
-  into.lean += Math.sin(t * 34 + 1) * 0.03 * wave(t);
-});
-const glance = (way: number) =>
-  gesture(2.6, (t, into) => {
-    into.turn += 0.75 * way * held(t);
-    into.nod += 0.12 * held(t);
-  });
-const nudge = (way: number) =>
-  gesture(
-    2.2,
-    (t, into) => {
-      into.turn += 1.05 * way * held(t);
-      into.nod -= 0.12 * held(t);
-      into.lean -= (0.05 + 0.03 * Math.sin(t * 16)) * way * held(t);
-    },
-    "mutter",
-  );
-const GROWL = gesture(
-  2,
-  (t, into) => {
-    into.snarl += held(t);
-    into.gape += (0.42 + 0.04 * Math.sin(t * 60)) * held(t);
-    into.nod -= 0.18 * held(t);
-    into.low += 0.2 * held(t);
-  },
-  "mutter",
-);
-const HISS = gesture(
-  1.4,
-  (t, into) => {
-    into.snarl += held(t);
-    into.gape += 0.85 * held(t);
-    into.arch += 0.35 * wave(t);
-    into.tail += 0.6 * wave(t);
-  },
-  "threat",
-);
-const SNIFF = gesture(
-  3.4,
-  (t, into) => {
-    into.trunk += 0.6 * held(t);
-    into.turn += 0.3 * Math.sin(t * 7) * held(t);
-  },
-  "mutter",
-);
-const FLAP = gesture(2, (t, into) => {
-  into.snarl += Math.sin(t * Math.PI * 3) ** 2 * 0.8;
-});
-const TRUMPET = gesture(
-  2.4,
-  (t, into) => {
-    into.trunk += held(t);
-    into.snarl += held(t);
-    into.gape += 0.7 * held(t);
-    into.nod += 0.35 * held(t);
-    into.pitch += 0.05 * held(t);
-  },
-  "boast",
-);
-const BOB = gesture(
-  1.6,
-  (t, into) => {
-    into.nod += 0.32 * Math.sin(t * Math.PI * 5) * wave(t);
-    into.gape += 0.6 * held(t);
-    into.snarl += held(t);
-  },
-  "threat",
-);
-const TOSS = gesture(
-  1.5,
-  (t, into) => {
-    into.nod += 0.5 * Math.sin(t * Math.PI * 3) * wave(t);
-    into.gape += 0.25 * wave(t);
-    into.tail += 0.5 * wave(t);
-  },
-  "alarm",
-);
-const WRIGGLE = gesture(
-  0.9,
-  (t, into) => {
-    into.wiggle += wave(t);
-    into.low += 0.25 * wave(t);
-  },
-  "mutter",
-);
-
-const CALM: Record<Style, readonly Gesture[]> = {
-  cat: [YAWN, SHAKE, glance(1), glance(-1)],
-  ape: [YAWN, glance(1), glance(-1)],
-  tusker: [SNIFF, FLAP, glance(0.6)],
-  hoof: [TOSS, SHAKE, glance(1), glance(-1)],
-  dart: [glance(1), glance(-1), glance(1.2), SHAKE],
-};
-const CROSS: Record<Style, readonly [Gesture, ...Gesture[]]> = {
-  cat: [GROWL, HISS],
-  ape: [BOB, YAWN],
-  tusker: [TRUMPET, FLAP],
-  hoof: [TOSS],
-  dart: [HISS],
-};
-
 const COWER: Record<Style, Partial<Mood>> = {
   cat: { low: 0.95, nod: -0.2, arch: 0.12, tail: -0.2 },
   ape: { low: 0.95, nod: -0.25, arch: 0.3 },
@@ -166,6 +59,8 @@ const RIVAL = 3;
 const NEAR = 5;
 const CREEP = 0.3;
 const SOCIAL = 0.25;
+const LETTING = 0.25;
+const RISING = 0.5;
 const pick = <T>(from: readonly T[]): T | undefined =>
   from[Math.floor(Math.random() * from.length)];
 
@@ -184,6 +79,10 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
       focus: null,
       now: createMood(),
       gesture: null,
+      last: null,
+      way: 1,
+      tempo: 1,
+      letting: 0,
       past: 0,
       wait: 2 + Math.random() * 16,
       jolt: 0,
@@ -191,6 +90,30 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
     };
     minds.set(actor, mind);
     return mind;
+  };
+
+  const make = (mind: Mind, shown: Gesture, past = shown.upright ? -RISING : 0) => {
+    mind.gesture = mind.last = shown;
+    mind.way = Math.random() < 0.5 ? 1 : -1;
+    mind.tempo = 0.85 + Math.random() * 0.35;
+    mind.past = past;
+  };
+  const stop = (mind: Mind) => {
+    if (mind.gesture) mind.letting = LETTING;
+    mind.gesture = null;
+  };
+  const letGo = (beast: Beast, mind: Mind, dt: number) => {
+    if (mind.letting <= 0) return;
+    mind.letting -= dt;
+    if (mind.letting > 0) relax(beast, Math.exp(-dt * 16));
+    else compose(beast);
+  };
+  const habit = (actor: Actor): Gesture => {
+    const shared = new Set([...minds.values()].map(({ gesture }) => gesture));
+    const { last } = mindOf(actor);
+    const all = habitsOf(actor.kind, actor.side);
+    const fresh = all.filter((one) => one !== last && !shared.has(one));
+    return pick(fresh) ?? pick(all)!;
   };
 
   const feel = (actor: Actor, feeling: Feeling, focus: number | null = null) => {
@@ -242,8 +165,8 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
       return beside && level && other.side === actor.side && feeling === "calm" && !busy;
     });
     if (!friend) return false;
-    mind.gesture = nudge(sideOf(actor, friend));
-    Object.assign(mindOf(friend), { gesture: glance(sideOf(friend, actor)), past: -0.7 });
+    make(mind, nudge(sideOf(actor, friend)));
+    make(mindOf(friend), glance(sideOf(friend, actor)), -0.7);
     return true;
   };
 
@@ -252,7 +175,7 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
     if (mind.creep === "out") {
       mind.creep = "held";
       mind.wait = 1.6 + Math.random() * 1.6;
-      Object.assign(mind, { gesture: CROSS[beast.species.style][0], past: 0 });
+      make(mind, CROSS[beast.species.style][0]);
     } else if (mind.creep === "held" && mind.wait < 0) {
       mind.creep = "back";
       const { x, z } = squareCenter(post.square);
@@ -268,7 +191,7 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
     if (great && (style === "cat" || style === "tusker")) actor.beast.roar();
     else {
       hush = 0;
-      Object.assign(mindOf(actor), { gesture: CROSS[style][0], past: 0 });
+      make(mindOf(actor), CROSS[style][0]);
     }
   };
 
@@ -282,7 +205,6 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
   const begin = (actor: Actor, mind: Mind) => {
     const { feeling } = mind;
     const { style } = actor.beast.species;
-    mind.past = 0;
     mind.wait = 7 + Math.random() * 16;
     if (feeling === "beaten") return;
     if (feeling === "proud") {
@@ -306,16 +228,16 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
         mind.creep = "out";
         return;
       }
-      mind.gesture = style === "cat" || style === "dart" ? WRIGGLE : CROSS[style][0];
+      make(mind, style === "cat" || style === "dart" ? WRIGGLE : CROSS[style][0]);
       return;
     }
     if (feeling === "calm") {
       if (Math.random() < SOCIAL && greet(actor, mind)) return;
-      mind.gesture = pick(rivalNear(actor) && Math.random() < 0.6 ? CROSS[style] : CALM[style])!;
+      make(mind, rivalNear(actor) && Math.random() < 0.6 ? pick(CROSS[style])! : habit(actor));
       return;
     }
     mind.wait = 2.5 + Math.random() * 4;
-    mind.gesture = pick(CROSS[style])!;
+    make(mind, pick(CROSS[style])!);
   };
 
   return {
@@ -360,20 +282,24 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
       for (const [actor, mind] of minds) {
         if (actors.includes(actor)) continue;
         for (const name of FEELINGS) actor.beast.mood[name] *= Math.exp(-dt * 6);
+        stop(mind);
+        letGo(actor.beast, mind, dt);
         if (!actor.beast.animal.group.parent) minds.delete(actor);
-        mind.gesture = null;
       }
       for (const actor of actors) {
         const { beast } = actor;
         const mind = mindOf(actor);
         const away = onStage(actor);
         if (away) {
-          mind.gesture = mind.creep = null;
+          stop(mind);
+          mind.creep = null;
           mind.jolt = 0;
           for (const name of FEELINGS) wanted[name] = 0;
         } else {
           wants(mind, beast.species);
-          beast.stand(mind.feeling !== "calm" && mind.feeling !== "proud");
+          beast.stand(
+            (mind.feeling !== "calm" && mind.feeling !== "proud") || mind.gesture?.upright === true,
+          );
           mind.wait -= dt;
           if (mind.creep) creep(actor, mind);
           else if (mind.wait < 0 && !beast.isWalking() && !mind.gesture) begin(actor, mind);
@@ -381,11 +307,15 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
         for (const name of FEELINGS) extra[name] = 0;
         if (mind.gesture) {
           if (mind.past <= 0 && mind.past + dt > 0) voice(actor, mind);
-          mind.past += dt;
+          mind.past += dt * mind.tempo;
           const share = mind.past / mind.gesture.seconds;
-          if (share < 1) mind.gesture.show(share, extra);
-          else mind.gesture = null;
-        }
+          if (beast.isWalking()) stop(mind);
+          else if (share < 1) mind.gesture.show(Math.max(0, share), extra, beast, mind.way);
+          else {
+            mind.gesture = null;
+            compose(beast);
+          }
+        } else letGo(beast, mind, dt);
         mind.jolt = Math.max(0, mind.jolt - dt * 1.1);
         extra.low += 0.6 * ease(mind.jolt);
         extra.nod += 0.25 * ease(mind.jolt);

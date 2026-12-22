@@ -13,6 +13,7 @@ export interface Clash {
   board: BoardView;
   blood: Blood;
   bury: () => boolean;
+  hurry?: number;
 }
 
 export function* over(seconds: number, each: (share: number, dt: number) => void): Script {

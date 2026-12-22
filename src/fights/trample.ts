@@ -71,7 +71,10 @@ export function* trample(clash: Clash): Script {
   aim();
   const stand = body
     .clone()
-    .addScaledVector(way, -0.72 * unit)
+    .addScaledVector(
+      way,
+      -duel.standoff(clash.board.heightAt(body.x, body.z) + 0.25 * preyUnit, 0.2),
+    )
     .addScaledVector(side, -0.2 * unit);
   hunter.walkTo(stand.x, stand.z, duel.facing, 1.7);
   yield* until((dt) => {
@@ -108,6 +111,7 @@ export function* trample(clash: Clash): Script {
         act.pitch = 0.24 * up * power;
         act.nod = -0.15 + 0.25 * up;
         act.lean = -0.05 * up;
+        act.low = 0.2 * (over - up);
         act.trunk = lerp(-0.5, 0.45, up);
         if (struck || t < 0.64) return;
         struck = true;

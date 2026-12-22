@@ -1,12 +1,21 @@
 export const FEET = ["hindL", "foreL", "hindR", "foreR"] as const;
 export type FootName = (typeof FEET)[number];
 type Pair = readonly [number, number];
+type Girth = readonly [top: number, low: number, wide: number];
 type Tint = readonly [number, number, number];
 
 export type Style = "cat" | "ape" | "tusker" | "hoof" | "dart";
 export type Fright = Readonly<
   Partial<Record<"low" | "arch" | "pitch" | "nod" | "gape" | "snarl" | "tail", number>>
 >;
+
+export interface Run {
+  phase: Record<FootName, number>;
+  stance: number;
+  stride: number;
+  bound: number;
+  hop: number;
+}
 
 export interface Species {
   style: Style;
@@ -27,9 +36,14 @@ export interface Species {
     lift: Pair;
     bound: number;
     stiff: number;
-    run: { phase: Record<FootName, number>; stance: number; stride: number; bound: number };
+    drop: number;
+    sway: number;
+    blade: number;
+    dash: number;
+    run: Run;
+    sprint?: Run;
   };
-  bulk: { tall: number; girth: number };
+  bulk: { tall: number; girth: number; trunk: Girth; neck: Girth };
   rest: {
     hips: Pair;
     trunk: readonly [number, number, number, number];
@@ -54,6 +68,9 @@ export interface Species {
 
 const WALK = { hindL: 0, foreL: 0.25, hindR: 0.5, foreR: 0.75 };
 const TROT = { hindL: 0, foreL: 0.52, hindR: 0.5, foreR: 0.02 };
+const STROLL = { hindL: 0, foreL: 0.21, hindR: 0.5, foreR: 0.71 };
+const AMBLE = { hindL: 0, foreL: 0.17, hindR: 0.5, foreR: 0.67 };
+const GALLOP = { hindL: 0, foreL: 0.46, hindR: 0.1, foreR: 0.56 };
 const LOPE = { hindL: 0, foreL: 0.42, hindR: 0.18, foreR: 0.6 };
 
 export const lion: Species = {
@@ -75,9 +92,13 @@ export const lion: Species = {
     lift: [0.12, 0.09],
     bound: 0,
     stiff: 0,
-    run: { phase: LOPE, stance: 0.36, stride: 2.1, bound: 0.1 },
+    drop: 0.035,
+    sway: 1.2,
+    blade: 0.7,
+    dash: 4,
+    run: { phase: LOPE, stance: 0.34, stride: 2.2, bound: 0.13, hop: 0.02 },
   },
-  bulk: { tall: 1.36, girth: 0.5 },
+  bulk: { tall: 1.36, girth: 0.5, trunk: [0.14, -0.41, 0.22], neck: [0.13, -0.22, 0.17] },
   rest: {
     hips: [-0.45, 0.275],
     trunk: [0.98, 0.12, -0.08, -0.26],
@@ -103,7 +124,16 @@ export const lion: Species = {
   pupil: [0.31, 0.31],
 };
 
-export const lioness: Species = { ...lion, scale: 1.13, voice: 1.16 };
+export const lioness: Species = {
+  ...lion,
+  scale: 1.13,
+  voice: 1.16,
+  gait: {
+    ...lion.gait,
+    dash: 7.6,
+    sprint: { phase: GALLOP, stance: 0.17, stride: 3.5, bound: 0.3, hop: 0.045 },
+  },
+};
 
 export const mongoose: Species = {
   style: "dart",
@@ -124,9 +154,13 @@ export const mongoose: Species = {
     lift: [0.14, 0.12],
     bound: 0.14,
     stiff: 0,
-    run: { phase: LOPE, stance: 0.3, stride: 2, bound: 0.26 },
+    drop: 0.03,
+    sway: 1,
+    blade: 0.6,
+    dash: 3,
+    run: { phase: LOPE, stance: 0.26, stride: 2.6, bound: 0.28, hop: 0.05 },
   },
-  bulk: { tall: 1.6, girth: 0.42 },
+  bulk: { tall: 1.6, girth: 0.42, trunk: [0.07, -0.17, 0.11], neck: [0.06, -0.07, 0.07] },
   rest: {
     hips: [-0.075, 0.345],
     trunk: [1.3, 0.1, 0.02, -0.12],
@@ -178,16 +212,20 @@ export const okapi: Species = {
   agility: 1.1,
   hip: 0.02,
   gait: {
-    phase: WALK,
+    phase: AMBLE,
     stance: 0.64,
     stride: 1.05,
     pace: 1.05,
-    lift: [0.13, 0.1],
-    bound: 0.012,
+    lift: [0.1, 0.09],
+    bound: 0,
     stiff: 0,
-    run: { phase: LOPE, stance: 0.34, stride: 2.1, bound: 0.08 },
+    drop: 0.035,
+    sway: 0.8,
+    blade: 0.7,
+    dash: 4.4,
+    run: { phase: LOPE, stance: 0.3, stride: 2.5, bound: 0.08, hop: 0.05 },
   },
-  bulk: { tall: 1.72, girth: 0.42 },
+  bulk: { tall: 1.72, girth: 0.42, trunk: [0.09, -0.36, 0.19], neck: [0.08, -0.2, 0.1] },
   rest: null,
   tail: { thick: 0.03, lift: 0 },
   mouth: [0.36, -0.06, 0],
@@ -212,16 +250,20 @@ export const elephant: Species = {
   agility: 1.15,
   hip: 0.004,
   gait: {
-    phase: WALK,
-    stance: 0.72,
-    stride: 0.68,
-    pace: 0.78,
-    lift: [0.06, 0.05],
-    bound: 0.004,
-    stiff: 0.75,
-    run: { phase: WALK, stance: 0.6, stride: 0.95, bound: 0.012 },
+    phase: STROLL,
+    stance: 0.7,
+    stride: 0.8,
+    pace: 0.62,
+    lift: [0.042, 0.04],
+    bound: 0,
+    stiff: 0.5,
+    drop: 0.05,
+    sway: 2,
+    blade: 1.3,
+    dash: 2.7,
+    run: { phase: STROLL, stance: 0.54, stride: 1.05, bound: 0, hop: 0 },
   },
-  bulk: { tall: 1.2, girth: 0.5 },
+  bulk: { tall: 1.2, girth: 0.5, trunk: [0.38, -0.46, 0.4], neck: [0.39, -0.34, 0.3] },
   rest: null,
   tail: { thick: 0.04, lift: 0 },
   mouth: [0.53, -1.16, 0],
@@ -253,9 +295,13 @@ export const mandrill: Species = {
     lift: [0.11, 0.09],
     bound: 0.01,
     stiff: 0,
-    run: { phase: LOPE, stance: 0.36, stride: 1.9, bound: 0.14 },
+    drop: 0.035,
+    sway: 1,
+    blade: 0.6,
+    dash: 4,
+    run: { phase: LOPE, stance: 0.32, stride: 2.3, bound: 0.17, hop: 0.03 },
   },
-  bulk: { tall: 1.3, girth: 0.46 },
+  bulk: { tall: 1.3, girth: 0.46, trunk: [0.1, -0.3, 0.18], neck: [0.11, -0.2, 0.13] },
   rest: {
     hips: [-0.2, 0.17],
     trunk: [1.12, 0.12, 0.04, -0.12],

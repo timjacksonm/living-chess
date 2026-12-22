@@ -146,6 +146,9 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   calm, and proud or beaten at the end. It writes only `beast.mood`, which `beast.ts` adds to the `act` a script sets, so the two
   never fight over a body. An animal in the current script (`players` in `match.ts`) keeps no mood. A hunter may
   creep `CREEP` off its square and back, so nothing may assume an idle animal stands exactly on its centre.
+- `gestures.ts` holds what an idle animal does. Every kind has its own `HABITS`, and an animal prefers one that nobody
+  else is showing. A gesture may use the head's `aim` and the forepaws, below the weight that lifts a foot, and `compose`
+  hands them back. When a script takes the animal, `relax` lets go over a moment.
 - A checkmate ends in `execute` (`moves.ts`): the attacker kills the king, who stays lying while moss grows, and only then
   does the phase become `over`. The winner stands watch on `vigilOf`, an empty square beside the king, near where it
   came from and out of his sun if it can, and `board.partCanopy` opens a beam of sun over him until `settle`.
@@ -188,7 +191,8 @@ src/render/blood.ts        flying drops, which stain the board where they land
   in model axes and a turn about +z lifts the front.
 - All movement is worked out at runtime. A paw on the ground never moves until it's lifted, and the tests
   in `beast.test.ts` hold that for every kind, from sitting to walking and back. Legs reach for paws, never
-  the other way round, and a walking body sinks when a leg is too short for its paw.
+  the other way round, and a walking body sinks when a leg is too short for its paw. It sinks once and stays down
+  (`SINKING`, `RISING`), because a body that dips and rises with every step looks like it marches.
 - `SkinnedMesh.count` draws the fur as shells of the same skin. A material that offsets a vertex adds the
   same offset to `positionPrevious` (`shifted` in `coat.ts`), or the fur smears as the animal moves.
 - A click or a pointer finds an animal through `outlineOf` (`src/match/outline.ts`) and `pickBody`
@@ -219,8 +223,15 @@ src/render/blood.ts        flying drops, which stain the board where they land
 - Small animals are sculpted at a comfortable size (`SIZE` in Blender, `size` in `species.ts`, both relative
   to the lion) and get their size on the board from `scale`.
 - A fight is a generator that yields once a frame and gets the frame's seconds back. It sets `act` channels
-  and never touches bones. While it calls `drive`, the animal's feet stay where they are until `plant` or a
-  paw's `weight` moves them. `release` hands the body back.
+  and never touches bones. While it calls `drive`, the feet step after the body by themselves. A paw with a `weight`
+  goes to its `at` and turns its sole to `normal`, and above `HELD` its foot goes along, so it steps home from there
+  when it's let go. `beast.touch` gives a point and its normal on a body's hide, standing or fallen: aim a grip
+  there, never at a bone. `act.perch` raises the ground under an animal that stands on a body. `release` hands the
+  body back.
+- Get a hunter's distance from `duel.standoff` or `duel.build`, never from a fixed number: an arm that is too short
+  hangs in the air. `fights.test.ts` measures every paw in every kill, against its grip and from frame to frame.
+- `Clash.hurry` is how fast the hunter comes. From `SPRINT` up, `stalk` skips the halt: a cat coils, runs and leaps
+  out of the run. Each species' top speed is `gait.dash`, and the lioness gallops with `gait.sprint`.
 - `fight` (`src/fights/index.ts`) picks the script from the hunter's `style` and how big the prey is. `fights.test.ts`
   plays every hunter against every prey and checks that nothing jumps, sinks or stays gripped. Most scripts
   build on `createDuel`. `clash.bury()` says whether the jungle takes the body: it leaves a king lying.

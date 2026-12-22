@@ -53,6 +53,7 @@ function skeleton(name: string): Map<string, THREE.Bone> {
     const bone = new THREE.Bone();
     bone.name = node.name;
     bone.position.set(...(node.translation ?? [0, 0, 0]));
+    bone.userData["rest"] = bone.position.clone();
     parent?.add(bone);
     bones.set(node.name, bone);
     for (const child of node.children ?? []) grow(child, bone);
@@ -76,12 +77,18 @@ export function beastOn(
   if (hips) group.add(hips);
   const steps: number[] = [];
   const heard: { noise: Noise; loud: number }[] = [];
+  const restOf = (name: string) => {
+    const at = new THREE.Vector3();
+    for (let bone = bones.get(name); bone; bone = bones.get(bone.parent?.name ?? ""))
+      at.add(bone.userData["rest"] as THREE.Vector3);
+    return at;
+  };
   const stains = [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)];
   const animal = {
     group,
     bones,
     wear: { wind: new THREE.Vector3(), stains, overgrown: 0, lit: 0 },
-    restOf: () => new THREE.Vector3(),
+    restOf,
     dispose: () => group.removeFromParent(),
     face: () => undefined,
   } as unknown as Animal;
