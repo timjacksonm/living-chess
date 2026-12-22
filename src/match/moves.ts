@@ -42,14 +42,13 @@ function* castle(move: Move, king: Actor, { troupe }: Stagecraft): Script {
   if (!move.castling) return;
   const rook = troupe.at(move.castling.rookFrom);
   king.square = move.to;
-  const front = frontOf(king.side);
   const goal = squareCenter(move.to);
   const route = castlingRoute(move.from, move.to);
-  king.beast.walkTo(goal.x, goal.z, front, 1.5, route.slice(0, -1));
+  king.beast.walkTo(goal.x, goal.z, frontOf(king), 1.5, route.slice(0, -1));
   yield* over(0.9, () => undefined);
   if (rook) {
     rook.square = move.castling.rookTo;
-    yield* travel(rook.beast, [squareCenter(rook.square)], front);
+    yield* travel(rook.beast, [squareCenter(rook.square)], frontOf(rook));
   }
   yield* until(() => !king.beast.isWalking(), 8);
 }
@@ -65,7 +64,7 @@ function* capture(move: Move, hunter: Actor, prey: Actor, craft: Stagecraft): Sc
   if (last) yield* travel(hunter.beast, approach, headingTo(last, target));
   yield* pounce({ hunter: hunter.beast, prey: prey.beast, square: goal, board, blood });
   craft.aside(buried(prey.beast, board));
-  yield* travel(hunter.beast, [goal], frontOf(hunter.side));
+  yield* travel(hunter.beast, [goal], frontOf(hunter));
 }
 
 function* promote(move: Move, pawn: Actor, { troupe, board, aside }: Stagecraft): Script {
@@ -86,7 +85,7 @@ export function* perform(move: Move, craft: Stagecraft): Script {
   else if (prey) yield* capture(move, actor, prey, craft);
   else {
     actor.square = move.to;
-    yield* travel(actor.beast, routeOf(move.from, move.to), frontOf(actor.side));
+    yield* travel(actor.beast, routeOf(move.from, move.to), frontOf(actor));
   }
   if (move.promotion) yield* promote(move, actor, craft);
 }

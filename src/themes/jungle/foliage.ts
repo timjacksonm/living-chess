@@ -230,6 +230,6 @@ export function plant(
   });
   mesh.castShadow = look.shadow ?? true;
   mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
+  mesh.computeBoundingSphere();
   return mesh;
 }

@@ -157,11 +157,12 @@ def tail(f):
 
 
 class Placed:
-    def __init__(self, f, origin, axes):
-        self.f, self.origin, self.axes = f, np.asarray(origin, float), axes
+    def __init__(self, f, origin, axes, along=lambda x: x):
+        self.f, self.origin, self.axes, self.along = f, np.asarray(origin, float), axes, along
 
     def at(self, p):
-        return self.origin + self.axes @ np.asarray(p, float)
+        x, y, z = p
+        return self.origin + self.axes @ np.array([self.along(x), y, z], float)
 
     def ball(self, center, radii, blend=0.01, axes=None, carve=False):
         self.f.ball(self.at(center), radii, blend, self.axes if axes is None else self.axes @ axes, carve)
@@ -172,6 +173,7 @@ class Placed:
         self.f.cord([self.at(p) for p in points], radii, blend, flat, count, carve)
 
     def loft(self, stations, blend=0.01, power=2.0, carve=False):
+        stations = [(self.along(x), *rest) for x, *rest in stations]
         self.f.loft(stations, blend, (self.origin, self.axes), power, carve)
 
 
@@ -293,7 +295,7 @@ def starve(f):
         f.ball((0.30 - 0.062 * i, 0, 1.068 - 0.018 * min(i, 6) / 6), (0.016, 0.012, 0.020), 0.032)
 
 
-def sculpt(voxel, lean=0.0, low=(-1.3, 0, -0.02), high=(1.36, 0.36, 1.48)):
+def sculpt(voxel, lean=0.0, low=(-1.3, 0, -0.02), high=(1.36, 0.36, 1.48), neck=neck):
     f = Flesh(low, high, voxel)
     torso(f, lean)
     foreleg(f)
@@ -301,7 +303,7 @@ def sculpt(voxel, lean=0.0, low=(-1.3, 0, -0.02), high=(1.36, 0.36, 1.48)):
     tail(f)
     neck(f)
     f.soften(0.012, lambda x, y, z: np.minimum((0.85 - x) / 0.1, (z - 0.24) / 0.08) * np.ones_like(y))
-    if lean > 0:
+    if lean > 0.5:
         starve(f)
     skull(f)
     f.soften(0.009, lambda x, y, z: (x - 0.80) / 0.06 * np.ones_like(y + z))

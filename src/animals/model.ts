@@ -3,7 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { MeshoptSimplifier } from "meshoptimizer/simplifier";
 
-const THINNING = 0.22;
+const THINNING = { skin: 0.22, hard: 0.14, dress: 0.3 };
 export const PARTS = ["skin", "mane", "tuft", "whiskers", "eyes", "hard", "dress"] as const;
 export type PartName = (typeof PARTS)[number];
 
@@ -11,7 +11,7 @@ export interface AnimalModel {
   skeleton: THREE.Skeleton;
   roots: THREE.Bone[];
   shapes: Record<PartName, THREE.BufferGeometry>;
-  distant: THREE.BufferGeometry;
+  distant: Record<keyof typeof THINNING, THREE.BufferGeometry>;
   albedo: THREE.Texture;
   coat: THREE.Texture;
   grain: number;
@@ -35,14 +35,14 @@ async function loadMap(url: string, colorSpace: string): Promise<THREE.Texture> 
   return map;
 }
 
-function thinned(shape: THREE.BufferGeometry): THREE.BufferGeometry {
+function thinned(shape: THREE.BufferGeometry, share: number): THREE.BufferGeometry {
   const position = shape.getAttribute("position");
   const index = shape.getIndex();
-  if (!index) throw new Error("the skin has no index");
+  if (!index) throw new Error("the shape has no index");
   const points = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i++)
     points.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3);
-  const target = Math.floor((index.count * THINNING) / 3) * 3;
+  const target = Math.floor((index.count * share) / 3) * 3;
   const [kept] = MeshoptSimplifier.simplify(new Uint32Array(index.array), points, 3, target, 0.02);
   const thin = new THREE.BufferGeometry();
   for (const [name, attribute] of Object.entries(shape.attributes))
@@ -122,7 +122,11 @@ export async function loadAnimal(
     roots,
     frame,
     shapes,
-    distant: thinned(shapes.skin),
+    distant: {
+      skin: thinned(shapes.skin, THINNING.skin),
+      hard: thinned(shapes.hard, THINNING.hard),
+      dress: thinned(shapes.dress, THINNING.dress),
+    },
     albedo,
     coat,
     grain: metresAcross(shapes.skin) * frame.getMaxScaleOnAxis(),

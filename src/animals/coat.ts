@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import {
   Fn,
   attribute,
+  bumpMap,
   cross,
   float,
   floor,
@@ -137,13 +138,19 @@ export function createCoat(
       .mul(mix(float(1), float(0.62), smoothstep(0.08, 0.4, data.r)))
       .mul(lie.mul(0.9).add(1)),
   );
-  skin.roughnessNode = mix(mix(float(0.95), float(0.52), bare), float(0.42), bloody);
-  skin.clearcoatNode = smoothstep(0.55, 0.95, bare).mul(0.08);
+  if (species.hide > 0) skin.normalNode = bumpMap(data.b.mul(bare), float(species.hide * 6));
+  skin.roughnessNode = mix(
+    mix(float(0.95), float(0.52 + 0.3 * species.hide), bare),
+    float(0.42),
+    bloody,
+  );
+  skin.specularIntensityNode = mix(float(0.4), float(1), bare);
+  skin.clearcoatNode = smoothstep(0.55, 0.95, bare).mul(0.08 * (1 - species.hide));
   skin.clearcoatRoughnessNode = float(0.35);
   Object.assign(skin, { receivedShadowNode: furShade });
 
   const fur = new THREE.MeshPhysicalNodeMaterial();
-  const layer = float(instanceIndex).add(1).div(layers);
+  const layer = layers.sub(float(instanceIndex)).div(layers);
   const height = varying(layer);
   const rough = mx_noise_float(spot.mul(29 / size));
   const reach = texture(model.coat, at)
@@ -195,6 +202,7 @@ export function createCoat(
       .mul(lie.mul(0.8).add(1)),
   );
   fur.roughnessNode = mix(float(0.72), float(0.5), bloody);
+  fur.specularIntensityNode = float(0.4);
   fur.sheenNode = albedo.rgb.mul(0.35).mul(bloody.oneMinus());
   fur.sheenRoughnessNode = float(0.5);
   Object.assign(fur, { receivedShadowNode: furShade });
@@ -237,7 +245,8 @@ export function createCoat(
   const fibre = mx_noise_float(vec2(angle.mul(9), spoke.mul(5)))
     .mul(0.5)
     .add(0.5);
-  const amber = mix(vec3(0.6, 0.3, 0.045), vec3(0.24, 0.085, 0.012), smoothstep(0.34, 0.8, spoke));
+  const [inner, outer] = species.iris;
+  const amber = mix(vec3(...inner), vec3(...outer), smoothstep(0.34, 0.8, spoke));
   const pale = mix(amber, vec3(0.5, 0.42, 0.12), ink.b.mul(0.75));
   const milk = vec3(0.17, 0.19, 0.18);
   const iris = mix(pale, milk, blind.mul(0.72)).mul(fibre.mul(0.7).add(0.6));

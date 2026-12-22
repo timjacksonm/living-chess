@@ -16,6 +16,7 @@ interface Joint {
 }
 
 export interface Rig {
+  has: (name: string) => boolean;
   rest: (name: string) => THREE.Vector3;
   at: (name: string) => THREE.Vector3;
   turnOf: (name: string) => THREE.Quaternion;
@@ -84,6 +85,7 @@ export function createRig(bones: readonly THREE.Bone[]): Rig {
     refresh(joint);
   };
   return {
+    has: (name) => order.has(name),
     rest: (name) => find(name).rest,
     at: (name) => {
       const joint = find(name);

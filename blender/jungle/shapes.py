@@ -41,7 +41,7 @@ OUTLINES = {
     "ovate": lambda t: np.sin(np.pi * np.clip(t, 0, 1) ** 0.72) ** 0.85 * (1 - 0.25 * t),
     "lance": lambda t: np.sin(np.pi * np.clip(t, 0, 1) ** 0.85) ** 0.9,
     "drip": lambda t: np.where(
-        t < 0.82, np.sin(np.pi * (np.clip(t, 0, 1) / 0.9) ** 0.75), 0.36 * (1 - (t - 0.82) / 0.18) ** 1.3
+        t < 0.82, np.sin(np.pi * (np.clip(t, 0, 1) / 0.9) ** 0.75), 0.36 * np.clip(1 - (t - 0.82) / 0.18, 0, 1) ** 1.3
     )
     + 0.0,
     "heart": lambda t: np.sin(np.pi * np.clip(t * 0.93 + 0.07, 0, 1) ** 0.55) ** 0.8,

@@ -63,7 +63,7 @@ the official one is probably on: ask Tim to untick it, tick MCP for Blender and 
 ## Assets
 
 ```bash
-npm run assets -w chess-5.6                  # rebuild everything, about a minute
+npm run assets -w chess-5.6                  # rebuild everything, a few minutes
 npm run assets -w chess-5.6 -- board         # rebuild only the named steps, then pack
 npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 ```
@@ -71,7 +71,7 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `scripts/assets.ts` lists the steps. They need Blender, and `cwebp` on the PATH. Their raw output stays in
   the temp folder (`ASSET_CACHE` moves it), and a single step needs the earlier steps' output there:
   `board` reads `field`, `moss` and `litter` read `leaves`, and `carpet` reads both of those, so rerun it
-  after either. The `*_lion` steps stand
+  after either. The animal steps stand
   alone, and `QUICK=1` builds them at half detail in a third of the time. `scripts/pack.ts` compresses it all into `public/assets/jungle/`.
 - `scripts/shot.ts` starts the game, takes screenshots in a headless browser and shuts both down. It
   uses Microsoft Edge, or `BROWSER_BIN`. `--eval` runs JavaScript in the page first, where `__board`,
@@ -101,7 +101,8 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - The glow of the plants below is baked into the rock's `glow` attribute when it loads (`glow.ts`).
 - `pacer.ts` starts at the screen's full sharpness, steps down only when frames run slow, and tries
   stepping back up after a calm spell. Fix a slow
-  frame before lowering the sharpness: the picture has to stay crisp.
+  frame before lowering the sharpness: the picture has to stay crisp. Drawing the scene smaller and letting
+  `TAAUNode` scale it up saves little and leaves speckled edges on everything that moves.
 - The canopy is never drawn. `canopy.ts` bakes it once into a soft light mask, and `sunlight(point)` reads
   it for both the ground's light and the visible shafts (`src/render/shafts.ts`).
 - Build a closed rock in any winding: `outward` in `board.py` turns every piece's faces out. Only front
@@ -140,7 +141,8 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 
 ```
 blender/jungle/flesh.py    sculpting with distance fields: balls, cords, muscles, lofts, etching
-blender/jungle/<kind>.py   one animal's anatomy (lion, mongoose): +x forward, +y its left, z up
+blender/jungle/<kind>.py   one animal's anatomy: +x forward, +y its left, z up. lioness and meerkat start from
+                           lion and mongoose and change what differs
 blender/jungle/<kind>s.py  its looks for each side: coat, hair and dressing
 blender/jungle/breed.py    turns an anatomy and a look into a rigged, dressed model
 blender/jungle/animal.py   skin, weights, hair, texture atlas, GLB writer
@@ -149,7 +151,7 @@ src/animals/cast.ts        loads every breed and makes pieces from them
 src/animals/coat.ts        materials: skin, fur shells, hair ribbons, eyes, blood, moss
 src/animals/animal.ts      one piece: its own bones and wear, thinned with distance
 src/animals/rig.ts         bones in model axes, and two-bone limbs
-src/animals/beast.ts       how a four-legged animal moves
+src/animals/beast.ts       how a four-legged animal moves, trunk and ears included
 src/animals/act.ts         what a fight can ask of a body on top of that: crouch, bite, reach, leap
 src/animals/limp.ts        a dead weight: points, ties and gravity that drive the same bones
 src/fights/                one script per way to kill, and the helpers they share
@@ -162,16 +164,23 @@ src/render/blood.ts        flying drops, which stain the board where they land
 - In the game an animal faces +x with its left side at -z. Bones rest without rotation, so every turn is
   in model axes and a turn about +z lifts the front.
 - All movement is worked out at runtime. A paw on the ground never moves until it's lifted, and the tests
-  in `beast.test.ts` hold that from sitting to walking and back. Legs reach for paws, never the other way round.
+  in `beast.test.ts` hold that for every kind, from sitting to walking and back. Legs reach for paws, never
+  the other way round, and a walking body sinks when a leg is too short for its paw.
 - `SkinnedMesh.count` draws the fur as shells of the same skin. A material that offsets a vertex adds the
   same offset to `positionPrevious` (`shifted` in `coat.ts`), or the fur smears as the animal moves.
 - `face(camera, pixels)` picks the number of shells, the share of hair strands and the skin's detail from
   the animal's size on screen. Strands are shuffled at export, so any first part of them covers the
   whole mane. Nothing may assume a full mane.
-- The coat map's red is fur length, green bare skin and blue hair streaks (0.5 is neutral). Hair ribbons
+- Check a face against photos of the real species before calling it done, and an animal's markings with it.
+- The coat map's red is fur length, green bare skin and blue hair streaks (0.5 is neutral). On bare
+  skin blue is relief instead, which `species.hide` turns into wrinkles. Hair ribbons
   keep their width in the color's alpha, and the color's square root in rgb.
 - Files with a skeleton are packed with one scale for the whole scene, because every part shares it.
   `positionGeometry` is in those packed units, so shaders turn it back into metres with `model.frame`.
+- `layout` in `animal.py` tries several ways to unwrap a skin and keeps the one that fills the texture best
+  without squashing any of it. A squashed patch shows up as a smooth, blurred flank.
+- Elephants and okapis have no resting pose (`rest: null`) and stand turned a little toward the middle
+  (`frontOf` in `troupe.ts`), so their length fits the square.
 - Pieces of one breed share materials. Anything that differs per piece (blood, moss, fur layers, wind) lives
   in its `Wear` and reaches the shader with `onObjectUpdate`. The materials outlive every piece, so an
   animal that leaves the board needs `dispose()`, or the renderer keeps its bones and buffers.

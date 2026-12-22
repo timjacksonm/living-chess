@@ -74,18 +74,17 @@ export function createAnimal({ species, model, coat }: Breed): Animal {
   };
   const { shapes, distant } = model;
   const skin = put(shapes.skin, coat.skin, true);
-  const fur = put(shapes.skin, coat.fur, false);
+  skin.renderOrder = 1;
+  const fur = species.fur.long > 0 ? put(shapes.skin, coat.fur, false) : null;
   const strands = [
     { shape: shared(shapes.mane), each: MANE },
     { shape: shared(shapes.tuft), each: TUFT },
   ].map(({ shape, each }) => ({ shape, each, all: shape.getIndex()?.count ?? 0 }));
   for (const { shape } of strands) put(shape, coat.hair, true);
-  const small = [
-    put(shapes.whiskers, coat.whisker, false),
-    put(shapes.eyes, coat.eyes, false),
-    put(shapes.hard, coat.hard, false),
-  ];
-  put(shapes.dress, coat.dress, true);
+  const whiskers = put(shapes.whiskers, coat.whisker, false);
+  const eyes = put(shapes.eyes, coat.eyes, false);
+  const hard = put(shapes.hard, coat.hard, false);
+  const dress = put(shapes.dress, coat.dress, true);
 
   const seen = new THREE.Vector3();
   const frustum = new THREE.Frustum();
@@ -119,15 +118,19 @@ export function createAnimal({ species, model, coat }: Breed): Animal {
       const sharp = (pixels * camera.projectionMatrix.elements[5] * species.scale) / (2 * far);
       const detail = sharp * species.size;
       near = detail > (near ? 300 : 360);
-      skin.geometry = fur.geometry = near ? shapes.skin : distant;
-      wear.layers = fur.count = THREE.MathUtils.clamp(
-        Math.ceil(sharp * species.fur.long * 1.4),
-        4,
-        LAYERS,
-      );
-      fur.visible = shown;
-      for (const part of small) part.visible = shown && detail > 45;
-      const share = THREE.MathUtils.clamp(detail / 620, 0.22, 1);
+      const from = near ? shapes : distant;
+      skin.geometry = from.skin;
+      hard.geometry = from.hard;
+      dress.geometry = from.dress;
+      wear.layers = THREE.MathUtils.clamp(Math.ceil(sharp * species.fur.long * 1.2), 3, LAYERS);
+      if (fur) {
+        fur.geometry = skin.geometry;
+        fur.count = wear.layers;
+        fur.visible = shown;
+      }
+      whiskers.visible = shown && detail > 170;
+      eyes.visible = hard.visible = shown && detail > 45;
+      const share = THREE.MathUtils.clamp(detail / 620, 0.16, 1);
       wear.thicken = share ** -0.75;
       for (const { shape, each, all } of strands)
         shape.setDrawRange(0, Math.floor((all / each) * share) * each);

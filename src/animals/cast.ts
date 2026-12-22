@@ -2,11 +2,29 @@ import { type Breed, createAnimal, createBreed } from "./animal.ts";
 import type { Surroundings } from "./coat.ts";
 import { type Beast, type Ground, type Temper, createBeast } from "./beast.ts";
 import { loadAnimal } from "./model.ts";
-import { type Species, lion, mongoose } from "./species.ts";
+import {
+  type Species,
+  elephant,
+  lion,
+  lioness,
+  mandrill,
+  meerkat,
+  mongoose,
+  okapi,
+} from "./species.ts";
 
 const BREEDS = {
   pride_lion: lion,
   outcast_lion: lion,
+  pride_lioness: lioness,
+  outcast_lioness: lioness,
+  pride_mandrill: mandrill,
+  outcast_mandrill: mandrill,
+  pride_elephant: elephant,
+  outcast_elephant: elephant,
+  pride_okapi: okapi,
+  outcast_okapi: okapi,
+  pride_meerkat: meerkat,
   outcast_mongoose: mongoose,
 } satisfies Record<string, Species>;
 export type BreedName = keyof typeof BREEDS;

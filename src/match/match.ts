@@ -172,10 +172,10 @@ export function createMatch(
       troupe.dismiss(actor);
       craft.aside(buried(actor.beast, board));
     }
-    for (const { beast, square, side } of troupe.actors()) {
-      const { x, z } = squareCenter(square);
-      const { x: ahead, z: aside } = beast.goalOr(spot);
-      if (Math.hypot(ahead - x, aside - z) > ASTRAY) beast.walkTo(x, z, frontOf(side), 2);
+    for (const actor of troupe.actors()) {
+      const { x, z } = squareCenter(actor.square);
+      const { x: ahead, z: aside } = actor.beast.goalOr(spot);
+      if (Math.hypot(ahead - x, aside - z) > ASTRAY) actor.beast.walkTo(x, z, frontOf(actor), 2);
     }
     for (const piece of back) craft.aside(grown(troupe.recruit(piece).beast, board));
   };

@@ -1,6 +1,6 @@
 import type { Beast } from "../animals/beast.ts";
 import type { Cast } from "../animals/cast.ts";
-import { beastOn, bumpy } from "../animals/testing.ts";
+import { type Kind, beastOn, bumpy } from "../animals/testing.ts";
 import type { BoardView } from "../render/contracts.ts";
 
 export const board = {
@@ -17,7 +17,7 @@ export function casting(): { cast: Cast; made: Beast[] } {
     made,
     cast: {
       make: (name) => {
-        const { beast } = beastOn(bumpy, { kind: name.includes("lion") ? "lion" : "mongoose" });
+        const { beast } = beastOn(bumpy, { kind: name.replace(/^\w+?_/, "") as Kind });
         made.push(beast);
         return beast;
       },

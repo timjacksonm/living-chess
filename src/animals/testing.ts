@@ -2,11 +2,36 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three/webgpu";
 import type { Animal } from "./animal.ts";
 import { type Beast, createBeast } from "./beast.ts";
-import { type Species, lion, mongoose } from "./species.ts";
+import {
+  type Species,
+  elephant,
+  lion,
+  lioness,
+  mandrill,
+  meerkat,
+  mongoose,
+  okapi,
+} from "./species.ts";
 
 export const DT = 1 / 60;
-export const KINDS = { lion: "pride_lion", mongoose: "outcast_mongoose" } as const;
-const SPECIES: Record<keyof typeof KINDS, Species> = { lion, mongoose };
+export const KINDS = {
+  lion: "pride_lion",
+  lioness: "outcast_lioness",
+  elephant: "pride_elephant",
+  mandrill: "outcast_mandrill",
+  okapi: "pride_okapi",
+  meerkat: "pride_meerkat",
+  mongoose: "outcast_mongoose",
+} as const;
+export const SPECIES: Record<keyof typeof KINDS, Species> = {
+  lion,
+  lioness,
+  elephant,
+  mandrill,
+  okapi,
+  meerkat,
+  mongoose,
+};
 export type Kind = keyof typeof KINDS;
 
 interface Node {

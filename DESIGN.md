@@ -55,6 +55,6 @@
 2. **(Built)** **Both lions**, face to face on it: model, fur, idle, walk, roar. **You approve the realism and the contrast between sides here.**
 3. **(Built)** **One capture:** the Pride's lion kills a mongoose. **You approve the feel here.**
 4. **(Built)** **Playable chess:** rules, engine and controls, with simple stand-ins for missing animals.
-5. **The rest of the cast:** lioness, okapi, elephant and mandrill for both sides, then the meerkats and the other mongooses.
+5. **(Built)** **The rest of the cast:** lioness, okapi, elephant and mandrill for both sides, then the meerkats and the other mongooses.
 6. **Life:** moods, taunts, every capture, check, checkmate, promotion and the creeping growth.
 7. **Polish:** sound, menus, performance and a full playtest.

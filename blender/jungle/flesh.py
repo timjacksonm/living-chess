@@ -101,6 +101,19 @@ class Flesh:
         thick = np.float32(radius) * (np.float32(ends) + np.float32(1 - ends) * swell)
         self.merge(place, (np.sqrt(np.maximum(square, 0)) - thick) * np.float32(shrink**0.5), blend, False)
 
+    def sheet(self, center, axes, reach, thick, bend, outline, blend=0.02):
+        center = np.asarray(center, float)
+        place, p = self.window(center - reach, center + reach, blend + 3 * self.voxel)
+        if place is None:
+            return
+        d = [a - np.float32(c) for a, c in zip(p, center)]
+        along, off, up = (sum(d[j] * np.float32(axes[j, i]) for j in range(3)) for i in range(3))
+        flat = np.sqrt(along * along + up * up)
+        edge = flat - outline(np.arctan2(up, along)).astype(np.float32)
+        away = np.abs(off - bend(along, up).astype(np.float32)) - thick
+        distance = np.where((edge > 0) & (away > 0), np.sqrt(np.maximum(edge, 0) ** 2 + np.maximum(away, 0) ** 2), np.maximum(edge, away))
+        self.merge(place, distance * np.float32(0.9), blend, False)
+
     def etch(self, depth, low, high):
         place, p = self.window(low, high, 0)
         if place is not None:

@@ -167,14 +167,18 @@ def skull(f):
     h.ball((0.217, 0, -0.012), (0.0085, 0.0095, 0.009), 0.005)
 
 
-def mouth(f):
-    h = Placed(f, *head_frame())
+def same(x):
+    return x
+
+
+def mouth(f, along=same):
+    h = Placed(f, *head_frame(), along)
     h.loft([(0.055, -0.040, 0.012, 0.018), (0.110, -0.036, 0.011, 0.019), (0.165, -0.034, 0.009, 0.0135), (0.196, -0.035, 0.005, 0.008)], 0.004, 2.4, True)
     h.loft([(0.110, -0.068, 0.018, 0.05), (0.135, -0.0665, 0.030, 0.05), (0.240, -0.0640, 0.030, 0.05)], 0.004, 6.0, True)
 
 
-def jaw(f):
-    j = Placed(f, *jaw_frame())
+def jaw(f, along=same):
+    j = Placed(f, *jaw_frame(), along)
     j.loft(
         [
             (0.030, -0.040, 0.020, 0.040),
@@ -223,7 +227,7 @@ def sculpt(voxel, lean=0.0, low=(-1.06, 0, -0.02), high=(0.74, 0.20, 0.66)):
     tail(f)
     neck(f)
     f.soften(0.008, lambda x, y, z: np.minimum((0.42 - x) / 0.05, (z - 0.10) / 0.04) * np.ones_like(y))
-    if lean > 0:
+    if lean > 0.5:
         f.etch(ribs, (-0.16, 0.02, 0.24), (0.18, 0.16, 0.48))
     skull(f)
     mouth(f)
@@ -237,9 +241,9 @@ BONE = (srgb("#c9ab78"), srgb("#efe6d0"))
 CLAW = (srgb("#4d4034"), srgb("#1f1813"))
 
 
-def mouthful():
+def mouthful(along=same, below=same):
     pieces = []
-    head, jaw_place = Placed(None, *head_frame()), Placed(None, *jaw_frame())
+    head, jaw_place = Placed(None, *head_frame(), along), Placed(None, *jaw_frame(), below)
 
     def tooth(place, bone, points, radii):
         for side in (1, -1):
@@ -258,9 +262,9 @@ def mouthful():
     return pieces
 
 
-def tongue():
+def tongue(along=same):
     f = Flesh(HEAD + (-0.02, 0, -0.14), HEAD + (0.26, 0.05, 0.06), 0.002)
-    j = Placed(f, *jaw_frame())
+    j = Placed(f, *jaw_frame(), along)
     j.loft([(0.045, -0.042, 0.007, 0.013), (0.100, -0.040, 0.007, 0.0135), (0.150, -0.0405, 0.006, 0.0105), (0.178, -0.041, 0.003, 0.006)], 0.002, 2.2)
     return f.mesh()
 

@@ -1,6 +1,7 @@
 export const FEET = ["hindL", "foreL", "hindR", "foreR"] as const;
 export type FootName = (typeof FEET)[number];
 type Pair = readonly [number, number];
+type Tint = readonly [number, number, number];
 
 export interface Species {
   scale: number;
@@ -17,6 +18,7 @@ export interface Species {
     pace: number;
     lift: Pair;
     bound: number;
+    stiff: number;
     run: { phase: Record<FootName, number>; stance: number; stride: number; bound: number };
   };
   bulk: { tall: number; reach: number; girth: number };
@@ -36,6 +38,9 @@ export interface Species {
   } | null;
   tail: { thick: number; lift: number };
   mouth: readonly [number, number, number];
+  iris: readonly [Tint, Tint];
+  ear: { fold: number; flap: number };
+  hide: number;
 }
 
 const WALK = { hindL: 0, foreL: 0.25, hindR: 0.5, foreR: 0.75 };
@@ -57,15 +62,16 @@ export const lion: Species = {
     pace: 0.95,
     lift: [0.12, 0.09],
     bound: 0,
+    stiff: 0,
     run: { phase: LOPE, stance: 0.36, stride: 2.1, bound: 0.1 },
   },
   bulk: { tall: 1.36, reach: 0.72, girth: 0.5 },
   rest: {
-    hips: [-0.25, 0.275],
+    hips: [-0.45, 0.275],
     trunk: [0.98, 0.12, -0.08, -0.26],
     neck: [-0.62, -0.12, -0.22],
-    fore: [0.475, 0.78],
-    hind: [0.03, 1.42],
+    fore: [0.275, 0.78],
+    hind: [-0.17, 1.42],
     sole: 1.4,
     knees: [0.5, 0.55],
     hands: null,
@@ -76,7 +82,15 @@ export const lion: Species = {
   },
   tail: { thick: 0.035, lift: 0 },
   mouth: [0.255, -0.15, 0],
+  ear: { fold: 0.75, flap: 0 },
+  hide: 0,
+  iris: [
+    [0.62, 0.25, 0.032],
+    [0.24, 0.085, 0.012],
+  ],
 };
+
+export const lioness: Species = { ...lion, scale: 1.13 };
 
 export const mongoose: Species = {
   scale: 0.9,
@@ -93,6 +107,7 @@ export const mongoose: Species = {
     pace: 4,
     lift: [0.14, 0.12],
     bound: 0.14,
+    stiff: 0,
     run: { phase: LOPE, stance: 0.3, stride: 2, bound: 0.26 },
   },
   bulk: { tall: 1.6, reach: 0.5, girth: 0.42 },
@@ -112,4 +127,125 @@ export const mongoose: Species = {
   },
   tail: { thick: 0.03, lift: 0.05 },
   mouth: [0.165, -0.045, 0],
+  ear: { fold: 0.75, flap: 0 },
+  hide: 0,
+  iris: [
+    [0.52, 0.2, 0.03],
+    [0.2, 0.06, 0.01],
+  ],
+};
+
+export const meerkat: Species = {
+  ...mongoose,
+  scale: 0.82,
+  fur: { long: 0.026, thick: 0.00125, strand: 0.0048, ticked: 1 },
+  tail: { thick: 0.024, lift: 0.05 },
+  mouth: [0.13, -0.047, 0],
+  iris: [
+    [0.07, 0.03, 0.012],
+    [0.026, 0.011, 0.005],
+  ],
+};
+
+export const okapi: Species = {
+  scale: 0.98,
+  size: 1,
+  gape: 0.265,
+  fur: { long: 0.013, thick: 0.00118, strand: 0.0046, ticked: 0 },
+  middle: 0.95,
+  agility: 1.1,
+  hip: 0.02,
+  gait: {
+    phase: WALK,
+    stance: 0.64,
+    stride: 1.05,
+    pace: 1.05,
+    lift: [0.13, 0.1],
+    bound: 0.012,
+    stiff: 0,
+    run: { phase: LOPE, stance: 0.34, stride: 2.1, bound: 0.08 },
+  },
+  bulk: { tall: 1.72, reach: 0.72, girth: 0.42 },
+  rest: null,
+  tail: { thick: 0.03, lift: 0 },
+  mouth: [0.36, -0.06, 0],
+  ear: { fold: 0.6, flap: 0 },
+  hide: 0,
+  iris: [
+    [0.075, 0.036, 0.018],
+    [0.03, 0.015, 0.008],
+  ],
+};
+
+export const elephant: Species = {
+  scale: 1.02,
+  size: 1.5,
+  gape: 0.16,
+  fur: { long: 0, thick: 0.002, strand: 0.0046, ticked: 0 },
+  middle: 0.95,
+  agility: 1.15,
+  hip: 0.004,
+  gait: {
+    phase: WALK,
+    stance: 0.72,
+    stride: 0.68,
+    pace: 0.78,
+    lift: [0.06, 0.05],
+    bound: 0.004,
+    stiff: 0.75,
+    run: { phase: WALK, stance: 0.6, stride: 0.95, bound: 0.012 },
+  },
+  bulk: { tall: 1.2, reach: 0.74, girth: 0.5 },
+  rest: null,
+  tail: { thick: 0.04, lift: 0 },
+  mouth: [0.53, -1.16, 0],
+  iris: [
+    [0.26, 0.12, 0.035],
+    [0.09, 0.04, 0.014],
+  ],
+  ear: { fold: -0.85, flap: 0.16 },
+  hide: 1,
+};
+
+export const mandrill: Species = {
+  scale: 1.18,
+  size: 0.75,
+  gape: 0.22,
+  fur: { long: 0.034, thick: 0.00138, strand: 0.0052, ticked: 0.7 },
+  middle: 0.55,
+  agility: 1.5,
+  hip: 0.02,
+  gait: {
+    phase: WALK,
+    stance: 0.62,
+    stride: 0.98,
+    pace: 1.2,
+    lift: [0.11, 0.09],
+    bound: 0.01,
+    stiff: 0,
+    run: { phase: LOPE, stance: 0.36, stride: 1.9, bound: 0.14 },
+  },
+  bulk: { tall: 1.3, reach: 0.6, girth: 0.46 },
+  rest: {
+    hips: [-0.2, 0.17],
+    trunk: [1.12, 0.12, 0.04, -0.12],
+    neck: [-0.5, -0.3, -0.36],
+    fore: [0.2, 0.72],
+    hind: [0.2, 1.35],
+    sole: 0,
+    knees: [1.1, 0.5],
+    hands: null,
+    curl: 0,
+    down: 1.2,
+    up: 0.8,
+    after: 0.9,
+  },
+  tail: { thick: 0.03, lift: 0 },
+  mouth: [0.24, -0.07, 0],
+  iris: [
+    [0.42, 0.2, 0.04],
+    [0.18, 0.07, 0.015],
+  ],
+  ear: { fold: 0.35, flap: 0 },
+  hide: 0.35,
 };

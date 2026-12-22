@@ -27,8 +27,8 @@ LOOKS = {
 }
 
 
-def flow(p):
-    h = in_head(mongoose, p)
+def flow(p, kind=mongoose):
+    h = in_head(kind, p)
     side = np.where(p[:, 1] >= 0, 1.0, -1.0)
     out = np.tile(np.array([-1.0, 0.0, -0.30]), (len(p), 1))
     out = mix(out, np.array([-0.15, 0, -1.0]), smooth(0.24, 0.17, p[:, 2])[:, None] * (p[:, 0] > -0.34)[:, None])
@@ -39,11 +39,10 @@ def flow(p):
 
 
 def paint(p, n, jawed, look):
-    h, j = in_head(mongoose, p), in_jaw(mongoose, p)
+    h = in_head(mongoose, p)
     broad, fine = noise(p, 9.0, look["seed"], 3), noise(p, 130.0, look["seed"] + 5, 2)
     tone = {k: srgb(look[k]) for k in ("base", "back", "pale", "face", "band", "limb")}
     dark = srgb("#120c09")
-    local = n @ head_frame()[1]
     head = smooth(0.38, 0.45, p[:, 0])
     tail = smooth(-0.33, -0.40, p[:, 0])
     body = (1 - head) * (1 - tail)
@@ -72,15 +71,24 @@ def paint(p, n, jawed, look):
         (dark, smooth(2.4 * EYE_RADIUS, 1.4 * EYE_RADIUS, reach) * 0.55),
     )
     color = mix(color, face, head[:, None])
-    color = color * (1 + 0.14 * broad + 0.22 * fine)[:, None]
-    rim = smooth(1.42 * EYE_RADIUS, 1.24 * EYE_RADIUS, reach) * smooth(0.0, 0.003, eye[:, 0])
-    nose = smooth(0.2085, 0.2125, h[:, 0]) * smooth(-0.024, -0.019, h[:, 2]) * (1 - jawed)
-    lip_up = smooth(0.0045, 0.0015, np.abs(h[:, 2] + 0.0375)) * smooth(0.085, 0.11, h[:, 0]) * (1 - jawed)
-    lip_low = smooth(0.0065, 0.003, np.abs(j[:, 2] + 0.0375)) * smooth(0.07, 0.10, j[:, 0]) * jawed
+    return finish(mongoose, p, n, jawed, color * (1 + 0.14 * broad + 0.22 * fine)[:, None], 1 + 0.15 * broad)
+
+
+def finish(kind, p, n, jawed, color, thick, nose_from=0.2085, ear_at=(0.0, 0.060, 0.022), lips_from=0.085):
+    h, j, local = in_head(kind, p), in_jaw(kind, p), n @ kind.head_frame()[1]
+    dark, size = srgb("#120c09"), kind.EYE_RADIUS
+    head, tail = smooth(0.38, 0.45, p[:, 0]), smooth(-0.33, -0.40, p[:, 0])
+    legs = smooth(0.23, 0.12, p[:, 2]) * (1 - tail) * (1 - head)
+    eye = (h - kind.EYE) @ kind.GAZE
+    reach = np.linalg.norm(eye, axis=1)
+    rim = smooth(1.42 * size, 1.24 * size, reach) * smooth(0.0, 0.003, eye[:, 0])
+    nose = smooth(nose_from, nose_from + 0.004, h[:, 0]) * smooth(-0.024, -0.019, h[:, 2]) * (1 - jawed)
+    lip_up = smooth(0.0045, 0.0015, np.abs(h[:, 2] + 0.0375)) * smooth(lips_from, lips_from + 0.025, h[:, 0]) * (1 - jawed)
+    lip_low = smooth(0.0065, 0.003, np.abs(j[:, 2] + 0.0375)) * smooth(lips_from - 0.015, lips_from + 0.015, j[:, 0]) * jawed
     inside = np.where(jawed > 0.5, smooth(-0.044, -0.040, j[:, 2]) * (j[:, 1] < 0.018), smooth(-0.036, -0.032, -np.abs(h[:, 2] + 0.034) - 0.032) * (h[:, 1] < 0.017) * (local[:, 2] < -0.2)) * head * smooth(0.05, 0.07, h[:, 0]) * smooth(0.20, 0.19, h[:, 0])
-    ear = smooth(0.034, 0.026, np.linalg.norm(h - (0.0, 0.060, 0.022), axis=1)) * smooth(0.050, 0.056, h[:, 1])
+    ear = smooth(0.034, 0.026, np.linalg.norm(h - ear_at, axis=1)) * smooth(0.050, 0.056, h[:, 1])
     forward = local[:, 0] + 0.6 * np.abs(local[:, 1])
-    ear_in = ear * smooth(0.45, 0.8, forward) * smooth(0.024, 0.016, np.linalg.norm(h - (0.004, 0.064, 0.022), axis=1))
+    ear_in = ear * smooth(0.45, 0.8, forward) * smooth(0.024, 0.016, np.linalg.norm(h - ear_at - (0.004, 0.004, 0.0), axis=1))
     soles = smooth(-0.55, -0.85, n[:, 2]) * smooth(0.014, 0.008, p[:, 2])
     color = painted(
         color,
@@ -94,15 +102,15 @@ def paint(p, n, jawed, look):
     length = mix(0.62, 0.95, tail)
     length = mix(length, 0.26, legs)
     length = mix(length, 0.16, smooth(0.07, 0.04, p[:, 2]) * (1 - tail))
-    length = mix(length, 0.24, head)
+    length = mix(length, mix(0.24, 0.5, smooth(0.075, 0.03, h[:, 0]) * smooth(0.02, -0.01, h[:, 2])), head)
     length = mix(length, 0.09, smooth(0.09, 0.15, h[:, 0]) * head)
-    length = mix(length, 0.05, smooth(2.4 * EYE_RADIUS, 1.4 * EYE_RADIUS, reach) * head)
+    length = mix(length, 0.05, smooth(2.4 * size, 1.4 * size, reach) * head)
     length = mix(length, 0.10, ear)
-    return np.clip(color, 0, 1), np.clip(length * (1 - bare) * (1 + 0.15 * broad), 0, 1), bare
+    return np.clip(color, 0, 1), np.clip(length * (1 - bare) * thick, 0, 1), bare
 
 
-def dress(skin, look, rng):
-    surface, hair = skin.surface, Hair(skin, rng)
+def guard_hairs(skin, hair, look, rng, paint, tip="#a58a66", long=(0.070, 0.115), rise=(0.046, 0.062)):
+    surface = skin.surface
     count = look["strands"]
 
     def where(q):
@@ -113,8 +121,8 @@ def dress(skin, look, rng):
     roots, weights = skin.scatter(where, count, rng)
     normal = surface.slope(roots)
     tail = smooth(-0.33, -0.42, roots[:, 0])
-    length = mix(0.070, 0.115, tail) * rng.uniform(0.6, 1.25, count) * mix(1.0, 0.75, smooth(-0.8, -1.0, roots[:, 0]))
-    lift = rng.uniform(0.002, 1.0, count) ** 1.4 * mix(0.046, 0.062, tail)
+    length = mix(*long, tail) * rng.uniform(0.6, 1.25, count) * mix(1.0, 0.75, smooth(-0.8, -1.0, roots[:, 0]))
+    lift = rng.uniform(0.002, 1.0, count) ** 1.4 * mix(*rise, tail)
     start = normal * 0.55 + flow(roots) + rng.normal(0, 0.12, (count, 3))
     paths = comb(surface, roots - normal * 0.001, start, flow, length, lift, 5, np.full(count, 0.12), rng, 0.05)
     paths, _ = gather(paths, count // 9, 0.45, rng)
@@ -124,17 +132,25 @@ def dress(skin, look, rng):
     pale = smooth(0.16, 0.06, np.abs(t[None] - ticked))[..., None]
     shade = (0.5 + 0.5 * smooth(0, 0.5, t))[None, :, None]
     colors = color[:, None] * shade * 0.9
-    colors = mix(colors, srgb("#a58a66") * np.ones((count, 6, 3)), pale * 0.8)
+    colors = mix(colors, srgb(tip) * np.ones((count, 6, 3)), pale * 0.8)
     colors = colors * smooth(1.25, 0.72, t)[None, :, None]
-    guard = hair.grow(weights, paths, colors, rng.uniform(0.20, 0.36, (count, 1)) * np.linspace(1, 0.12, 6)[None], 0.4)
+    return hair.grow(weights, paths, colors, rng.uniform(0.20, 0.36, (count, 1)) * np.linspace(1, 0.12, 6)[None], 0.4)
 
-    end = np.array(TAIL[-1])
+
+def tail_tip(skin, hair, look, rng, tail=TAIL):
+    surface, end = skin.surface, np.array(tail[-1])
     n = 500
     roots, weights = skin.scatter(lambda q: smooth(0.12, 0.02, np.linalg.norm(q - end, axis=1)), n, rng)
-    along = rows(end - np.array(TAIL[-2]))
+    along = rows(end - np.array(tail[-2]))
     paths = comb(surface, roots, surface.slope(roots) * 0.3 + along + rng.normal(0, 0.12, (n, 3)), lambda q: np.tile(along, (len(q), 1)), rng.uniform(0.05, 0.11, n), rng.uniform(0, 0.012, n), 5, np.full(n, 0.05), rng, 0.05)
     tip = (srgb(look["band"]) * rng.uniform(0.5, 1.4, (n, 1)))[:, None].repeat(6, 1)
-    tuft = hair.grow(weights, paths, tip, rng.uniform(0.18, 0.32, (n, 1)) * np.linspace(1, 0.15, 6)[None])
+    return hair.grow(weights, paths, tip, rng.uniform(0.18, 0.32, (n, 1)) * np.linspace(1, 0.15, 6)[None])
+
+
+def dress(skin, look, rng):
+    hair = Hair(skin, rng)
+    guard = guard_hairs(skin, hair, look, rng, paint)
+    tuft = tail_tip(skin, hair, look, rng)
     spots = [((0.190 - 0.010 * i, 0.03, -0.016 - 0.005 * row), (-0.4 - 0.2 * i, 1.0, 0.2 - 0.2 * row), 0.8 + 0.12 * i) for row in range(3) for i in range(4)]
     return {
         "mane": shuffled(guard, 6, rng),

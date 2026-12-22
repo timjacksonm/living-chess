@@ -21,7 +21,7 @@ import {
 
 export type Sunlight = (point: THREE.Node<"vec3">) => THREE.Node<"float">;
 
-const STEPS = 22;
+const STEPS = 14;
 const TAPS = 7;
 const REACH = 15.5;
 const CENTER = [0, 2.5, 0] as const;

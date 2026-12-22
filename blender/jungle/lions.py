@@ -96,6 +96,19 @@ def flow(p):
     return rows(out)
 
 
+def tearful(eye, drop):
+    p = np.stack([np.zeros(len(eye)), eye[:, 1], eye[:, 2]], 1)
+    near = np.full(len(p), np.inf)
+    for (a, wide), (b, narrow) in zip(drop, drop[1:]):
+        distance, t = to_segment(p, np.array([0, *a]), np.array([0, *b]))
+        near = np.minimum(near, distance / mix(wide, narrow, t))
+    return smooth(1.25, 0.6, near) * smooth(-0.035, -0.02, eye[:, 0])
+
+
+TEAR = [((-0.017, -0.001), 0.0056), ((-0.025, -0.012), 0.0050), ((-0.029, -0.025), 0.0018)]
+CREASE = [((-0.028, -0.016), 0.0060), ((-0.035, -0.045), 0.0110), ((-0.034, -0.080), 0.0060)]
+
+
 def coat(p, n, jawed, look):
     h, j = in_head(lion, p), in_jaw(lion, p)
     m = np.where(jawed[:, None] > 0.5, j, h)
@@ -121,13 +134,15 @@ def coat(p, n, jawed, look):
     eye = (h - EYE) @ GAZE
     under = smooth(0.034, 0.018, np.linalg.norm((eye - (0.012, -0.001, -0.027)) * (0.9, 0.75, 1.3), axis=1))
     over = smooth(0.026, 0.012, np.linalg.norm((eye - (0.004, 0.002, 0.028)) * (0.8, 0.7, 1.4), axis=1))
-    face = mix(face, white, (under * 0.85 + over * 0.35)[:, None])
+    cream = white * (1.0, 0.90, 0.70)
+    face = mix(face, cream, (under * 0.85 + over * 0.12)[:, None])
+    face = mix(face, back * 0.6, (tearful(eye, CREASE) * 0.32)[:, None])
     color = mix(color, face, head[:, None])
 
     dark = srgb("#17100c")
     reach = np.linalg.norm(eye, axis=1)
-    rim = smooth(0.0272, 0.0245, reach) * smooth(0.0, 0.006, eye[:, 0])
-    tear = smooth(0.0065, 0.003, np.abs(eye[:, 1] + 0.026 + 0.35 * (eye[:, 2] + 0.012))) * smooth(-0.044, -0.03, eye[:, 2]) * smooth(0.0, -0.010, eye[:, 2]) * (eye[:, 0] > 0)
+    rim = smooth(0.0290, 0.0258, reach) * smooth(0.0, 0.006, eye[:, 0])
+    tear = tearful(eye, TEAR)
     lash = smooth(0.0055, 0.002, np.abs(eye[:, 1] - 0.026 + 0.3 * eye[:, 2])) * smooth(0.012, 0.004, np.abs(eye[:, 2] + 0.002)) * (eye[:, 0] > -0.01)
     nose = smooth(0.0415, 0.036, h[:, 1]) * smooth(0.350, 0.359, h[:, 0]) * smooth(-0.022, -0.014, h[:, 2]) * smooth(0.036, 0.030, h[:, 2])
     nose = np.maximum(nose, smooth(0.024, 0.018, h[:, 1]) * smooth(0.362, 0.369, h[:, 0]) * smooth(-0.034, -0.026, h[:, 2]) * smooth(0.04, 0.03, h[:, 2])) * (1 - jawed)
@@ -157,7 +172,7 @@ def coat(p, n, jawed, look):
     color = mix(color, dark, (ear_back * 0.85)[:, None])
     color = mix(color, pale * 0.8, (ear_in * 0.6)[:, None])
     color = mix(color, dark, (spots * 0.8)[:, None])
-    color = mix(color, dark, np.maximum.reduce([rim * 0.95, tear * 0.75, lash * 0.8, split * 0.9, lip_up * 0.92, lip_low * 0.92, corner * 0.85])[:, None])
+    color = mix(color, dark, np.maximum.reduce([rim * 0.95, tear * 0.9, lash * 0.8, split * 0.9, lip_up * 0.92, lip_low * 0.92, corner * 0.85])[:, None])
     local_n = n @ head_frame()[1]
     nose = nose * smooth(0.05, 0.4, local_n[:, 0])
     nostril = smooth(0.0105, 0.006, np.linalg.norm((h - (0.376, 0.021, 0.009)) * (0.5, 0.8, 1.2), axis=1))
@@ -178,8 +193,9 @@ def coat(p, n, jawed, look):
     length = mix(length, 0.95, smooth(0.64, 0.56, p[:, 2]) * smooth(0.10, 0.05, np.abs(p[:, 1])) * smooth(-0.45, -0.2, p[:, 0]) * body)
     length = mix(length, 0.75, ear_in)
     length = length * (1 - bare) * (1 + 0.15 * broad)
-    root = mix(srgb(look["mane"][1]), srgb(look["mane"][2]), smooth(0.9, 0.5, p[:, 0])[:, None]) * 0.5
-    color = mix(color, root, (mane_area(p) * 0.9)[:, None])
+    if "mane" in look:
+        root = mix(srgb(look["mane"][1]), srgb(look["mane"][2]), smooth(0.9, 0.5, p[:, 0])[:, None]) * 0.5
+        color = mix(color, root, (mane_area(p) * 0.9)[:, None])
     return np.clip(color, 0, 1), np.clip(length, 0, 1), bare
 
 
@@ -204,8 +220,8 @@ def mane_flow(p):
     return rows(out)
 
 
-def dress(skin, look, rng):
-    surface, hair = skin.surface, Hair(skin, rng)
+def grow_mane(skin, hair, look, rng):
+    surface = skin.surface
     palette = [srgb(c) for c in look["mane"]]
 
     count = look["strands"]
@@ -230,8 +246,11 @@ def dress(skin, look, rng):
     sun = (0.22 * smooth(0.55, 1.0, t))[None, :, None]
     colors = color[:, None] * shade * (1 - sun) + palette[0] * 1.15 * sun
     widths = rng.uniform(0.45, 1.0, (count, 1)) * (np.sin(np.pi * np.clip(t * 0.80 + 0.2, 0, 1)) ** 0.6)[None]
-    mane = hair.grow(weights, paths, colors, widths * 0.62, 0.55)
+    return hair.grow(weights, paths, colors, widths * 0.62, 0.55)
 
+
+def grow_tufts(skin, hair, look, rng):
+    surface = skin.surface
     chin_origin, chin_axes = jaw_frame()
     chin = chin_origin + chin_axes @ np.array([0.30, 0, -0.135])
     n = 900
@@ -252,16 +271,22 @@ def dress(skin, look, rng):
     paths, _ = gather(paths, 50, 0.6, rng)
     colors = (srgb(look["tuft"]) * rng.uniform(0.6, 1.6, (n, 1)))[:, None].repeat(6, 1)
     tuft = hair.grow(weights, paths, colors, rng.uniform(0.35, 0.7, (n, 1)) * np.linspace(1, 0.15, 6)[None])
+    return join([chin_hair, tuft])
 
+
+def dress(skin, look, rng, mane=grow_mane, adornment=None):
+    hair = Hair(skin, rng)
+    strands = mane(skin, hair, look, rng)
+    tufts = grow_tufts(skin, hair, look, rng)
     spots = [
         ((0.336 - 0.0125 * i, 0.075, -0.022 - 0.0105 * row - 0.0012 * i), (-0.35 - 0.16 * i, 1.0, 0.16 - 0.16 * row), 0.8 + 0.1 * i)
         for row in range(4)
         for i in range(5)
     ]
     return {
-        "mane": shuffled(mane, 8, rng),
-        "tuft": shuffled(join([chin_hair, tuft]), 6, rng),
-        "dress": adorn(skin, look, rng),
+        "mane": shuffled(strands, 8, rng),
+        "tuft": shuffled(tufts, 6, rng),
+        "dress": (adornment or adorn)(skin, look, rng),
         "whiskers": hair.whiskers(lion, spots, look["whiskers"], 0.26, 0.145),
     }
 

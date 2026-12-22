@@ -14,23 +14,29 @@ export interface Actor {
 const BREEDS: Record<Side, Record<PieceKind, BreedName>> = {
   white: {
     king: "pride_lion",
-    queen: "pride_lion",
-    rook: "pride_lion",
-    bishop: "pride_lion",
-    knight: "pride_lion",
-    pawn: "outcast_mongoose",
+    queen: "pride_lioness",
+    rook: "pride_elephant",
+    bishop: "pride_mandrill",
+    knight: "pride_okapi",
+    pawn: "pride_meerkat",
   },
   black: {
     king: "outcast_lion",
-    queen: "outcast_lion",
-    rook: "outcast_lion",
-    bishop: "outcast_lion",
-    knight: "outcast_lion",
+    queen: "outcast_lioness",
+    rook: "outcast_elephant",
+    bishop: "outcast_mandrill",
+    knight: "outcast_okapi",
     pawn: "outcast_mongoose",
   },
 };
 
-export const frontOf = (side: Side) => (side === "white" ? Math.PI / 2 : -Math.PI / 2);
+const ASLANT: Partial<Record<PieceKind, number>> = { rook: 0.36, knight: 0.4 };
+
+export function frontOf({ side, kind, square }: Omit<Actor, "beast">): number {
+  const ahead = side === "white" ? 1 : -1;
+  const inward = squareCenter(square).x < 0 ? 1 : -1;
+  return ahead * (Math.PI / 2 - inward * (ASLANT[kind] ?? 0));
+}
 
 export interface Troupe {
   actors: () => readonly Actor[];
@@ -49,9 +55,9 @@ export function createTroupe(scene: THREE.Scene, cast: Cast): Troupe {
   let leaving: Beast[] = [];
   let phase = 0;
 
-  const post = ({ beast, side, square }: Actor) => {
-    const { x, z } = squareCenter(square);
-    beast.put(x, z, frontOf(side), true);
+  const post = (actor: Actor) => {
+    const { x, z } = squareCenter(actor.square);
+    actor.beast.put(x, z, frontOf(actor), true);
   };
   const recruit = (piece: PlacedPiece): Actor => {
     phase += 0.618;

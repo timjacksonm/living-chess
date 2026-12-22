@@ -1,8 +1,8 @@
 import * as THREE from "three/webgpu";
 import { describe, expect, it } from "vitest";
-import { DT, beastOn, bumpy, run } from "./testing.ts";
+import { DT, KINDS, type Kind, SPECIES, beastOn, bumpy, run } from "./testing.ts";
 
-describe.each(["lion", "mongoose"] as const)("the %s", (kind) => {
+describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
   it("never slides a paw that is on the ground, from sitting to walking to sitting", () => {
     const { beast, steps } = beastOn(bumpy, { kind });
     beast.put(-3, 1, 0, true);
@@ -59,19 +59,85 @@ describe.each(["lion", "mongoose"] as const)("the %s", (kind) => {
     beast.walkTo(5, 3, 0);
     const toes = ["toes_L", "fingers_L", "toes_R", "fingers_R"].map((name) => bones.get(name));
     const at = new THREE.Vector3();
-    let worst = 0;
+    let planted = 0;
+    let swinging = 0;
     run(beast, 14, () => {
       if (!beast.isWalking()) return;
       group.updateMatrixWorld(true);
       beast.feet.forEach((foot, i) => {
         toes[i]?.getWorldPosition(at);
-        worst = Math.max(worst, Math.hypot(at.x - foot.at.x, at.z - foot.at.z));
+        const astray = Math.hypot(at.x - foot.at.x, at.z - foot.at.z);
+        if (foot.lifted) swinging = Math.max(swinging, astray);
+        else planted = Math.max(planted, astray);
       });
     });
-    expect(worst).toBeLessThan(0.02);
+    expect(planted).toBeLessThan(0.01);
+    expect(swinging).toBeLessThan(0.12);
   });
 
-  it("sits with its tail on the ground, not under it", () => {
+  it.each([1, 2.5])("carries its body smoothly at %d times its walking pace", (haste) => {
+    for (const [x, z] of [
+      [6, 0],
+      [4, 4],
+      [0, 5],
+    ] as const) {
+      const { beast, bones } = beastOn(bumpy, { kind });
+      beast.put(0, 0, 0, false);
+      beast.walkTo(x, z, 0, haste);
+      const hips = bones.get("hips");
+      let last = NaN;
+      let worst = 0;
+      run(beast, 14, () => {
+        const high = (hips?.position.y ?? 0) + beast.animal.group.position.y;
+        if (!Number.isNaN(last)) worst = Math.max(worst, Math.abs(high - last));
+        last = high;
+      });
+      expect(worst).toBeLessThan(0.06 * SPECIES[kind].size);
+    }
+  });
+
+  it("stays on its feet while it turns at the end of a sideways step", () => {
+    const { beast, bones } = beastOn(() => 0, { kind });
+    beast.put(0, 0, 0, false);
+    beast.update(1 / 60);
+    const hips = bones.get("hips");
+    const standing = hips?.position.y ?? 0;
+    beast.walkTo(0, 2, 0);
+    let lowest = standing;
+    run(beast, 7, () => {
+      if (beast.isWalking()) lowest = Math.min(lowest, hips?.position.y ?? 0);
+    });
+    expect(beast.isWalking()).toBe(false);
+    expect(lowest / standing).toBeGreaterThan(0.84);
+  });
+
+  it("stands at full height when it is put down in the middle of a walk", () => {
+    const { beast, bones } = beastOn(() => 0, { kind });
+    const hips = bones.get("hips");
+    beast.put(0, 0, 0, false);
+    beast.update(1 / 60);
+    const standing = hips?.position.y ?? 0;
+    beast.walkTo(0, 2, 0);
+    for (let i = 0; i < 90; i++) beast.update(1 / 60);
+    beast.put(0, 0, 0, false);
+    beast.update(1 / 60);
+    expect(Math.abs((hips?.position.y ?? 0) / standing - 1)).toBeLessThan(0.02);
+  });
+
+  it("backs up a square without turning around", () => {
+    const { beast, group } = beastOn(bumpy, { kind });
+    beast.put(0, 0, 0, false);
+    beast.walkTo(-2, 0, 0);
+    let turned = 0;
+    run(beast, 8, () => {
+      turned = Math.max(turned, Math.abs(group.rotation.y));
+    });
+    expect(beast.isWalking()).toBe(false);
+    expect(Math.hypot(group.position.x + 2, group.position.z)).toBeLessThan(0.15);
+    expect(turned).toBeLessThan(0.3);
+  });
+
+  it.runIf(SPECIES[kind].rest)("sits with its tail on the ground, not under it", () => {
     const { beast, bones, group } = beastOn(() => 0, { kind });
     beast.put(0, 0, 0.4, true);
     run(beast, 4);
@@ -83,6 +149,20 @@ describe.each(["lion", "mongoose"] as const)("the %s", (kind) => {
     }
     expect(at.y).toBeLessThan(0.12);
   });
+});
+
+it.each([0, 1])("an elephant's trunk stays off the ground, crouched by %i", (crouch) => {
+  const { beast, bones, group } = beastOn(bumpy, { kind: "elephant", crouch });
+  beast.put(0, 0, 0, false);
+  beast.walkTo(6, 0, 0, 1.6);
+  const tip = new THREE.Vector3();
+  let lowest = Infinity;
+  run(beast, 9, () => {
+    group.updateMatrixWorld(true);
+    bones.get("trunk8")?.getWorldPosition(tip);
+    lowest = Math.min(lowest, tip.y - bumpy(tip.x, tip.z));
+  });
+  expect(lowest).toBeGreaterThan(0);
 });
 
 describe("a biting animal", () => {

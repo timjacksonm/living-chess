@@ -41,6 +41,20 @@ def noise(p, scale, seed=0, octaves=3):
     return (total / norm * 2 - 1).astype(np.float32)
 
 
+def cells(p, scale, seed):
+    q = np.asarray(p, np.float64) * scale
+    base = np.floor(q)
+    first, second = np.full(len(q), 9.0), np.full(len(q), 9.0)
+    for step in np.ndindex(3, 3, 3):
+        corner = base + np.array(step) - 1
+        spin = corner @ np.array([127.1, 311.7, 74.7]) + seed * 17.3
+        jitter = np.stack([np.sin(spin + k * 2.4) * 43758.5453 % 1 for k in range(3)], 1)
+        away = np.linalg.norm(corner + jitter - q, axis=1)
+        second = np.where(away < first, first, np.minimum(second, away))
+        first = np.minimum(first, away)
+    return first, second - first
+
+
 def to_segment(p, a, b):
     step = b - a
     t = np.clip((p - a) @ step / (step @ step), 0, 1)
@@ -71,6 +85,36 @@ class Surface:
         return rows(np.stack([self.distance(p + a) - self.distance(p - a) for a in axes], 1))
 
 
+LAYOUTS = ((1.3, "CONFORMAL"), (1.0, "CONFORMAL"), (0.85, "CONFORMAL"), (0.85, "ANGLE_BASED"), (1.0, "MINIMUM_STRETCH"), (0.7, None))
+
+
+def layout(item, limit, method):
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.mark_seam(clear=True)
+    bpy.ops.uv.smart_project(angle_limit=limit, island_margin=0.002, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.seams_from_islands()
+    if method:
+        bpy.ops.uv.unwrap(method=method, margin=0.002)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.0015)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    mesh = item.data
+    points = np.empty(len(mesh.vertices) * 3, np.float32)
+    mesh.vertices.foreach_get("co", points)
+    corners = np.empty(len(mesh.loops), np.int32)
+    mesh.loops.foreach_get("vertex_index", corners)
+    flat = np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.uv_layers.active.uv.foreach_get("vector", flat)
+    bpy.ops.object.mode_set(mode="EDIT")
+    a, b, c = points.reshape(-1, 3)[corners.reshape(-1, 3)].transpose(1, 0, 2)
+    real = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    a, b, c = flat.reshape(-1, 3, 2).transpose(1, 0, 2)
+    drawn = np.abs((b - a)[:, 0] * (c - a)[:, 1] - (c - a)[:, 0] * (b - a)[:, 1])
+    squashed = real[drawn < 0.12 * drawn.sum() / real.sum() * real].sum() / real.sum()
+    return 0.0 if squashed > 0.002 else float(drawn.sum() / 2)
+
+
 class Skin:
     def __init__(self, flesh, triangles):
         self.surface = Surface(flesh)
@@ -86,12 +130,14 @@ class Skin:
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.mesh.quads_convert_to_tris()
-        bpy.ops.uv.smart_project(angle_limit=1.3, island_margin=0.002, area_weight=0.0, scale_to_bounds=False)
-        bpy.ops.uv.select_all(action="SELECT")
-        bpy.ops.uv.seams_from_islands()
-        bpy.ops.uv.unwrap(method="CONFORMAL", margin=0.002)
-        bpy.ops.uv.average_islands_scale()
-        bpy.ops.uv.pack_islands(rotate=True, margin=0.0015)
+        tried = []
+        for limit, method in LAYOUTS:
+            tried.append((layout(item, limit, method), limit, method))
+            if tried[-1][0] > 0.42:
+                break
+        self.filled, *best = max(tried, key=lambda t: t[0])
+        if best != list(tried[-1][1:]):
+            layout(item, *best)
         bpy.ops.object.mode_set(mode="OBJECT")
         self.item = item
         mesh = item.data

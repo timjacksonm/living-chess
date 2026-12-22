@@ -10,7 +10,7 @@ from animal import Parcel, Skin, Surface, ribbons, rows, spread, streaks
 from fields import encode, mix, smooth, srgb
 from flesh import Flesh
 from images import save
-from shapes import grid_faces
+from shapes import curve, grid_faces
 
 SIDES = (("L", 1), ("R", -1))
 SPINE = ("hips", "spine1", "spine2", "chest", "neck1", "neck2", "head")
@@ -60,6 +60,7 @@ def skeleton(kind):
             (f"foot_{side}", f"tibia_{side}", joint["hock"] * flip, joint["ball"] * flip),
             (f"toes_{side}", f"foot_{side}", joint["ball"] * flip, (joint["ball"] + kind.TOE) * flip),
         ]
+    bones += getattr(kind, "extra_bones", list)()
     for i in range(len(kind.TAIL) - 1):
         bones.append((f"tail{i + 1}", f"tail{i}" if i else "hips", np.array(kind.TAIL[i], float), np.array(kind.TAIL[i + 1], float)))
     return bones
@@ -133,6 +134,8 @@ def refine(kind, skin, jawed):
         moved = 0.55 * side * w[:, slot[name]]
         w[:, slot["ribs"]] += moved
         w[:, slot[name]] -= moved
+    if hasattr(kind, "hold"):
+        kind.hold(skin, slot)
     skin.settle()
 
 
@@ -222,6 +225,14 @@ class Dressing:
         return path
 
 
+    def drape(self, points, gap, count=70):
+        surface = self.skin.surface
+        path = curve(np.asarray(points, float), count)
+        for _ in range(40):
+            path += surface.slope(path, 5) * np.clip(gap - surface.distance(path), -0.01, 0.01)[:, None]
+        return path
+
+
 def facing(out):
     side = rows(np.cross(out, [0.3, 0.2, 0.9])[None])[0]
     return np.stack([side, np.cross(out, side), out], 1)
@@ -264,9 +275,10 @@ def eyes(kind, order, look):
     return join(parts)
 
 
-def hard(kind, order):
+def hard(kind, order, look):
     parts = []
-    for bone, vertices, quads, colors in kind.mouthful() + kind.claws():
+    grown = kind.grown(look) if hasattr(kind, "grown") else kind.mouthful() + kind.claws()
+    for bone, vertices, quads, colors in grown:
         faces = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
         a, b, c = (vertices[faces[:, i]] for i in range(3))
         normal = np.zeros_like(vertices)
@@ -316,18 +328,20 @@ def build(kind, name, look, flow, paint, dress):
     for part, shape in dress(skin, look, rng).items():
         parcel.add(part, shape)
     parcel.add("eyes", eyes(kind, skin.order, look))
-    parcel.add("hard", hard(kind, skin.order))
+    parcel.add("hard", hard(kind, skin.order, look))
     os.makedirs(geometry, exist_ok=True)
     parcel.write(f"{geometry}/{name}_raw.glb")
-    log("model")
+    log(f"model, texture filled {skin.filled:.2f}")
     size = kind.TEXTURE // (2 if quick else 1)
     place, normals, found = skin.atlas(size)
     p, n = place[found].astype(np.float64), normals[found].astype(np.float64)
-    color, length, bare = paint(p, n, jawed(p), look)
+    color, length, bare, *relief = paint(p, n, jawed(p), look)
     along = flow(p)
     along = rows(along - n * (along * n).sum(1, keepdims=True))
     s = kind.SIZE
     lie = np.clip(0.5 + 1.1 * streaks(p, along, 330.0, 0.016 * s, 21) + 0.7 * streaks(p, along, 120.0 / s, 0.03 * s, 22), 0, 1)
+    if relief:
+        lie = mix(lie, relief[0], bare)
     albedo, data = np.zeros((size, size, 3), np.float32), np.zeros((size, size, 3), np.float32)
     albedo[found] = color
     data[found] = np.stack([length, bare, lie], 1)

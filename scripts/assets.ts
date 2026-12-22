@@ -57,6 +57,15 @@ const steps = {
   carpet: () => blender("carpet", maps),
   pride_lion: () => blender("lions", maps, geometry, "pride"),
   outcast_lion: () => blender("lions", maps, geometry, "outcast"),
+  pride_lioness: () => blender("lionesses", maps, geometry, "pride"),
+  outcast_lioness: () => blender("lionesses", maps, geometry, "outcast"),
+  pride_mandrill: () => blender("mandrills", maps, geometry, "pride"),
+  outcast_mandrill: () => blender("mandrills", maps, geometry, "outcast"),
+  pride_elephant: () => blender("elephants", maps, geometry, "pride"),
+  outcast_elephant: () => blender("elephants", maps, geometry, "outcast"),
+  pride_okapi: () => blender("okapis", maps, geometry, "pride"),
+  outcast_okapi: () => blender("okapis", maps, geometry, "outcast"),
+  pride_meerkat: () => blender("meerkats", maps, geometry, "pride"),
   outcast_mongoose: () => blender("mongooses", maps, geometry, "outcast"),
 };
 type Step = keyof typeof steps;
