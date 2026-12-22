@@ -1,0 +1,46 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createGame } from "./chess/game.ts";
+import { keepGame, keepHabits, loadGame, loadHabits } from "./keepsake.ts";
+
+const kept = new Map<string, string>();
+beforeEach(() => {
+  kept.clear();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => kept.set(key, value),
+    removeItem: (key: string) => kept.delete(key),
+  });
+});
+
+const USUAL = { team: "pride", level: 2, pace: "calm", muted: false };
+
+describe("what the browser keeps", () => {
+  it("gives a game back as it was", () => {
+    const game = createGame();
+    game.play({ from: 52, to: 36 });
+    const save = { team: "outcast", level: 4, game: game.save() } as const;
+    keepGame(save);
+    expect(loadGame()).toEqual(save);
+    keepGame(null);
+    expect(loadGame()).toBeNull();
+  });
+
+  it.each([
+    ["an unknown level", { team: "pride", level: 99, game: createGame().save() }],
+    ["no team", { level: 2, game: createGame().save() }],
+    ["no game", { team: "pride", level: 2 }],
+    ["a broken game", { team: "pride", level: 2, game: { start: "nonsense", moves: [] } }],
+    ["a number", 7],
+  ])("ignores a save with %s", (_, save) => {
+    kept.set("chess-5.6.game.v1", JSON.stringify(save));
+    expect(loadGame()).toBeNull();
+  });
+
+  it("falls back to the usual for each broken habit", () => {
+    expect(loadHabits()).toEqual(USUAL);
+    kept.set("chess-5.6.habits.v1", JSON.stringify({ team: "outcast", level: 12, pace: "warp" }));
+    expect(loadHabits()).toEqual({ ...USUAL, team: "outcast" });
+    keepHabits({ team: "outcast", level: 6, pace: "instant", muted: true });
+    expect(loadHabits()).toEqual({ team: "outcast", level: 6, pace: "instant", muted: true });
+  });
+});

@@ -1,15 +1,31 @@
 import * as THREE from "three/webgpu";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { ease } from "./animals/blend.ts";
 import type { BoardView } from "./render/contracts.ts";
 import { createHull } from "./render/hull.ts";
 
 const MIDDLE = [0, -2.4, 0] as const;
 const HOME = new THREE.Vector3(0, -1.7, 0.7);
 const CLEARANCE = 0.75;
+const GLIDE = 2.4;
+
+export type Seat = "title" | "chair" | "low" | "side" | "above";
+export const SEATS = ["chair", "low", "side", "above"] as const satisfies readonly Seat[];
+const PLACES: Record<
+  Seat,
+  { cam: readonly [number, number, number]; at: readonly [number, number, number] }
+> = {
+  title: { cam: [8.6, 3.3, 12.4], at: [-1.9, 0.5, 2.6] },
+  chair: { cam: [0, 15.4, 19.4], at: [0, 0, 1.2] },
+  low: { cam: [3.6, 3.4, 13.6], at: [0.4, 0.5, 0] },
+  side: { cam: [19, 9.5, 2.4], at: [0, 0, 0] },
+  above: { cam: [0, 27, 1.2], at: [0, 0, 0] },
+};
 
 export interface View {
   look: (cam: THREE.Vector3, at: THREE.Vector3) => void;
-  update: () => void;
+  sit: (seat: Seat, facing: 1 | -1, now?: boolean) => void;
+  update: (dt: number) => void;
 }
 
 export function createView(
@@ -37,14 +53,57 @@ export function createView(
   );
   const low = new THREE.Vector3(-9, -6, -9);
   const high = new THREE.Vector3(9, 2.2, 9);
+  const from = new THREE.Spherical();
+  const to = new THREE.Spherical();
+  const orbit = new THREE.Spherical();
+  const fromAt = new THREE.Vector3();
+  const toAt = new THREE.Vector3();
+  const offset = new THREE.Vector3();
+  let gliding = 1;
+  controls.addEventListener("start", () => {
+    gliding = 1;
+    controls.autoRotate = false;
+  });
+  controls.autoRotateSpeed = -0.12;
+
+  const look = (cam: THREE.Vector3, at: THREE.Vector3) => {
+    gliding = 1;
+    camera.position.copy(cam);
+    controls.target.copy(at);
+    controls.update();
+  };
+
   return {
-    look: (cam, at) => {
-      camera.position.copy(cam);
-      controls.target.copy(at);
-      controls.update();
+    look,
+    sit: (seat, facing, now = false) => {
+      const { cam, at } = PLACES[seat];
+      toAt.set(at[0] * facing, at[1], at[2] * facing);
+      offset.set(cam[0] * facing, cam[1], cam[2] * facing);
+      controls.autoRotate = seat === "title";
+      if (now) {
+        look(offset.clone(), toAt.clone());
+        return;
+      }
+      fromAt.copy(controls.target);
+      from.setFromVector3(camera.position.clone().sub(fromAt));
+      to.setFromVector3(offset.sub(toAt));
+      const turn = to.theta - from.theta;
+      to.theta = from.theta + Math.atan2(Math.sin(turn), Math.cos(turn));
+      gliding = 0;
     },
-    update: () => {
-      controls.update();
+    update: (dt) => {
+      if (gliding < 1) {
+        gliding = Math.min(1, gliding + dt / GLIDE);
+        const t = ease(gliding);
+        orbit.set(
+          THREE.MathUtils.lerp(from.radius, to.radius, t),
+          THREE.MathUtils.lerp(from.phi, to.phi, t),
+          THREE.MathUtils.lerp(from.theta, to.theta, t),
+        );
+        controls.target.lerpVectors(fromAt, toAt, t);
+        camera.position.setFromSpherical(orbit).add(controls.target);
+      }
+      controls.update(dt);
       const far = camera.position.distanceTo(controls.target);
       controls.target.lerp(HOME, THREE.MathUtils.smoothstep(far, 20, 34) * 0.08);
       controls.target.clamp(low, high);

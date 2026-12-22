@@ -16,6 +16,7 @@ export interface Act {
   snarl: number;
   tail: number;
   air: number;
+  sink: number;
   aim: THREE.Vector3;
   reach: number;
   dive: number;
@@ -33,6 +34,7 @@ const CALM = {
   snarl: 0,
   tail: 0,
   air: 0,
+  sink: 0,
   reach: 0,
   dive: 0,
   whip: 0,

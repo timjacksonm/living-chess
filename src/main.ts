@@ -2,9 +2,13 @@ import * as THREE from "three/webgpu";
 import { squareAt } from "./board/squares.ts";
 import { createPacer } from "./render/pacer.ts";
 import { createStage } from "./render/stage.ts";
-import { createStandoff } from "./standoff.ts";
+import { loadCast } from "./animals/cast.ts";
+import { squareNamed } from "./chess/rules.ts";
+import { keepGame, keepHabits, loadGame, loadHabits } from "./keepsake.ts";
+import { createMatch } from "./match/match.ts";
 import { createJungle } from "./themes/jungle/index.ts";
-import { createView } from "./view.ts";
+import { type Team, createHud } from "./ui/hud.ts";
+import { SEATS, createView } from "./view.ts";
 
 const canvas = document.querySelector("canvas");
 const veil = document.querySelector<HTMLElement>("#veil");
@@ -18,26 +22,84 @@ const load = async () => {
   const board = await createJungle(stage.renderer, stage.scene, (share) => {
     progress(share * 0.85);
   });
-  const standoff = await createStandoff(stage.scene, board, (share) => {
-    progress(0.85 + share * 0.15);
-  });
-  return { stage, board, standoff };
+  const cast = await loadCast(
+    `${import.meta.env.BASE_URL}assets/jungle/`,
+    board,
+    board,
+    (share) => {
+      progress(0.85 + share * 0.15);
+    },
+  );
+  return { stage, board, cast };
 };
-const { stage, board, standoff } = await load().catch((reason: unknown) => {
+const { stage, board, cast } = await load().catch((reason: unknown) => {
   veil.classList.add("failed");
   throw reason;
 });
 stage.compose(board.toSun, board.sunlight);
 
 const query = new URLSearchParams(window.location.search);
-const vector = (name: string, fallback: [number, number, number]) => {
+const vector = (name: string) => {
   const parts = query.get(name)?.split(",").map(Number);
-  const [x, y, z] = parts?.length === 3 ? (parts as [number, number, number]) : fallback;
-  return new THREE.Vector3(x, y, z);
+  return parts?.length === 3 ? new THREE.Vector3(...parts) : null;
 };
-
 const view = createView(stage.camera, canvas, board);
-view.look(vector("cam", [7.4, 4.1, 9.2]), vector("at", [0.9, 0.7, 0.9]));
+const habits = loadHabits();
+let saved = loadGame();
+let seat = 0;
+const facing = () => (habits.team === "pride" ? 1 : -1);
+view.sit("title", facing(), true);
+const [cam, at] = [vector("cam"), vector("at")];
+if (cam && at) view.look(cam, at);
+
+const match = createMatch(stage.scene, board, cast, habits, refresh, (save) => {
+  saved = save;
+  keepGame(save);
+});
+const settle = (wanted: number) => {
+  seat = wanted % SEATS.length;
+  view.sit(SEATS[seat] ?? "chair", facing());
+};
+const adopt = (team: Team, level: number) => {
+  Object.assign(habits, { team, level });
+  keepHabits(habits);
+  settle(0);
+};
+const hud = createHud(document.body, {
+  start: (choice) => {
+    adopt(choice.team, choice.level);
+    match.start(choice);
+  },
+  resume: () => {
+    if (!saved) return;
+    adopt(saved.team, saved.level);
+    match.resume(saved);
+  },
+  quit: () => {
+    match.quit();
+    view.sit("title", facing());
+  },
+  undo: match.undo,
+  hint: match.hint,
+  promote: match.promote,
+  setPace: (pace) => {
+    habits.pace = pace;
+    keepHabits(habits);
+    refresh();
+  },
+  setMuted: (muted) => {
+    habits.muted = muted;
+    keepHabits(habits);
+    refresh();
+  },
+  turnView: () => {
+    settle(seat + 1);
+  },
+});
+function refresh() {
+  hud.update({ ...match.state(), muted: habits.muted, saved: saved !== null });
+}
+refresh();
 
 const ray = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -61,7 +123,7 @@ canvas.addEventListener("pointerup", (event) => {
   if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6) return;
   const square = touch(event);
   if (square !== null) board.step(touched.x, touched.z, 0.2, 1);
-  standoff.press(ray.ray, square);
+  match.press(ray.ray, square);
 });
 
 const resize = () => {
@@ -79,9 +141,9 @@ await stage.renderer.setAnimationLoop((now) => {
   timer.update(now);
   pacer.frame(now);
   const dt = Math.min(timer.getDelta(), 0.1);
-  view.update();
+  view.update(dt);
   board.update(dt);
-  standoff.update(dt, stage.camera, stage.renderer.domElement.height);
+  match.update(dt, stage.camera, stage.renderer.domElement.height);
   stage.render(timer.getElapsed());
   drawn += 1;
   frames += 1;
@@ -104,7 +166,13 @@ await stage.renderer.setAnimationLoop((now) => {
 Object.assign(globalThis, {
   __board: board,
   __stage: stage,
-  __standoff: standoff,
+  __match: match,
+  __hud: hud,
+  __play: (from: string, to: string) => {
+    const sky = new THREE.Ray(new THREE.Vector3(0, 90, 0), new THREE.Vector3(0, 1, 0));
+    match.press(sky, squareNamed(from));
+    match.press(sky, squareNamed(to));
+  },
   __look: (cam: [number, number, number], at: [number, number, number]) => {
     view.look(new THREE.Vector3(...cam), new THREE.Vector3(...at));
   },

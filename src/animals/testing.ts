@@ -56,6 +56,7 @@ export function beastOn(
     wear: { wind: new THREE.Vector3(), stains, overgrown: 0 },
     restOf: () => new THREE.Vector3(),
     dispose: () => group.removeFromParent(),
+    face: () => undefined,
   } as unknown as Animal;
   const beast = createBeast(
     animal,

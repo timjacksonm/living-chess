@@ -17,7 +17,9 @@ export interface Species {
     pace: number;
     lift: Pair;
     bound: number;
+    run: { phase: Record<FootName, number>; stance: number; stride: number; bound: number };
   };
+  bulk: { tall: number; reach: number; girth: number };
   rest: {
     hips: Pair;
     trunk: readonly [number, number, number, number];
@@ -38,6 +40,7 @@ export interface Species {
 
 const WALK = { hindL: 0, foreL: 0.25, hindR: 0.5, foreR: 0.75 };
 const TROT = { hindL: 0, foreL: 0.52, hindR: 0.5, foreR: 0.02 };
+const LOPE = { hindL: 0, foreL: 0.42, hindR: 0.18, foreR: 0.6 };
 
 export const lion: Species = {
   scale: 1.25,
@@ -47,7 +50,16 @@ export const lion: Species = {
   middle: 0.7,
   agility: 1,
   hip: 0.03,
-  gait: { phase: WALK, stance: 0.66, stride: 1.02, pace: 0.95, lift: [0.12, 0.09], bound: 0 },
+  gait: {
+    phase: WALK,
+    stance: 0.66,
+    stride: 1.02,
+    pace: 0.95,
+    lift: [0.12, 0.09],
+    bound: 0,
+    run: { phase: LOPE, stance: 0.36, stride: 2.1, bound: 0.1 },
+  },
+  bulk: { tall: 1.36, reach: 0.72, girth: 0.5 },
   rest: {
     hips: [-0.25, 0.275],
     trunk: [0.98, 0.12, -0.08, -0.26],
@@ -74,7 +86,16 @@ export const mongoose: Species = {
   middle: 0.42,
   agility: 2.4,
   hip: 0.02,
-  gait: { phase: TROT, stance: 0.4, stride: 1.3, pace: 4, lift: [0.14, 0.12], bound: 0.14 },
+  gait: {
+    phase: TROT,
+    stance: 0.4,
+    stride: 1.3,
+    pace: 4,
+    lift: [0.14, 0.12],
+    bound: 0.14,
+    run: { phase: LOPE, stance: 0.3, stride: 2, bound: 0.26 },
+  },
+  bulk: { tall: 1.6, reach: 0.5, girth: 0.42 },
   rest: {
     hips: [-0.075, 0.345],
     trunk: [1.3, 0.1, 0.02, -0.12],

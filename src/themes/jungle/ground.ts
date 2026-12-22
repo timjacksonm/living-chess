@@ -178,7 +178,7 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
           .abs(),
       );
       light.assign(
-        vec3(1.5, 2.2, 0.5)
+        mix(vec3(1.5, 2.2, 0.5), vec3(3.4, 0.62, 0.16), influence.prey(xz))
           .mul(glow)
           .mul(halo.mul(0.9).add(0.1))
           .mul(tips.mul(0.55).add(filaments.mul(0.8)).add(0.16))

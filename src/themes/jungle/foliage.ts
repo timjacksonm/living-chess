@@ -163,7 +163,7 @@ export function plant(
   const owner = root.w;
   const wanted = owner.greaterThan(0).select(outcast, outcast.oneMinus());
   const grown = smoothstep(0.35, 0.75, wanted.add(variety.sub(0.5).mul(0.35)));
-  const lit = influence.glow(root.xz);
+  const lit = influence.glow(root.xz).mul(influence.prey(root.xz).oneMinus());
   const opened = smoothstep(variety.mul(0.55), variety.mul(0.55).add(0.45), lit);
   const grow = look.blooming ? opened : owner.abs().greaterThan(1.5).select(grown, float(1));
   if (look.blooming) material.emissiveNode = color.mul(vec3(0.95, 1.1, 0.5)).mul(1.5);

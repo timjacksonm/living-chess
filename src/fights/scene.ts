@@ -1,3 +1,4 @@
+import * as THREE from "three/webgpu";
 import type { Beast } from "../animals/beast.ts";
 import { between, ease } from "../animals/blend.ts";
 import type { Blood } from "../render/blood.ts";
@@ -29,18 +30,33 @@ export function* until(done: (dt: number) => boolean, longest: number): Script {
 export const headingTo = (from: { x: number; z: number }, to: { x: number; z: number }) =>
   Math.atan2(-(to.z - from.z), to.x - from.x);
 
-export function* buried(prey: Beast, board: BoardView): Script {
-  const at = prey.limp.point("mid").clone();
-  const { group } = prey.animal;
-  const unit = prey.species.size * prey.species.scale;
-  const from = group.position.y;
+const depthOf = ({ species }: Beast, share: number) =>
+  species.size * species.scale * species.bulk.tall * share;
+
+export function* buried(beast: Beast, board: BoardView): Script {
+  const { animal, act, limp } = beast;
+  const at = beast.isDown() ? limp.point("mid").clone() : beast.spot(new THREE.Vector3());
+  const depth = depthOf(beast, beast.isDown() ? 0.45 : 1.05);
   let pressed = 0;
   yield* over(3.4, (t) => {
-    prey.animal.wear.overgrown = ease(t * 1.5);
-    group.position.y = from - between(0.35, 1, t) * 0.62 * unit;
+    animal.wear.overgrown = ease(t * 1.5);
+    act.sink = between(0.35, 1, t) * depth;
     if (t < pressed || t > 0.7) return;
     pressed += 0.2;
-    board.step(at.x, at.z, 0.6 * unit, 0.4);
+    board.step(at.x, at.z, depthOf(beast, 0.44), 0.4);
   });
-  prey.animal.dispose();
+  animal.dispose();
+}
+
+export function* grown(beast: Beast, board: BoardView): Script {
+  const { animal, act } = beast;
+  const at = beast.spot(new THREE.Vector3());
+  const depth = depthOf(beast, 1.05);
+  board.step(at.x, at.z, depth * 0.4, 1);
+  act.sink = depth;
+  animal.wear.overgrown = 1;
+  yield* over(2.6, (t) => {
+    act.sink = (1 - ease(t * 1.25)) * depth;
+    animal.wear.overgrown = 1 - between(0.3, 1, t);
+  });
 }

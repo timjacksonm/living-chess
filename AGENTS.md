@@ -75,7 +75,8 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   alone, and `QUICK=1` builds them at half detail in a third of the time. `scripts/pack.ts` compresses it all into `public/assets/jungle/`.
 - `scripts/shot.ts` starts the game, takes screenshots in a headless browser and shuts both down. It
   uses Microsoft Edge, or `BROWSER_BIN`. `--eval` runs JavaScript in the page first, where `__board`,
-  `__stage`, `__standoff` and `__look(cam, at)` are available. Its fps is capped by the headless browser, so to time a
+  `__stage`, `__match`, `__play("e2", "e4")` and `__look(cam, at)` are available. `__match.resume` starts from any
+  position: `{ team, level, game: { start: "<fen>", moves: [] } }`. Its fps is capped by the headless browser, so to time a
   frame, render by hand and wait on the GPU queue, calling `renderer._nodes.nodeFrame.update()` before
   each frame, or the scene pass is skipped.
 - Look at every visual change in a screenshot before calling it done.
@@ -116,6 +117,24 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   first and instanced plants near the second.
 - Plants pack data in vertex colors: red is how far a vertex sways, green a tint, blue baked shade and
   alpha a phase. Creatures keep real color there and pack motion weights in the UVs.
+
+## Chess
+
+- `src/chess/` is pure rules and search, with no DOM or three.js. `Game` is the one source of truth, and the
+  engine runs in a worker behind `createOpponent()`. Weak levels answer in milliseconds, so the match adds a
+  pause.
+- `levels.ts` makes a level human by adding noise, slips and overlooked replies, never by losing on purpose.
+- `src/match/match.ts` owns the game's flow and is the only thing that calls `game.play`. The board follows:
+  `perform` (`moves.ts`) turns one played move into a script, and `troupe.ts` knows which animal stands for
+  which piece. `moves.test.ts` plays random games and checks every animal ends on its piece's square.
+- A piece's square changes the moment its move starts, not when it arrives. Undo can come at any time, so
+  `regroup` compares the animals with the position and sends each to where it belongs.
+- `troupe.dismiss` takes an animal off its square but keeps it on stage until its body is buried. Anything that
+  moves or draws animals uses `troupe.bodies()`, which includes the leaving ones; `actors()` leaves them out.
+  `match.test.ts` undoes and quits at many moments of a fight and checks nobody is left behind.
+- Pieces never walk through each other: `routes.ts` leads knights and castling kings along the gaps.
+- `src/ui/` is plain DOM and gets everything through `update(state)`. The game in progress and the player's
+  habits are saved in `localStorage` (`src/keepsake.ts`).
 
 ## Animals
 

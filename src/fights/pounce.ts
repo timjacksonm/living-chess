@@ -42,11 +42,14 @@ export function* pounce({ hunter, prey, square, board, blood }: Clash): Script {
     prey.act.gape = between(0.3, 0.7, t) * 0.75;
     prey.act.snarl = ease(t);
   };
+  const eyes = new THREE.Vector3();
+  prey.watch(eyes);
   let fear = 0;
   yield* until(
     (dt) => {
       fear = Math.min(1, fear + dt * 1.2);
       dread(fear);
+      hunter.mouth(eyes);
       act.low += (0.55 - act.low) * (1 - Math.exp(-dt * 2.4));
       return !hunter.isWalking();
     },
