@@ -9,6 +9,7 @@ export interface BoardView {
   setControl: (control: ArrayLike<number>) => void;
   setGlow: (squares: Iterable<number>) => void;
   step: (x: number, z: number, radius: number, weight: number) => void;
+  bleed: (x: number, z: number, radius: number, depth: number) => void;
   leaves: THREE.Texture;
   hull: readonly THREE.BufferGeometry[];
   update: (dt: number) => void;

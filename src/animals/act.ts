@@ -1,0 +1,53 @@
+import * as THREE from "three/webgpu";
+import { FEET, type FootName } from "./species.ts";
+
+export interface PawHold {
+  at: THREE.Vector3;
+  weight: number;
+  curl: number;
+}
+
+export interface Act {
+  low: number;
+  pitch: number;
+  arch: number;
+  wiggle: number;
+  gape: number;
+  snarl: number;
+  tail: number;
+  air: number;
+  aim: THREE.Vector3;
+  reach: number;
+  dive: number;
+  whip: number;
+  roll: number;
+  paws: Record<FootName, PawHold>;
+}
+
+const CALM = {
+  low: 0,
+  pitch: 0,
+  arch: 0,
+  wiggle: 0,
+  gape: 0,
+  snarl: 0,
+  tail: 0,
+  air: 0,
+  reach: 0,
+  dive: 0,
+  whip: 0,
+  roll: 0,
+};
+
+export const createAct = (): Act => ({
+  ...CALM,
+  aim: new THREE.Vector3(),
+  paws: Object.fromEntries(
+    FEET.map((name) => [name, { at: new THREE.Vector3(), weight: 0, curl: 0 }]),
+  ) as Record<FootName, PawHold>,
+});
+
+export function calm(act: Act) {
+  Object.assign(act, CALM);
+  for (const paw of Object.values(act.paws)) paw.weight = paw.curl = 0;
+}

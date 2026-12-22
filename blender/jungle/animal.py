@@ -111,7 +111,7 @@ class Skin:
         mesh.uv_layers.active.uv.foreach_get("vector", self.uvs)
         self.uvs = self.uvs.reshape(-1, 3, 2)
 
-    def rig(self, bones, trunk, core, limbs, softness=0.035):
+    def rig(self, bones, trunk, core, limbs, softness=0.035, overlap=0.075):
         self.bones = bones
         self.order = [b[0] for b in bones]
         slot = {name: i for i, name in enumerate(self.order)}
@@ -127,14 +127,14 @@ class Skin:
             best = np.minimum(best, distance)
         held = np.exp(-((np.maximum(core.distance(p), 0) / softness) ** 2))
         for i, name in enumerate(trunk):
-            rise = smooth(-0.075, 0.075, along - lengths[i]) if i else 1.0
-            fall = smooth(0.075, -0.075, along - lengths[i + 1]) if i + 1 < len(trunk) else 1.0
+            rise = smooth(-overlap, overlap, along - lengths[i]) if i else 1.0
+            fall = smooth(overlap, -overlap, along - lengths[i + 1]) if i + 1 < len(trunk) else 1.0
             weights[:, slot[name]] = held * rise * fall
         for name, (radius, strength, side) in limbs.items():
             distance, _ = to_segment(p, *span[name])
             claim = strength * np.exp(-((np.maximum(distance - radius, 0) / softness) ** 2))
             if side:
-                claim = claim * smooth(0.01, 0.10 if strength > 1 else 0.05, side * p[:, 1])
+                claim = claim * smooth(0.01, 1.33 * overlap, side * p[:, 1])
             weights[:, slot[name]] = claim
         self.weights = weights / np.maximum(weights.sum(1, keepdims=True), 1e-9)
         return self.weights

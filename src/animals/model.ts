@@ -15,6 +15,7 @@ export interface AnimalModel {
   albedo: THREE.Texture;
   coat: THREE.Texture;
   grain: number;
+  frame: THREE.Matrix4;
 }
 
 async function loadMap(url: string, colorSpace: string): Promise<THREE.Texture> {
@@ -73,6 +74,12 @@ function metresAcross(shape: THREE.BufferGeometry): number {
   return Math.sqrt(solid / flat);
 }
 
+function restingFrame({ bones, boneInverses }: THREE.Skeleton): THREE.Matrix4 {
+  const [bone, inverse] = [bones[0], boneInverses[0]];
+  if (!bone || !inverse) throw new Error("the skeleton is empty");
+  return new THREE.Matrix4().multiplyMatrices(bone.matrixWorld, inverse);
+}
+
 export async function loadAnimal(
   base: string,
   name: string,
@@ -108,13 +115,16 @@ export async function loadAnimal(
   ) as Record<PartName, THREE.BufferGeometry>;
   if (!skeleton) throw new Error(`${name}.glb has no skeleton`);
   const roots = scene.children.filter((child): child is THREE.Bone => child instanceof THREE.Bone);
+  scene.updateMatrixWorld(true);
+  const frame = restingFrame(skeleton);
   return {
     skeleton,
     roots,
+    frame,
     shapes,
     distant: thinned(shapes.skin),
     albedo,
     coat,
-    grain: metresAcross(shapes.skin),
+    grain: metresAcross(shapes.skin) * frame.getMaxScaleOnAxis(),
   };
 }

@@ -46,7 +46,7 @@ function blender(script: string, ...args: string[]): Promise<void> {
   });
 }
 
-const steps: Record<string, () => Promise<void>> = {
+const steps = {
   leaves: () => blender("leaves", maps),
   field: () => blender("field", maps, "4096"),
   grounds: () => blender("grounds", maps),
@@ -57,17 +57,21 @@ const steps: Record<string, () => Promise<void>> = {
   carpet: () => blender("carpet", maps),
   pride_lion: () => blender("lions", maps, geometry, "pride"),
   outcast_lion: () => blender("lions", maps, geometry, "outcast"),
+  outcast_mongoose: () => blender("mongooses", maps, geometry, "outcast"),
 };
-const stages = [
+type Step = keyof typeof steps;
+const early: Step[][] = [
   ["leaves", "field", "grounds", "creatures"],
   ["moss", "litter", "board"],
-  ["carpet", "pride_lion", "outcast_lion"],
 ];
+const names = Object.keys(steps) as Step[];
+const last = names.filter((name) => !early.flat().includes(name));
 const wanted = process.argv.slice(2);
-for (const name of wanted) if (!steps[name]) throw new Error(`no asset step called ${name}`);
+for (const name of wanted)
+  if (!names.some((step) => step === name)) throw new Error(`no asset step called ${name}`);
 
-for (const stage of stages) {
+for (const stage of [...early, last]) {
   const chosen = stage.filter((name) => wanted.length === 0 || wanted.includes(name));
-  await Promise.all(chosen.map((name) => steps[name]?.() ?? Promise.resolve()));
+  await Promise.all(chosen.map((name) => steps[name]()));
 }
 await packAssets(maps, geometry, join(root, "public", "assets", "jungle"));

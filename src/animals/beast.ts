@@ -1,26 +1,20 @@
 import * as THREE from "three/webgpu";
+import { type Act, calm, createAct } from "./act.ts";
 import type { Animal } from "./animal.ts";
+import { between, clamp, ease, lerp } from "./blend.ts";
+import { type Limp, createLimp } from "./limp.ts";
 import { bendLimb, createRig } from "./rig.ts";
+import { FEET, type FootName, type Species } from "./species.ts";
 
-export const SCALE = 1.25;
-const FEET = ["hindL", "foreL", "hindR", "foreR"] as const;
-type FootName = (typeof FEET)[number];
-const PHASE: Record<FootName, number> = { hindL: 0, foreL: 0.25, hindR: 0.5, foreR: 0.75 };
-const STANCE = 0.66;
-const STRIDE = 1.02;
-const PACE = 0.95;
 const ROAR = 4.6;
 const SHUFFLE = 0.4;
 const TAIL = 6;
-const TAIL_THICKNESS = 0.035;
+const STRETCH = [
+  ["neck2", 0.7],
+  ["neck1", 0.7],
+  ["chest", 0.16],
+] as const;
 
-const clamp = (x: number, low = 0, high = 1) => Math.min(high, Math.max(low, x));
-const ease = (x: number) => {
-  const t = clamp(x);
-  return t * t * (3 - 2 * t);
-};
-const between = (a: number, b: number, x: number) => ease((x - a) / (b - a));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const wrap = (x: number) => x - Math.floor(x);
 const turnBetween = (from: number, to: number) =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -47,11 +41,22 @@ export interface Temper {
   phase: number;
 }
 
-export interface Lion {
+export interface Beast {
   animal: Animal;
+  species: Species;
+  act: Act;
+  limp: Limp;
   feet: readonly { at: THREE.Vector3; lifted: boolean }[];
   put: (x: number, z: number, heading: number, sitting: boolean) => void;
-  walkTo: (x: number, z: number, heading?: number) => void;
+  walkTo: (x: number, z: number, heading?: number, hurry?: number) => void;
+  drive: (x: number, z: number, heading: number) => void;
+  plant: () => void;
+  release: () => void;
+  rise: () => void;
+  drop: () => void;
+  spot: (out: THREE.Vector3) => THREE.Vector3;
+  mouth: (out: THREE.Vector3) => THREE.Vector3;
+  toWorld: (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3;
   roar: () => void;
   watch: (target: THREE.Vector3 | null) => void;
   isBusy: () => boolean;
@@ -65,11 +70,25 @@ export interface Ground {
   step: (x: number, z: number, radius: number, weight: number) => void;
 }
 
-export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion {
+export function createBeast(
+  animal: Animal,
+  species: Species,
+  ground: Ground,
+  temper: Temper,
+): Beast {
+  const { scale, size, gait, rest: resting, agility } = species;
+  const unit = scale * size;
+  const pace = gait.pace * unit;
+  const stride = gait.stride * unit;
   const rig = createRig([...animal.bones.values()]);
+  const act = createAct();
   const root = new THREE.Vector3();
+  let driven = false;
+  let limping = false;
+  let steadfast = false;
   let heading = 0;
   let goal: { x: number; z: number; heading: number | null } | null = null;
+  let hurry = 1;
   let speed = 0;
   let cycle = 0;
   let lead = 0;
@@ -110,7 +129,7 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       lifted: false,
       lift: 0,
       shuffle: -1,
-      began: STANCE,
+      began: gait.stance,
     };
   });
 
@@ -136,9 +155,10 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
 
   const spot = new THREE.Vector3();
   const homeOf = (foot: Foot, x: number, z: number, angle: number, seated: number) => {
-    const ahead = foot.hind ? lerp(foot.home.x, 0.03, seated) : lerp(foot.home.x, 0.475, seated);
-    const across = foot.home.z * (foot.hind ? lerp(1, 1.42, seated) : lerp(1, 0.78, seated));
-    spot.set(ahead, 0, across).multiplyScalar(SCALE);
+    const [along, spread] = (foot.hind ? resting?.hind : resting?.fore) ?? [foot.home.x, 1];
+    const ahead = lerp(foot.home.x, along, seated);
+    const across = foot.home.z * lerp(1, spread, seated);
+    spot.set(ahead, 0, across).multiplyScalar(scale);
     const [c, s] = [Math.cos(angle), Math.sin(angle)];
     const px = x + spot.x * c + spot.z * s;
     const pz = z - spot.x * s + spot.z * c;
@@ -146,7 +166,8 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
   };
 
   const land = (foot: Foot) => {
-    if (foot.lifted) ground.step(foot.at.x, foot.at.z, 0.17, 0.75);
+    if (foot.lifted)
+      ground.step(foot.at.x, foot.at.z, Math.max(0.07, unit * 0.136), Math.min(1, unit * 0.6));
     foot.lifted = false;
   };
 
@@ -160,7 +181,7 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       if (left > 0.05) {
         turn = turnBetween(heading, Math.atan2(-dz, dx));
         const facing = clamp(1.25 - Math.abs(turn) * 1.1, 0.12, 1);
-        wanted = PACE * SCALE * facing * clamp(left / 0.7, 0.18, 1);
+        wanted = pace * hurry * facing * clamp(left / (0.7 * unit * agility), 0.18, 1);
       } else if (goal.heading !== null && Math.abs(turnBetween(heading, goal.heading)) > 0.03) {
         turn = turnBetween(heading, goal.heading);
         wanted = 0.0001;
@@ -169,24 +190,24 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
         rested = 0;
       }
     }
-    speed += (wanted - speed) * (1 - Math.exp(-dt * 3.2));
+    speed += (wanted - speed) * (1 - Math.exp(-dt * 3.2 * agility));
     if (!goal && speed < 0.02) speed = 0;
-    const limit = clamp(turn * 2.4, -1, 1) * (goal ? 1 : 0);
-    turning += (limit - turning) * (1 - Math.exp(-dt * 5));
+    const limit = clamp(turn * 2.4, -1, 1) * (goal ? agility * Math.max(1, hurry) : 0);
+    turning += (limit - turning) * (1 - Math.exp(-dt * 5 * agility));
     heading += turning * dt;
     root.x += Math.cos(heading) * speed * dt;
     root.z -= Math.sin(heading) * speed * dt;
     const busy = goal !== null || speed > 0.02;
     moving += ((busy ? 1 : 0) - moving) * (1 - Math.exp(-dt * 5));
-    const least = goal && sit < 0.12 ? PACE * SCALE * 0.8 : 0;
-    const cadence = Math.max(speed, Math.abs(turning) * 0.42, least);
+    const least = goal && sit < 0.12 ? pace * hurry * 0.8 : 0;
+    const cadence = Math.max(speed, Math.abs(turning) * 0.336 * unit, least);
     const walking = busy && cadence >= 0.02;
     if (walking && !walked) {
       cycle = lead;
       lead = 0.5 - lead;
     }
     walked = walking;
-    if (walking) cycle = wrap(cycle + (cadence * dt) / (STRIDE * SCALE));
+    if (walking) cycle = wrap(cycle + (cadence * dt) / stride);
     return { walking, cadence };
   };
 
@@ -202,12 +223,12 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
   };
 
   const shift = (foot: Foot, dt: number) => {
-    foot.shuffle = Math.min(1, foot.shuffle + dt / SHUFFLE);
+    foot.shuffle = Math.min(1, foot.shuffle + (dt * Math.sqrt(agility)) / SHUFFLE);
     foot.planted.copy(homeOf(foot, root.x, root.z, heading, ease(poise)));
     const k = ease(foot.shuffle);
     const rise = Math.sin(Math.PI * foot.shuffle);
     foot.at.lerpVectors(foot.from, foot.planted, k);
-    foot.at.y += rise * 0.05 * SCALE;
+    foot.at.y += rise * 0.05 * unit;
     foot.lift = Math.max(foot.lift * Math.exp(-dt * 14), rise * 0.4);
     foot.heading = foot.fromHeading + turnBetween(foot.fromHeading, heading) * k;
     if (foot.shuffle >= 1) {
@@ -218,8 +239,8 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
 
   const carry = (dt: number, cadence: number) => {
     for (const foot of feet) {
-      const share = wrap(cycle + PHASE[foot.name]);
-      if (share < STANCE) {
+      const share = wrap(cycle + gait.phase[foot.name]);
+      if (share < gait.stance) {
         if (foot.shuffle >= 0) {
           shift(foot, dt);
           continue;
@@ -234,7 +255,7 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
         lift(foot);
       }
       const t = (share - foot.began) / (1 - foot.began);
-      const left = Math.min(1.1, (1 - share + STANCE * 0.5) * ((STRIDE * SCALE) / cadence));
+      const left = Math.min(1.1, (1 - share + gait.stance * 0.5) * (stride / cadence));
       const later = heading + clamp(turning * left, -0.7, 0.7);
       const mid = (heading + later) / 2;
       const ahead = speed * left;
@@ -244,7 +265,7 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       const k = ease(t);
       const rise = Math.sin(Math.PI * t ** 0.85);
       foot.at.lerpVectors(foot.from, foot.planted, k);
-      foot.at.y += rise * (foot.hind ? 0.09 : 0.12) * SCALE;
+      foot.at.y += rise * gait.lift[foot.hind ? 1 : 0] * unit;
       foot.lift = Math.max(foot.lift * Math.exp(-dt * 14), rise);
       foot.heading = foot.fromHeading + turnBetween(foot.fromHeading, later) * k;
     }
@@ -257,7 +278,7 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
         Math.hypot(foot.at.x - spot.x, foot.at.z - spot.z) +
         Math.abs(turnBetween(foot.heading, heading)) * 0.3;
       const others = feet.some((other) => other.hind === foot.hind && other.shuffle >= 0);
-      if (foot.shuffle < 0 && (foot.lifted || (off > 0.06 && !others))) {
+      if (foot.shuffle < 0 && (foot.lifted || (off > 0.048 * unit && !others))) {
         foot.shuffle = 0;
         lift(foot);
       }
@@ -266,6 +287,10 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
     }
   };
 
+  const [seatX, seatY] = resting?.hips ?? [0, 0];
+  const trunk = resting?.trunk ?? [0, 0, 0, 0];
+  const neck = resting?.neck ?? [0, 0, 0];
+  const curl = resting?.curl ?? 0;
   const hips = new THREE.Vector3();
   const local = new THREE.Vector3();
   const vector = new THREE.Vector3();
@@ -277,24 +302,58 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
   const bent = new THREE.Vector3();
   const across = new THREE.Vector3(0, 0, 1);
   const upward = new THREE.Vector3(0, 1, 0);
+  const ahead = new THREE.Vector3(1, 0, 0);
 
-  const intoBody = (world: THREE.Vector3) => {
+  const intoBody = (world: THREE.Vector3, out = local) => {
     const [c, s] = [Math.cos(heading), Math.sin(heading)];
     const x = world.x - root.x;
     const z = world.z - root.z;
-    return local.set((x * c - z * s) / SCALE, (world.y - root.y) / SCALE, (x * s + z * c) / SCALE);
+    return out.set((x * c - z * s) / scale, (world.y - root.y) / scale, (x * s + z * c) / scale);
+  };
+  const toWorld = (at: THREE.Vector3, out: THREE.Vector3) => {
+    const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    const { x, y, z } = at;
+    return out.set(
+      root.x + (x * c + z * s) * scale,
+      root.y + y * scale,
+      root.z + (z * c - x * s) * scale,
+    );
+  };
+  const limp = createLimp(rig, species, {
+    heightAt: ground.heightAt,
+    toWorld,
+    toLocal: (world, out) => intoBody(world, out),
+  });
+
+  const stepped = new THREE.Vector3();
+  const pawAt = (foot: Foot) => {
+    const held = act.paws[foot.name];
+    return stepped.lerpVectors(foot.at, held.at, held.weight);
+  };
+  const liftOf = (foot: Foot) => {
+    const held = act.paws[foot.name];
+    return Math.max(foot.lift * (1 - held.weight), held.curl * held.weight);
   };
 
   const foreleg = (foot: Foot, seated: number, bob: number) => {
     const { side } = foot;
     const sign = side === "L" ? -1 : 1;
-    const target = paw.copy(intoBody(foot.at));
+    const lift = liftOf(foot);
+    const target = paw.copy(intoBody(pawAt(foot)));
     target.y += foot.home.y;
-    const swing = clamp((target.x - foot.home.x) * 0.55, -0.35, 0.4) * (1 - seated);
+    const raised = resting?.hands ? between(0.25, 0.8, seated) : 0;
+    if (resting?.hands && raised > 0) {
+      const [x, y, z] = resting.hands;
+      const jitter = Math.sin(clock * 1.7 + sign) * 0.004;
+      other.set(x + jitter, y + jitter, sign * z).add(rig.at(`humerus_${side}`));
+      target.lerp(other, raised);
+    }
+    const swing = clamp(((target.x - foot.home.x) * 0.55) / size, -0.35, 0.4) * (1 - seated);
     const chestPitch = rig.turnOf("chest");
     const pitch = 2 * Math.atan2(chestPitch.z, chestPitch.w);
     rig.bend(`scapula_${side}`, swing - pitch * 0.72 + bob * 0.02, 0, 0);
-    const flex = foot.lift * 1.05 + clamp((foot.home.x - target.x) * 0.9, 0, 0.55) * (1 - seated);
+    const drag = clamp(((foot.home.x - target.x) * 0.9) / size, 0, 0.55) * (1 - seated);
+    const flex = Math.max(lift * 1.05 + drag, raised * 1.25);
     quat.setFromAxisAngle(across, -flex);
     face.setFromAxisAngle(upward, turnBetween(heading, foot.heading));
     quat.premultiply(face);
@@ -321,24 +380,26 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       bent.subVectors(wrist, rig.at(`forearm_${side}`)),
     );
     rig.hold(`hand_${side}`, quat);
-    quat.setFromAxisAngle(across, foot.lift * -0.35).premultiply(face);
+    quat.setFromAxisAngle(across, lift * -0.35 - raised * 1.5).premultiply(face);
     rig.hold(`fingers_${side}`, quat);
   };
 
   const hindleg = (foot: Foot, seated: number) => {
     const { side } = foot;
     const sign = side === "L" ? -1 : 1;
-    const target = paw.copy(intoBody(foot.at));
+    const lift = liftOf(foot);
+    const target = paw.copy(intoBody(pawAt(foot)));
     target.y += foot.home.y;
-    const roll = clamp((foot.home.x - target.x) * 1.1, 0, 0.6) * (1 - seated);
-    const flat = seated * 1.4;
+    const roll = clamp(((foot.home.x - target.x) * 1.1) / size, 0, 0.6) * (1 - seated);
+    const flat = seated * (resting?.sole ?? 0);
+    const [high, wide] = resting?.knees ?? [0, 0];
     face.setFromAxisAngle(upward, turnBetween(heading, foot.heading) + sign * seated * -0.16);
     const hip = socket.copy(rig.at(`femur_${side}`));
     const instep = toward(`toes_${side}`, `foot_${side}`);
     const hock = vector;
     const longest = (bones.femur + bones.tibia) * 0.995;
     for (let i = 0; i < 9; i++) {
-      quat.setFromAxisAngle(across, -foot.lift * 0.75 - roll + flat - i * 0.12).premultiply(face);
+      quat.setFromAxisAngle(across, -lift * 0.75 - roll + flat - i * 0.12).premultiply(face);
       hock.copy(instep).applyQuaternion(quat).add(target);
       if (hock.distanceTo(hip) < longest) break;
     }
@@ -347,7 +408,7 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       hock,
       bones.femur,
       bones.tibia,
-      other.set(1, 0.15 + seated * 0.5, sign * (0.1 + seated * 0.55)),
+      other.set(1, 0.15 + seated * high, sign * (0.1 + seated * wide)),
     );
     rig.aim(`femur_${side}`, toward(`femur_${side}`, `tibia_${side}`), bent.subVectors(joint, hip));
     rig.aim(
@@ -356,7 +417,7 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       bent.subVectors(hock, rig.at(`tibia_${side}`)),
     );
     rig.hold(`foot_${side}`, quat);
-    quat.setFromAxisAngle(across, foot.lift * -0.3).premultiply(face);
+    quat.setFromAxisAngle(across, lift * -0.3).premultiply(face);
     rig.hold(`toes_${side}`, quat);
   };
 
@@ -364,13 +425,40 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
     if (!rest) return;
     const reach = rest.length();
     vector.copy(rest).applyQuaternion(rig.turnOf(name));
-    const floor = TAIL_THICKNESS - rig.at(name).y;
+    const floor = species.tail.thick - rig.at(name).y;
     const sink = clamp(floor, -reach * 0.94, reach * 0.5);
     const flat = Math.sqrt(reach * reach - sink * sink);
     other.set(-Math.cos(curl) * flat, sink, Math.sin(curl) * flat);
     vector.lerp(other, seated);
     vector.y = Math.max(vector.y, floor);
     rig.aim(name, rest, vector);
+  };
+
+  const aimed = new THREE.Vector3();
+  const headTurn = new THREE.Quaternion();
+  const partial = new THREE.Quaternion();
+  const still = new THREE.Quaternion();
+  const muzzle = new THREE.Vector3(...species.mouth);
+  const bite = () => {
+    intoBody(act.aim, aimed);
+    const from = rig.at("neck1");
+    const yaw = Math.atan2(-(aimed.z - from.z), Math.max(0.2 * size, aimed.x - from.x));
+    headTurn.setFromAxisAngle(upward, clamp(yaw, -1.2, 1.2) + act.whip);
+    headTurn.multiply(partial.setFromAxisAngle(across, act.dive));
+    headTurn.multiply(partial.setFromAxisAngle(ahead, act.roll));
+    headTurn.slerp(rig.turnOf("head"), 1 - act.reach);
+    aimed.sub(vector.copy(muzzle).applyQuaternion(headTurn));
+    for (let pass = 0; pass < 4; pass++) {
+      for (const [name, share] of STRETCH) {
+        const pivot = rig.at(name);
+        vector.subVectors(rig.at("head"), pivot).normalize();
+        other.subVectors(aimed, pivot).normalize();
+        partial.setFromUnitVectors(vector, other);
+        still.identity().slerp(partial, act.reach * share);
+        rig.hold(name, still.multiply(rig.turnOf(name)));
+      }
+    }
+    rig.hold("head", headTurn);
   };
 
   const pose = (dt: number) => {
@@ -386,29 +474,40 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
 
     const crouch = temper.crouch * stand;
     const dip = Math.cos(beat * 2 + 0.6) * 0.012 * walk;
+    const gallop = Math.sin(beat * 2) * gait.bound * walk;
     hips.set(
-      lerp(rig.rest("hips").x, -0.25, s),
-      lerp(rig.rest("hips").y - 0.03 - walk * 0.03 - crouch * 0.07 + dip, 0.275, s) +
-        breath * 0.002,
-      Math.sin(beat) * 0.016 * walk,
+      lerp(rig.rest("hips").x, seatX, s),
+      lerp(
+        rig.rest("hips").y -
+          (species.hip + (walk * 0.03 + crouch * 0.07 + act.low * 0.2 - dip) * size),
+        seatY,
+        s,
+      ) +
+        breath * 0.002 * size,
+      Math.sin(beat) * 0.016 * walk * size,
     );
     rig.place("hips", hips);
-    const chestDrop = crouch * 0.1;
+    const chestDrop = crouch * 0.1 + act.low * 0.3;
+    const wag = act.wiggle * Math.sin(clock * 15) * 0.09;
     rig.bend(
       "hips",
-      s * 0.98 - chestDrop * 0.3,
-      Math.sin(beat) * 0.07 * walk,
+      s * trunk[0] - chestDrop * 0.3 + gallop * 0.5 + act.pitch + act.arch * 0.5,
+      Math.sin(beat) * 0.07 * walk + wag,
       Math.sin(beat) * 0.05 * walk,
     );
     rig.bend(
       "spine1",
-      s * 0.12 - chestDrop * 0.2 + dip * 0.6,
+      s * trunk[1] - chestDrop * 0.2 + dip * 0.6 - gallop,
+      -Math.sin(beat) * 0.05 * walk + sway * 0.12 - wag,
+    );
+    rig.bend(
+      "spine2",
+      s * trunk[2] + inhale * 0.05 - gallop - act.arch * 0.75,
       -Math.sin(beat) * 0.05 * walk + sway * 0.12,
     );
-    rig.bend("spine2", s * -0.08 + inhale * 0.05, -Math.sin(beat) * 0.05 * walk + sway * 0.12);
     rig.bend(
       "chest",
-      s * -0.26 + inhale * 0.08 - bellow * 0.06,
+      s * trunk[3] + inhale * 0.08 - bellow * 0.06 + gallop * 0.5 - act.arch * 0.45,
       -Math.sin(beat - 0.4) * 0.04 * walk,
       -Math.sin(beat) * 0.04 * walk,
     );
@@ -420,9 +519,13 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
     if (gaze) {
       const eye = rig.at("head");
       const target = intoBody(gaze);
-      yaw = clamp(Math.atan2(-(target.z - eye.z), Math.max(0.15, target.x - eye.x)), -1.05, 1.05);
+      yaw = clamp(
+        Math.atan2(-(target.z - eye.z), Math.max(0.15 * size, target.x - eye.x)),
+        -1.05,
+        1.05,
+      );
       const flat = Math.hypot(target.x - eye.x, target.z - eye.z);
-      tilt = clamp(Math.atan2(target.y - eye.y, Math.max(0.3, flat)), -0.5, 0.45);
+      tilt = clamp(Math.atan2(target.y - eye.y, Math.max(0.3 * size, flat)), -0.5, 0.45);
     }
     yaw += Math.sin(clock * 0.31) * 0.05 + Math.sin(clock * 0.83 + 2) * 0.025;
     const follow = 1 - Math.exp(-dt * 3.4);
@@ -430,14 +533,14 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
     lookPitch += (tilt - lookPitch) * follow;
     const nod = Math.sin(beat * 2 + 0.2) * 0.025 * walk;
     const drop = temper.headDrop * (0.55 + walk * 0.45) + walk * 0.12;
-    const lift = s * 0.02 - drop + inhale * 0.34 - bellow * 0.2;
-    rig.bend("neck1", -s * 0.62 + lift * 0.55 + nod, lookYaw * 0.3);
-    rig.bend("neck2", -s * 0.12 + lift * 0.45 + nod, lookYaw * 0.32);
+    const lift = s * 0.02 - drop + inhale * 0.34 - bellow * 0.2 - act.pitch * 0.8 + act.arch * 0.6;
+    rig.bend("neck1", s * neck[0] + lift * 0.55 + nod, lookYaw * 0.3);
+    rig.bend("neck2", s * neck[1] + lift * 0.45 + nod, lookYaw * 0.32);
     const level = 0.2;
     rig.bend(
       "head",
-      level * 0.35 -
-        s * 0.22 +
+      level * 0.35 +
+        s * neck[2] +
         lookPitch * 0.8 -
         lift * 0.8 -
         nod * 1.6 +
@@ -448,17 +551,20 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       shake * 2 + lookYaw * 0.08,
     );
 
-    const open = Math.max(bellow * (0.86 + Math.sin(clock * 9) * 0.035), inhale * 0.28);
-    rig.bend("jaw", 0.285 - open * 0.78 - Math.max(0, breath) * 0.006);
+    if (act.reach > 0) bite();
+
+    const open = Math.max(act.gape, bellow * (0.86 + Math.sin(clock * 9) * 0.035), inhale * 0.28);
+    rig.bend("jaw", species.gape - open * 0.78 - Math.max(0, breath) * 0.006);
     for (const side of ["L", "R"] as const) {
       const sign = side === "L" ? -1 : 1;
-      rig.bend(`lip_${side}`, bellow * 0.3, 0, 0);
+      const angry = Math.max(bellow, act.snarl);
+      rig.bend(`lip_${side}`, angry * 0.3, 0, 0);
       const flick = twitchSide === sign ? earTwitch : 0;
       rig.bend(
         `ear_${side}`,
-        bellow * 0.55 + Math.sin(clock * 0.57 + sign) * 0.05,
-        sign * (-0.06 - bellow * 0.75 - flick * 0.7),
-        sign * bellow * -0.3,
+        angry * 0.55 + Math.sin(clock * 0.57 + sign) * 0.05,
+        sign * (-0.06 - angry * 0.75 - flick * 0.7),
+        sign * angry * -0.3,
       );
       const shut = Math.max(blink, bellow * 0.62, 0.3);
       rig.bend(`lid_up_${side}`, -shut * 0.62);
@@ -471,8 +577,9 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       const idle = Math.sin(clock * 0.9 - lag) * 0.09 + Math.sin(clock * 0.37 - lag * 0.6) * 0.09;
       const swing = (idle + Math.sin(beat - lag) * 0.09 * walk - sway * 0.18) * (0.4 + i * 0.14);
       const name = `tail${String(i)}`;
-      rig.bend(name, Math.sin(clock * 0.7 - lag) * 0.03 + (i > 4 ? 0.12 : 0), swing * stand);
-      trail(name, tailbones[i - 1] ?? tailbones[TAIL - 2], i * 0.3 + idle * 1.6, s);
+      const rise = (i > 4 ? 0.12 : 0) - species.tail.lift - act.tail * (i < 3 ? 0.45 : 0.12);
+      rig.bend(name, Math.sin(clock * 0.7 - lag) * 0.03 + rise, swing * stand);
+      trail(name, tailbones[i - 1] ?? tailbones[TAIL - 2], i * curl + idle * 1.6, s);
     }
 
     for (const foot of feet) {
@@ -504,9 +611,25 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
   };
 
   const { group } = animal;
-  group.scale.setScalar(SCALE);
+  group.scale.setScalar(scale);
+  const plant = () => {
+    for (const foot of feet) {
+      foot.at.copy(homeOf(foot, root.x, root.z, heading, ease(poise)));
+      foot.planted.copy(foot.at);
+      foot.heading = heading;
+      foot.lifted = false;
+      foot.lift = 0;
+      foot.shuffle = -1;
+    }
+  };
+  const level = () =>
+    feet.reduce((sum, foot) => sum + (foot.lifted ? foot.planted.y : foot.at.y), 0) / 4;
+
   return {
     animal,
+    species,
+    act,
+    limp,
     feet,
     put: (x, z, angle, sitting) => {
       heading = lastHeading = angle;
@@ -514,52 +637,82 @@ export function createLion(animal: Animal, ground: Ground, temper: Temper): Lion
       goal = null;
       speed = 0;
       moving = 0;
-      wantsSit = sitting;
-      sit = poise = sitting ? 1 : 0;
-      for (const foot of feet) {
-        foot.at.copy(homeOf(foot, x, z, angle, sit));
-        foot.planted.copy(foot.at);
-        foot.heading = angle;
-        foot.lifted = false;
-        foot.lift = 0;
-        foot.shuffle = -1;
-      }
-      root.y = feet.reduce((sum, foot) => sum + foot.at.y, 0) / feet.length;
+      wantsSit = sitting && resting !== null;
+      sit = poise = wantsSit ? 1 : 0;
+      driven = limping = steadfast = false;
+      calm(act);
+      plant();
+      root.y = level();
     },
-    walkTo: (x, z, angle) => {
+    walkTo: (x, z, angle, haste = 1) => {
       goal = { x, z, heading: angle ?? null };
+      hurry = haste;
       wantsSit = false;
     },
+    drive: (x, z, angle) => {
+      driven = true;
+      goal = null;
+      speed = turning = 0;
+      root.set(x, root.y, z);
+      heading = angle;
+    },
+    plant,
+    release: () => {
+      driven = steadfast = false;
+      rested = 0;
+      calm(act);
+    },
+    rise: () => {
+      steadfast = true;
+      wantsSit = false;
+      roaring = -1;
+    },
+    drop: () => {
+      limp.begin();
+      limping = true;
+      goal = null;
+    },
+    spot: (out) => out.copy(root),
+    mouth: (out) => {
+      vector.copy(muzzle).applyQuaternion(rig.turnOf("head")).add(rig.at("head"));
+      return toWorld(vector, out);
+    },
+    toWorld: (x, y, z, out) => toWorld(vector.set(x, y, z), out),
     roar: () => {
       if (roaring < 0) roaring = 0;
     },
     watch: (target) => {
       gaze = target;
     },
-    isBusy: () => goal !== null || roaring >= 0,
+    isBusy: () => goal !== null || roaring >= 0 || driven || limping,
     isWalking: () => goal !== null,
     goalOr: (out) => (goal ? out.set(goal.x, 0, goal.z) : out.copy(root)),
     update: (dt) => {
       express(dt);
+      if (limping) {
+        limp.pose();
+        return;
+      }
       rested += dt;
-      if (!goal && rested > 1.1 && roaring < 0) wantsSit = true;
-      sit = clamp(sit + (wantsSit ? dt / 1.7 : -dt / 1.25));
+      const settles = resting && !goal && !driven && !steadfast && roaring < 0;
+      if (settles && rested > resting.after) wantsSit = true;
+      sit = clamp(sit + (wantsSit ? dt / (resting?.down ?? 1) : -dt / (resting?.up ?? 1)));
       const settled = clamp(sit + (wantsSit ? 0.45 : -0.45));
-      poise += clamp(settled - poise, -dt * 2.2, dt * 2.2);
-      const { walking, cadence } = advance(dt);
-      if (walking) carry(dt, cadence);
-      else shuffle(dt);
-      const level =
-        feet.reduce((sum, foot) => sum + (foot.lifted ? foot.planted.y : foot.at.y), 0) / 4;
-      root.y += (level - root.y) * (1 - Math.exp(-dt * 8));
+      poise += clamp(settled - poise, -dt * 2.2 * agility, dt * 2.2 * agility);
+      if (!driven) {
+        const { walking, cadence } = advance(dt);
+        if (walking) carry(dt, cadence);
+        else shuffle(dt);
+      }
+      root.y += (level() + act.air - root.y) * (driven ? 1 : 1 - Math.exp(-dt * 8));
       group.position.copy(root);
       group.rotation.y = heading;
       pose(dt);
-      const { wind } = animal;
+      const { wind } = animal.wear;
       const lag = 1 - Math.exp(-dt * 5);
-      wind.x += (-speed * 0.03 - wind.x) * lag;
-      wind.y += (speed * 0.006 - wind.y) * lag;
-      wind.z += (sway * 0.09 - wind.z) * lag;
+      wind.x += (-speed * 0.03 * size - wind.x) * lag;
+      wind.y += (speed * 0.006 * size - wind.y) * lag;
+      wind.z += (sway * 0.09 * size - wind.z) * lag;
     },
   };
 }

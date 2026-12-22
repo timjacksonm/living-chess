@@ -121,13 +121,20 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 
 ```
 blender/jungle/flesh.py    sculpting with distance fields: balls, cords, muscles, lofts, etching
-blender/jungle/lion.py     the lion's anatomy, in metres: +x forward, +y its left, z up
-blender/jungle/animal.py   what every animal shares: skin, weights, hair, texture atlas, GLB writer
-blender/jungle/lions.py    the two lions' looks, bones, coat, mane and dressing
-src/animals/coat.ts        materials: skin, fur shells, hair ribbons, eyes
-src/animals/animal.ts      puts a model together and thins it with distance
+blender/jungle/<kind>.py   one animal's anatomy (lion, mongoose): +x forward, +y its left, z up
+blender/jungle/<kind>s.py  its looks for each side: coat, hair and dressing
+blender/jungle/breed.py    turns an anatomy and a look into a rigged, dressed model
+blender/jungle/animal.py   skin, weights, hair, texture atlas, GLB writer
+src/animals/species.ts     every number that differs between animals: size, fur, gait, resting pose, mouth
+src/animals/cast.ts        loads every breed and makes pieces from them
+src/animals/coat.ts        materials: skin, fur shells, hair ribbons, eyes, blood, moss
+src/animals/animal.ts      one piece: its own bones and wear, thinned with distance
 src/animals/rig.ts         bones in model axes, and two-bone limbs
-src/animals/lion.ts        how a lion moves
+src/animals/beast.ts       how a four-legged animal moves
+src/animals/act.ts         what a fight can ask of a body on top of that: crouch, bite, reach, leap
+src/animals/limp.ts        a dead weight: points, ties and gravity that drive the same bones
+src/fights/                one script per way to kill, and the helpers they share
+src/render/blood.ts        flying drops, which stain the board where they land
 ```
 
 - A body is one distance field of half an animal, mirrored. `sculpt(voxel, lean)` builds it, so the
@@ -136,7 +143,7 @@ src/animals/lion.ts        how a lion moves
 - In the game an animal faces +x with its left side at -z. Bones rest without rotation, so every turn is
   in model axes and a turn about +z lifts the front.
 - All movement is worked out at runtime. A paw on the ground never moves until it's lifted, and the tests
-  in `lion.test.ts` hold that from sitting to walking and back. Legs reach for paws, never the other way round.
+  in `beast.test.ts` hold that from sitting to walking and back. Legs reach for paws, never the other way round.
 - `SkinnedMesh.count` draws the fur as shells of the same skin. A material that offsets a vertex adds the
   same offset to `positionPrevious` (`shifted` in `coat.ts`), or the fur smears as the animal moves.
 - `face(camera, pixels)` picks the number of shells, the share of hair strands and the skin's detail from
@@ -144,6 +151,17 @@ src/animals/lion.ts        how a lion moves
   whole mane. Nothing may assume a full mane.
 - The coat map's red is fur length, green bare skin and blue hair streaks (0.5 is neutral). Hair ribbons
   keep their width in the color's alpha, and the color's square root in rgb.
-- Files with `lion` in the name are packed with one scale for the whole scene, because every part shares
-  one skeleton.
+- Files with a skeleton are packed with one scale for the whole scene, because every part shares it.
+  `positionGeometry` is in those packed units, so shaders turn it back into metres with `model.frame`.
+- Pieces of one breed share materials. Anything that differs per piece (blood, moss, fur layers, wind) lives
+  in its `Wear` and reaches the shader with `onObjectUpdate`. The materials outlive every piece, so an
+  animal that leaves the board needs `dispose()`, or the renderer keeps its bones and buffers.
+- Sunlight fades early on fur (`furShade`). Without it, every muscle the low sun grazes looks like a bald patch.
+- Small animals are sculpted at a comfortable size (`SIZE` in Blender, `size` in `species.ts`, both relative
+  to the lion) and get their size on the board from `scale`.
+- A fight is a generator that yields once a frame and gets the frame's seconds back. It sets `act` channels
+  and never touches bones. While it calls `drive`, the animal's feet stay where they are until `plant` or a
+  paw's `weight` moves them. `release` hands the body back.
+- `drop()` turns an animal into a dead weight for good. `limp.hold` carries it by one point, such as the neck
+  in a lion's jaws.
 - `hull.ts` measures how far the slab reaches in every direction, and `view.ts` keeps the camera outside it.

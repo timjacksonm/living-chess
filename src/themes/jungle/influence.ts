@@ -22,6 +22,8 @@ export const SQUARE = 2;
 const PRESS_SIZE = 512;
 const STAMPS = 12;
 const RIPPLES = 12;
+const DROPS = 16;
+const DRY_EVERY = 2;
 
 export interface Influence {
   time: THREE.UniformNode<"float", number>;
@@ -31,11 +33,13 @@ export interface Influence {
   glow: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   glowSoft: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   press: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
+  blood: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   ripple: (xz: THREE.Node<"vec2">) => THREE.Node<"vec2">;
   setControl: (control: ArrayLike<number>) => void;
   setGlow: (squares: Iterable<number>) => void;
   isGlowing: () => boolean;
   stamp: (x: number, z: number, radius: number, depth: number) => void;
+  bleed: (x: number, z: number, radius: number, depth: number) => void;
   splash: (x: number, z: number, strength: number) => void;
   update: (renderer: THREE.WebGPURenderer, dt: number) => void;
 }
@@ -64,7 +68,11 @@ export function createInfluence(sun: THREE.Vector3): Influence {
   }) as [THREE.RenderTarget, THREE.RenderTarget];
   const stamps = Array.from({ length: STAMPS }, () => new THREE.Vector4(0, 0, 1, 0));
   const stampNodes = uniformArray<"vec4">(stamps);
+  const drops = Array.from({ length: DROPS }, () => new THREE.Vector4(0, 0, 1, 0));
+  const dropNodes = uniformArray<"vec4">(drops);
+  const waiting: [number, number, number, number][] = [];
   const fade = uniform(1);
+  const dry = uniform(1);
   const previous = texture(targets[0].texture);
   const current = texture(targets[1].texture);
   const pressMaterial = new THREE.NodeMaterial();
@@ -78,10 +86,17 @@ export function createInfluence(sun: THREE.Vector3): Influence {
       const dent = smoothstep(1.05, 0.55, reach).mul(stamp.w);
       value.assign(max(value, dent));
     });
-    return vec4(value, 0, 0, 1);
+    const blood = previous.sample(at).g.mul(dry).toVar();
+    Loop(DROPS, ({ i }) => {
+      const drop = dropNodes.element(i);
+      const reach = length(world.sub(drop.xy)).div(drop.z);
+      blood.addAssign(smoothstep(1, 0.2, reach).mul(drop.w));
+    });
+    return vec4(value, blood.min(1.6), 0, 1);
   })();
   const quad = new THREE.QuadMesh(pressMaterial);
   let brightest = 0;
+  let drying = 0;
   let stampCount = 0;
   let writeIndex = 1;
 
@@ -113,6 +128,7 @@ export function createInfluence(sun: THREE.Vector3): Influence {
       const spot = fieldUv(xz);
       return current.sample(vec2(spot.x, spot.y)).level(float(0)).r;
     },
+    blood: (xz) => current.sample(fieldUv(xz)).level(float(0)).g,
     ripple: Fn(([xz]: [THREE.Node<"vec2">]) => {
       const push = vec2(0).toVar();
       Loop(RIPPLES, ({ i }) => {
@@ -142,6 +158,9 @@ export function createInfluence(sun: THREE.Vector3): Influence {
       stamps[stampCount]?.set(x, z, radius, depth);
       stampCount += 1;
     },
+    bleed: (x, z, radius, depth) => {
+      if (waiting.length < 200) waiting.push([x, z, radius, depth]);
+    },
     splash: (x, z, strength) => {
       ripples[nextRipple]?.set(x, z, time.value, strength);
       nextRipple = (nextRipple + 1) % RIPPLES;
@@ -163,6 +182,14 @@ export function createInfluence(sun: THREE.Vector3): Influence {
       const write = targets[writeIndex] ?? targets[1];
       previous.value = read.texture;
       fade.value = Math.exp(-dt * 0.16);
+      drying += dt;
+      dry.value = drying < DRY_EVERY ? 1 : Math.exp(-drying * 0.014);
+      if (drying >= DRY_EVERY) drying = 0;
+      for (const drop of drops) {
+        const next = waiting.shift();
+        if (next) drop.set(...next);
+        else drop.w = 0;
+      }
       const bound = renderer.getRenderTarget();
       renderer.setRenderTarget(write);
       quad.render(renderer);

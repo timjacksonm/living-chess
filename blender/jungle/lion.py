@@ -27,6 +27,34 @@ JOINTS = {
 }
 
 
+SPINE = [(-0.50, 0, 0.93), (-0.34, 0, 0.955), (-0.10, 0, 0.95), (0.14, 0, 0.94), (0.50, 0, 1.0), (0.66, 0, 1.10)]
+RIBS = (0.05, 0, 0.82)
+SNOUT = (0.34, 0, 0.0)
+CHIN = (0.30, 0, -0.10)
+LIP = np.array([0.24, 0.045, -0.01])
+EAR = (np.array([0.0, 0.088, 0.078]), np.array([0.0, 0.105, 0.14]))
+TOE = np.array([0.09, 0, -0.05])
+CAGE = ((-0.32, -0.10, 0.22, 0.42), (0.06, 0.15), (0.55, 0.65))
+LIMBS = {
+    "scapula": (0.075, 1.3),
+    "humerus": (0.085, 1.8),
+    "forearm": (0.056, 2.0),
+    "hand": (0.05, 2.0),
+    "fingers": (0.05, 2.0),
+    "femur": (0.105, 1.7),
+    "tibia": (0.055, 2.0),
+    "foot": (0.045, 2.0),
+    "toes": (0.05, 2.0),
+}
+TAIL_REACH = (0.05, 0.034)
+SIZE = 1.0
+HEAD_SIZE = 1.0
+VOXEL = 0.003
+TRIANGLES = 34000
+TEXTURE = 2048
+BOUNDS = ((-1.0, 0, 0.4), (1.36, 0.36, 1.48))
+
+
 def torso(f, lean=0.0):
     f.loft(
         [
@@ -342,7 +370,7 @@ def tongue():
 
 def claws():
     pieces = []
-    wrist_paws = [("hand", JOINTS["knuckle"], 0.052, 1.0), ("foot", JOINTS["ball"], 0.045, 0.92)]
+    wrist_paws = [("fingers", JOINTS["knuckle"], 0.052, 1.0), ("toes", JOINTS["ball"], 0.045, 0.92)]
     for name, knuckle, spread, scale in wrist_paws:
         for across in (-1.0, -0.35, 0.35, 1.0):
             ahead = 0.017 if abs(across) < 0.5 else 0.0
@@ -350,5 +378,8 @@ def claws():
             base = np.array(knuckle) + (0.092 + ahead, y, -0.040)
             points = [base, base + (0.013, 0, -0.002), base + (0.021, 0, -0.014)]
             for side in (1, -1):
-                pieces.append((f"{name}.toes.{'L' if side > 0 else 'R'}", *horn([p * (1, side, 1) for p in points], [0.0042, 0.0036, 0.0006], CLAW, 7, 7)))
+                pieces.append((f"{name}_{'L' if side > 0 else 'R'}", *horn([p * (1, side, 1) for p in points], [0.0042, 0.0036, 0.0006], CLAW, 7, 7)))
     return pieces
+
+
+CORE = (torso, neck, skull)

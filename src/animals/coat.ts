@@ -16,6 +16,7 @@ import {
   mx_noise_float,
   normalLocal,
   normalView,
+  normalWorld,
   positionGeometry,
   positionLocal,
   positionPrevious,
@@ -29,19 +30,41 @@ import {
   varying,
   vec2,
   vec3,
+  vec4,
 } from "three/tsl";
 import type { AnimalModel } from "./model.ts";
+import type { Species } from "./species.ts";
 
 export const LAYERS = 18;
-export const LONGEST = 0.02;
-const HAIR = 0.00105;
-const STRAND = 0.0052;
+export interface Wear {
+  eye: THREE.Vector3;
+  wind: THREE.Vector3;
+  layers: number;
+  thicken: number;
+  stains: readonly [THREE.Vector4, THREE.Vector4];
+  overgrown: number;
+}
+
+const worn = new WeakMap<THREE.Object3D, Wear>();
+export const putOn = (mesh: THREE.Object3D, wear: Wear) => {
+  worn.set(mesh, wear);
+};
+
+const wearOf = (object: THREE.Object3D | null) => (object ? worn.get(object) : undefined);
+const ownNumber = (start: number, pick: (wear: Wear) => number) =>
+  uniform(start).onObjectUpdate(({ object }) => {
+    const wear = wearOf(object);
+    return wear && pick(wear);
+  });
+const ownVector = (pick: (wear: Wear) => THREE.Vector3) =>
+  uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => {
+    const wear = wearOf(object);
+    return wear && pick(wear);
+  });
+const ownStain = (which: 0 | 1) =>
+  uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => wearOf(object)?.stains[which]);
 
 export interface Coat {
-  eye: THREE.UniformNode<"vec3", THREE.Vector3>;
-  wind: THREE.UniformNode<"vec3", THREE.Vector3>;
-  layers: THREE.UniformNode<"float", number>;
-  thicken: THREE.UniformNode<"float", number>;
   skin: THREE.Material;
   fur: THREE.Material;
   hair: THREE.Material;
@@ -58,11 +81,50 @@ const shifted = (offset: THREE.Node<"vec3">): THREE.Node<"vec3"> =>
     return positionLocal.add(step);
   })();
 
-export function createCoat(model: AnimalModel, leaves: THREE.Texture): Coat {
-  const eye = uniform(new THREE.Vector3());
-  const wind = uniform(new THREE.Vector3());
-  const layers = uniform(LAYERS);
-  const thicken = uniform(1);
+export interface Surroundings {
+  leaves: THREE.Texture;
+  toSun: THREE.Vector3;
+}
+
+export function createCoat(
+  model: AnimalModel,
+  species: Species,
+  { leaves, toSun }: Surroundings,
+): Coat {
+  const eye = ownVector((wear) => wear.eye);
+  const wind = ownVector((wear) => wear.wind);
+  const layers = ownNumber(LAYERS, (wear) => wear.layers);
+  const thicken = ownNumber(1, (wear) => wear.thicken);
+  const overgrown = ownNumber(0, (wear) => wear.overgrown);
+  const stains = [ownStain(0), ownStain(1)];
+  const { size } = species;
+  const spot = varying(uniform(model.frame).mul(vec4(positionGeometry, 1)).xyz);
+  const patchy = mx_noise_float(spot.mul(26 / size));
+  const clots = patchy.mul(0.42).add(mx_noise_float(spot.mul(80 / size)).mul(0.34));
+  const bloody = stains
+    .map((stain) => {
+      const away = length(spot.sub(stain.xyz).mul(vec3(1, 0.62, 1)));
+      return smoothstep(float(1), float(0.62), away.div(stain.w.max(1e-4)).add(clots));
+    })
+    .reduce((all, one) => max(all, one));
+  const mossy = smoothstep(
+    float(-0.12),
+    float(0.12),
+    overgrown.mul(1.7).sub(0.8).sub(patchy.mul(0.7)),
+  );
+  const changed = (color: THREE.Node<"vec3">) => {
+    const wet = mix(
+      color,
+      vec3(0.085, 0.002, 0.0015).add(color.mul(vec3(0.16, 0.03, 0.02))),
+      bloody.mul(0.93),
+    );
+    const moss = vec3(0.055, 0.095, 0.014).mul(patchy.mul(0.7).add(1));
+    return mix(wet, moss, mossy);
+  };
+  const facingSun = normalWorld.dot(vec3(toSun.x, toSun.y, toSun.z));
+  const furShade = Fn(([shadow]: [THREE.Node<"float">]) =>
+    shadow.mul(smoothstep(0, 0.55, facingSun)),
+  );
   const at = uv();
   const albedo = texture(model.albedo, at);
   const data = texture(model.coat, at);
@@ -70,25 +132,31 @@ export function createCoat(model: AnimalModel, leaves: THREE.Texture): Coat {
   const skin = new THREE.MeshPhysicalNodeMaterial();
   const bare = data.g;
   const lie = data.b.sub(0.5).mul(bare.oneMinus());
-  skin.colorNode = albedo.rgb
-    .mul(mix(float(1), float(0.62), smoothstep(0.08, 0.4, data.r)))
-    .mul(lie.mul(0.9).add(1));
-  skin.roughnessNode = mix(float(0.95), float(0.52), bare);
+  skin.colorNode = changed(
+    albedo.rgb
+      .mul(mix(float(1), float(0.62), smoothstep(0.08, 0.4, data.r)))
+      .mul(lie.mul(0.9).add(1)),
+  );
+  skin.roughnessNode = mix(mix(float(0.95), float(0.52), bare), float(0.42), bloody);
   skin.clearcoatNode = smoothstep(0.55, 0.95, bare).mul(0.08);
   skin.clearcoatRoughnessNode = float(0.35);
+  Object.assign(skin, { receivedShadowNode: furShade });
 
   const fur = new THREE.MeshPhysicalNodeMaterial();
   const layer = float(instanceIndex).add(1).div(layers);
   const height = varying(layer);
-  const rough = mx_noise_float(positionGeometry.mul(34));
-  const reach = texture(model.coat, at).level(float(1)).r.mul(LONGEST).mul(rough.mul(0.22).add(1));
+  const rough = mx_noise_float(spot.mul(29 / size));
+  const reach = texture(model.coat, at)
+    .level(float(1))
+    .r.mul(species.fur.long)
+    .mul(rough.mul(0.22).add(1));
   fur.positionNode = shifted(
     normalLocal
       .normalize()
       .mul(reach.mul(layer.mul(0.62)))
       .add(tangentLocal.normalize().mul(reach.mul(layer.mul(layer).mul(0.95)))),
   );
-  const cells = at.mul(model.grain / HAIR);
+  const cells = at.mul(model.grain / species.fur.thick);
   const cell = floor(cells);
   const seed = cell.x.add(cell.y.mul(4099));
   const middle = vec2(hash(seed), hash(seed.add(71)))
@@ -110,34 +178,47 @@ export function createCoat(model: AnimalModel, leaves: THREE.Texture): Coat {
     ).greaterThan(0.5),
   );
   const shade = mix(float(0.42), float(1.12), height.pow(0.7));
+  const ring = hash(seed.add(307)).mul(0.5).add(0.3);
+  const ticked = smoothstep(0.24, 0.06, height.sub(ring).abs()).mul(species.fur.ticked);
+  const grizzle = mix(
+    mix(vec3(1), vec3(0.62, 0.58, 0.55), species.fur.ticked),
+    vec3(2.5, 2.2, 1.75),
+    ticked.mul(mix(float(1), float(0.4), blur)),
+  );
   const vary = mix(hash(seed.add(211)).mul(0.36).add(0.82), float(1), blur);
-  fur.colorNode = albedo.rgb
-    .mul(shade)
-    .mul(vary)
-    .mul(varying(rough).mul(0.14).add(1))
-    .mul(lie.mul(0.8).add(1));
-  fur.roughnessNode = float(0.72);
-  fur.sheenNode = albedo.rgb.mul(0.35);
+  fur.colorNode = changed(
+    albedo.rgb
+      .mul(shade)
+      .mul(grizzle)
+      .mul(vary)
+      .mul(varying(rough).mul(0.14).add(1))
+      .mul(lie.mul(0.8).add(1)),
+  );
+  fur.roughnessNode = mix(float(0.72), float(0.5), bloody);
+  fur.sheenNode = albedo.rgb.mul(0.35).mul(bloody.oneMinus());
   fur.sheenRoughnessNode = float(0.5);
+  Object.assign(fur, { receivedShadowNode: furShade });
 
   const strand = (ink: THREE.Node<"vec4">, gloss: number) => {
     const material = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide });
     const along = at.y;
     const side = at.x.sub(0.5);
-    const beat = positionGeometry.x.mul(5).add(positionGeometry.z.mul(9));
+    const beat = spot.x.mul(5).add(spot.z.mul(9));
     const breeze = vec3(
       time.mul(1.7).add(beat).sin(),
       time.mul(2.3).add(beat).sin().mul(0.4),
       time.mul(1.3).sub(beat).cos(),
-    ).mul(0.005);
+    ).mul(0.005 * size);
     const facing = cross(tangentLocal, eye.sub(positionLocal)).normalize();
     material.positionNode = shifted(
       facing
-        .mul(side.mul(ink.a).mul(thicken).mul(STRAND))
+        .mul(side.mul(ink.a).mul(thicken).mul(species.fur.strand))
         .add(wind.add(breeze).mul(along.mul(along))),
     );
     const round = varying(side.mul(2));
-    material.colorNode = ink.rgb.mul(ink.rgb).mul(mix(float(1), float(0.6), round.mul(round)));
+    material.colorNode = changed(
+      ink.rgb.mul(ink.rgb).mul(mix(float(1), float(0.6), round.mul(round))),
+    );
     material.normalNode = normalView;
     material.roughnessNode = float(gloss);
     material.specularIntensityNode = float(0.12);
@@ -171,7 +252,7 @@ export function createCoat(model: AnimalModel, leaves: THREE.Texture): Coat {
   eyes.emissiveNode = iris.mul(pupil).mul(limb.oneMinus()).mul(0.05);
 
   const hard = new THREE.MeshPhysicalNodeMaterial();
-  hard.colorNode = ink.rgb.mul(ink.rgb);
+  hard.colorNode = changed(ink.rgb.mul(ink.rgb));
   hard.roughnessNode = float(0.3);
   hard.clearcoatNode = float(0.4);
   hard.clearcoatRoughnessNode = float(0.15);
@@ -182,5 +263,5 @@ export function createCoat(model: AnimalModel, leaves: THREE.Texture): Coat {
     .mul(mix(float(0.75), float(1.2), ink.g));
   dress.roughnessNode = float(0.6);
 
-  return { eye, wind, layers, thicken, skin, fur, hair, whisker, eyes, hard, dress };
+  return { skin, fur, hair, whisker, eyes, hard, dress };
 }

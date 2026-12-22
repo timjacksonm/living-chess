@@ -478,3 +478,37 @@ def pearls(rng, strands=6):
             bead = [center + UP * size * k for k in (1.0, 0.6, -0.2, -0.8, -1.25)]
             shape.tube(bead, np.array([0.05, 0.8, 1.0, 0.6, 0.03]) * size, "young", 6, sway=(weight, weight), tint=1.0, shade=(0.65, 1.1), phase=phase)
     return shape
+
+
+def garland(surface, path, leaves, rng, size=(0.03, 0.055), thick=0.0042):
+    shape = Shape()
+    shape.tube(path, np.full(len(path), thick), "bark", 5, tint=0.5)
+    for _ in range(leaves):
+        j = int(rng.integers(1, len(path) - 1))
+        out = surface.slope(path[j : j + 1], 5)[0]
+        long = rng.uniform(*size)
+        cell = "ivy" if rng.random() < 0.7 else "young"
+        shape.leaf(
+            path[j], unit(out * 0.5 + rng.normal(0, 0.6, 3) + (0, 0, -0.5)), long, long * 0.8, cell, "heart", facing=out, droop=0.8,
+            fold=0.2, wave=0.1, rows=5, columns=4, tint=rng.uniform(0.3, 0.9), shade=(0.8, 1.0),
+        )
+    return shape
+
+
+def thorns(surface, path, rng, thick=0.0058, size=(0.016, 0.036)):
+    shape = Shape()
+    shape.tube(path, thick * (1 + 0.28 * np.sin(np.arange(len(path)) * 0.7)), "thorn", 6, tint=0.3)
+    for j in range(1, len(path) - 1):
+        out = surface.slope(path[j : j + 1], 5)[0]
+        along = unit(path[j + 1] - path[j - 1])
+        aim = unit(out * rng.uniform(0.2, 1.0) + np.cross(along, out) * rng.uniform(-1, 1))
+        long = rng.uniform(*size)
+        tip = path[j] + aim * long - along * long * 0.4
+        shape.tube([path[j], (path[j] + tip) / 2 + along * 0.002, tip], np.array([0.8, 0.41, 0.05]) * thick, "thorn", 4, tint=0.8, shade=(0.8, 1.2))
+    return shape
+
+
+def fang(size):
+    shape = Shape()
+    shape.tube([[0, 0, 0.0], [size * 0.12, 0, -size * 0.5], [-size * 0.05, 0, -size]], [size * 0.13, size * 0.11, 0.0006], "fungus", 7, tint=0.95, shade=(0.85, 1.1))
+    return shape

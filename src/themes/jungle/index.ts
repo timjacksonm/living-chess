@@ -51,6 +51,7 @@ export async function createJungle(
       influence.stamp(x, z, radius, Math.min(1, 0.45 + weight * 0.5));
       influence.splash(x, z, weight);
     },
+    bleed: influence.bleed,
     update: (dt) => {
       influence.update(renderer, dt);
       canopy.update(influence.time.value);

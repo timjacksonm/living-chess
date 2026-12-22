@@ -12,6 +12,7 @@ interface Joint {
   at: THREE.Vector3;
   turn: THREE.Quaternion;
   swing: THREE.Quaternion;
+  kept: THREE.Quaternion;
 }
 
 export interface Rig {
@@ -21,9 +22,10 @@ export interface Rig {
   place: (name: string, at: THREE.Vector3) => void;
   bend: (name: string, pitch: number, yaw?: number, roll?: number) => void;
   stretch: (name: string, x: number, y: number, z: number) => void;
-  aim: (name: string, from: THREE.Vector3, to: THREE.Vector3) => void;
+  aim: (name: string, from: THREE.Vector3, to: THREE.Vector3, body?: THREE.Quaternion) => void;
   hold: (name: string, turn: THREE.Quaternion) => void;
-  settle: () => void;
+  keep: () => void;
+  settle: (share?: number) => void;
 }
 
 export function createRig(bones: readonly THREE.Bone[]): Rig {
@@ -42,6 +44,7 @@ export function createRig(bones: readonly THREE.Bone[]): Rig {
       at: new THREE.Vector3(),
       turn: new THREE.Quaternion(),
       swing: new THREE.Quaternion(),
+      kept: new THREE.Quaternion(),
     });
   }
   const find = (name: string): Joint => {
@@ -104,13 +107,20 @@ export function createRig(bones: readonly THREE.Bone[]): Rig {
     stretch: (name, x, y, z) => {
       find(name).bone.scale.set(x, y, z);
     },
-    aim: (name, from, to) => {
-      first.setFromUnitVectors(a.copy(from).normalize(), b.copy(to).normalize());
+    aim: (name, from, to, body) => {
+      a.copy(from).normalize();
+      if (body) a.applyQuaternion(body);
+      first.setFromUnitVectors(a, b.copy(to).normalize());
+      if (body) first.multiply(body);
       hold(name, first);
     },
     hold,
-    settle: () => {
+    keep: () => {
+      for (const joint of joints) joint.kept.copy(joint.swing);
+    },
+    settle: (share = 1) => {
       for (const joint of joints) {
+        if (share < 1) joint.swing.slerp(joint.kept, 1 - share);
         refresh(joint);
         joint.bone.quaternion.copy(joint.swing);
         if (joint.parent < 0) joint.bone.position.copy(joint.at);

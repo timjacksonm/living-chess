@@ -198,8 +198,26 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
     surface.roughness.assign(
       mix(baked.g, float(0.86), grown).sub(leafy.mul(steep.oneMinus()).mul(0.14)),
     );
-    sheen.assign(green.mul(mossy).mul(0.55));
-    return mix(mix(bare, green, mossy), litterPaint(air, litter.color), leafy);
+    const blood = influence.blood(xz).toVar();
+    const pooled = float(0).toVar();
+    If(blood.greaterThan(0.02), () => {
+      const ragged = mx_noise_float(xz.mul(21))
+        .mul(0.3)
+        .add(mx_noise_float(xz.mul(58)).mul(0.16));
+      const soaked = mix(float(0), moss.height.sub(0.5).mul(-0.5), mossy);
+      pooled.assign(smoothstep(0.24, 0.5, blood.add(ragged.mul(blood.min(1))).add(soaked)));
+    });
+    surface.roughness.assign(
+      mix(surface.roughness, mix(float(0.36), float(0.68), grown), pooled.mul(0.9)),
+    );
+    sheen.assign(green.mul(mossy).mul(0.55).mul(pooled.oneMinus()));
+    const painted = mix(mix(bare, green, mossy), litterPaint(air, litter.color), leafy);
+    const texel = dot(painted, vec3(0.3, 0.55, 0.15))
+      .mul(2.6)
+      .add(0.25)
+      .min(1.3);
+    const red = vec3(0.07, 0.0022, 0.0016).mul(blood.min(1.4).mul(-0.4).add(1.05)).mul(texel);
+    return mix(painted, red, pooled.mul(0.95));
   })();
   material.normalNode = transformNormalToView(normalize(surface.slope));
   material.aoNode = surface.occlusion;
