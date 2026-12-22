@@ -2,7 +2,15 @@ import { createControls } from "./controls.ts";
 import { make, makeScreen, setText } from "./dom.ts";
 import { drawAnimal } from "./drawings.ts";
 import type { HudActions, HudState, Screen, Team } from "./state.ts";
-import { TEAM_NAMES, animalOf, countTaken, statusText, takenText, turnsOf } from "./words.ts";
+import {
+  TEAM_NAMES,
+  animalOf,
+  captionText,
+  countTaken,
+  statusText,
+  takenText,
+  turnsOf,
+} from "./words.ts";
 
 const REST_AFTER = 4000;
 
@@ -92,11 +100,13 @@ function summary(state: HudState): string {
 export function createPlaying(actions: HudActions, say: (text: string) => void): Screen {
   const element = makeScreen("playing", "Game");
   const status = make("p", "status");
+  const caption = make("p", "caption none");
   const losses = [createTaken("pride"), createTaken("outcast")];
   const moveList = createMoveList();
   const controls = createControls(actions, () => moveList.toggle(), say);
   element.append(
     make("div", "losses", ...losses.map((loss) => loss.element)),
+    caption,
     status,
     moveList.element,
     controls.element,
@@ -108,6 +118,9 @@ export function createPlaying(actions: HudActions, say: (text: string) => void):
     update(state: HudState) {
       setText(status, statusText(state));
       status.classList.toggle("thinking", state.thinking);
+      const named = captionText(state);
+      caption.classList.toggle("none", !named);
+      if (named) setText(caption, named);
       element.classList.toggle("check", state.check !== null);
       for (const loss of losses) loss.update(state);
       moveList.update(state);

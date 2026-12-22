@@ -68,6 +68,14 @@ export function takenText(kinds: readonly PieceKind[], team: Team): string {
   return `${TEAM_NAMES[team]} lost ${losses.length > 0 ? losses.join(", ") : "nobody"}`;
 }
 
+export function captionText({ pointed }: HudState): string {
+  if (!pointed) return "";
+  const { kind, team } = pointed;
+  const animal = animalOf(kind, team);
+  const article = kind === "king" || kind === "queen" ? "the" : "a";
+  return `${animal.charAt(0).toUpperCase()}${animal.slice(1)}, ${article} ${kind}`;
+}
+
 function plural(animal: Animal, count: number): string {
   if (count === 1 || animal === "okapi") return animal;
   return animal === "lioness" ? "lionesses" : `${animal}s`;

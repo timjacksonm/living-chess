@@ -1,14 +1,43 @@
 import * as THREE from "three/webgpu";
-import { Fn, Loop, float, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import {
+  Fn,
+  Loop,
+  float,
+  mx_noise_float,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
 import type { Sunlight } from "../../render/shafts.ts";
 import { type JungleAssets, shapeOf } from "./assets.ts";
 
 const EXTENT = 38;
 const SIZE = 1024;
 const TAPS = 72;
+const BEAMS = [
+  [-6.6, 3.1, 0.95, 1],
+  [-5.1, 4.4, 0.4, 0.8],
+  [-7.9, 1.2, 0.35, 0.6],
+  [-1.9, 5.6, 1.25, 1],
+  [-0.2, 6.6, 0.45, 0.75],
+  [2.9, 4.2, 0.55, 0.7],
+  [5.8, 5.3, 1.05, 0.95],
+  [7.3, 3.4, 0.4, 0.7],
+  [-3.4, -1.2, 0.5, 0.45],
+  [1.1, 0.7, 0.7, 0.4],
+  [5.2, -1.9, 0.6, 0.55],
+  [-6.2, -3.9, 0.7, 0.7],
+  [0.4, -5.2, 0.9, 0.7],
+  [6.9, -4.6, 0.5, 0.7],
+] as const;
 
 export interface Canopy {
   sunlight: Sunlight;
+  beams: Sunlight;
   update: (time: number) => void;
 }
 
@@ -22,11 +51,15 @@ export function createCanopy(
   const mask = bake(renderer, assets);
   const near = uniform(new THREE.Vector2());
   const high = uniform(new THREE.Vector2());
-  const sunlight: Sunlight = (point) => {
-    const plane = vec2(
+  const seenFromSun = (point: THREE.Node<"vec3">) =>
+    vec2(
       point.dot(vec3(across.x, across.y, across.z)),
       point.dot(vec3(upward.x, upward.y, upward.z)),
     );
+  const beams: Sunlight = (point) =>
+    texture(mask, seenFromSun(point).div(EXTENT).add(0.5).add(high)).level(float(0)).b;
+  const sunlight: Sunlight = (point) => {
+    const plane = seenFromSun(point);
     const at = plane.div(EXTENT).add(0.5);
     const low = texture(mask, at.add(near)).level(float(0)).r;
     const tall = texture(mask, at.add(high)).level(float(0)).g;
@@ -36,6 +69,7 @@ export function createCanopy(
   };
   return {
     sunlight,
+    beams,
     update: (time) => {
       near.value.set(
         (Math.sin(time * 0.37) * 0.2 + Math.sin(time * 0.93) * 0.07) / EXTENT,
@@ -93,7 +127,20 @@ function bake(renderer: THREE.WebGPURenderer, assets: JungleAssets): THREE.Textu
       return sum.div(TAPS);
     })();
   const blur = new THREE.NodeMaterial();
-  blur.fragmentNode = vec4(softened(low.texture, 0.2), softened(tall.texture, 0.62), 0, 1);
+  const beams = Fn(() => {
+    const plane = uv().sub(0.5).mul(EXTENT).toVar();
+    const ragged = plane.add(
+      vec2(mx_noise_float(plane.mul(1.3)), mx_noise_float(plane.mul(1.3).add(40))).mul(0.3),
+    );
+    const total = float(0).toVar();
+    for (const [x, y, radius, strength] of BEAMS)
+      total.addAssign(
+        smoothstep(radius, radius * 0.25, ragged.sub(vec2(x, y)).length()).mul(strength),
+      );
+    const threads = smoothstep(-0.55, 0.5, mx_noise_float(plane.mul(3.4)));
+    return total.min(1).mul(threads);
+  })();
+  blur.fragmentNode = vec4(softened(low.texture, 0.2), softened(tall.texture, 0.62), beams, 1);
   const mask = new THREE.RenderTarget(SIZE, SIZE, options);
   const quad = new THREE.QuadMesh(blur);
   renderer.setRenderTarget(mask);

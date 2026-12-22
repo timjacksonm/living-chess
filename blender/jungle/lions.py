@@ -105,7 +105,7 @@ def tearful(eye, drop):
     return smooth(1.25, 0.6, near) * smooth(-0.035, -0.02, eye[:, 0])
 
 
-TEAR = [((-0.017, -0.001), 0.0056), ((-0.025, -0.012), 0.0050), ((-0.029, -0.025), 0.0018)]
+TEAR = [((-0.017, -0.001), 0.0062), ((-0.024, -0.010), 0.0060), ((-0.028, -0.022), 0.0040)]
 CREASE = [((-0.028, -0.016), 0.0060), ((-0.035, -0.045), 0.0110), ((-0.034, -0.080), 0.0060)]
 
 
@@ -136,7 +136,7 @@ def coat(p, n, jawed, look):
     over = smooth(0.026, 0.012, np.linalg.norm((eye - (0.004, 0.002, 0.028)) * (0.8, 0.7, 1.4), axis=1))
     cream = white * (1.0, 0.90, 0.70)
     face = mix(face, cream, (under * 0.85 + over * 0.12)[:, None])
-    face = mix(face, back * 0.6, (tearful(eye, CREASE) * 0.32)[:, None])
+    face = mix(face, back * 0.6, (tearful(eye, CREASE) * 0.12)[:, None])
     color = mix(color, face, head[:, None])
 
     dark = srgb("#17100c")
@@ -172,7 +172,8 @@ def coat(p, n, jawed, look):
     color = mix(color, dark, (ear_back * 0.85)[:, None])
     color = mix(color, pale * 0.8, (ear_in * 0.6)[:, None])
     color = mix(color, dark, (spots * 0.8)[:, None])
-    color = mix(color, dark, np.maximum.reduce([rim * 0.95, tear * 0.9, lash * 0.8, split * 0.9, lip_up * 0.92, lip_low * 0.92, corner * 0.85])[:, None])
+    color = mix(color, back * 0.35, (tear * mix(0.85, 0.3, smooth(-0.004, -0.018, eye[:, 2])))[:, None])
+    color = mix(color, dark, np.maximum.reduce([rim * 0.95, lash * 0.8, split * 0.9, lip_up * 0.92, lip_low * 0.92, corner * 0.85])[:, None])
     local_n = n @ head_frame()[1]
     nose = nose * smooth(0.05, 0.4, local_n[:, 0])
     nostril = smooth(0.0105, 0.006, np.linalg.norm((h - (0.376, 0.021, 0.009)) * (0.5, 0.8, 1.2), axis=1))

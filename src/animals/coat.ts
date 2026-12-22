@@ -3,6 +3,7 @@ import {
   Fn,
   attribute,
   bumpMap,
+  cameraPosition,
   cross,
   float,
   floor,
@@ -21,6 +22,7 @@ import {
   positionGeometry,
   positionLocal,
   positionPrevious,
+  positionWorld,
   screenCoordinate,
   smoothstep,
   tangentLocal,
@@ -81,6 +83,8 @@ const shifted = (offset: THREE.Node<"vec3">): THREE.Node<"vec3"> =>
     positionPrevious.addAssign(step);
     return positionLocal.add(step);
   })();
+
+const GLINT = 0.6;
 
 export interface Surroundings {
   leaves: THREE.Texture;
@@ -259,14 +263,28 @@ export function createCoat(
   const milk = vec3(0.17, 0.19, 0.18);
   const iris = mix(pale, milk, blind.mul(0.72)).mul(fibre.mul(0.7).add(0.6));
   const limb = smoothstep(0.68, 0.82, spoke);
-  const pupil = smoothstep(0.27, 0.32, spoke);
+  const slit = vec2(...species.pupil);
+  const pupil = smoothstep(0.92, 1.08, length(flat.div(slit)));
   const seen = mix(mix(vec3(0.004), milk.mul(0.55), blind), iris, pupil);
   const ball = mix(seen, vec3(0.05, 0.03, 0.02), limb);
   eyes.colorNode = mix(vec3(0.03, 0.018, 0.012), ball, smoothstep(0, 0.2, front));
-  eyes.roughnessNode = float(0.25);
+  eyes.roughnessNode = float(0.6);
+  eyes.specularIntensityNode = float(0.3);
+  eyes.aoNode = smoothstep(0.95, 0.5, spoke).mul(smoothstep(0.75, 0.1, flat.y));
   eyes.clearcoatNode = float(1);
   eyes.clearcoatRoughnessNode = float(0.02);
-  eyes.emissiveNode = iris.mul(pupil).mul(limb.oneMinus()).mul(0.05);
+  const viewer = cameraPosition.sub(positionWorld).normalize();
+  const opening = viewer.add(vec3(toSun.x, toSun.y, toSun.z).mul(0.5)).add(vec3(0, 0.8, 0));
+  const glint = smoothstep(
+    0.974,
+    0.995,
+    viewer.add(opening.normalize()).normalize().dot(normalWorld),
+  );
+  eyes.emissiveNode = iris
+    .mul(pupil)
+    .mul(limb.oneMinus())
+    .mul(0.05)
+    .add(vec3(0.75, 0.86, 0.95).mul(glint).mul(blind.mul(-0.6).add(1)).mul(GLINT));
 
   const hard = new THREE.MeshPhysicalNodeMaterial();
   hard.colorNode = changed(ink.rgb.mul(ink.rgb));

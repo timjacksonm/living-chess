@@ -68,6 +68,8 @@ function split(source: THREE.BufferGeometry, keep: (x: number, y: number) => boo
   return part;
 }
 
+const LEAN = 0.6;
+
 function createButterflies(assets: JungleAssets): Life {
   const count = 7;
   const group = new THREE.Group();
@@ -110,6 +112,8 @@ function createButterflies(assets: JungleAssets): Life {
     speed: 0.16 + 0.05 * Math.sin(i * 5.1),
     size: 2.1 + 0.5 * Math.sin(i * 3.3),
     beat: i,
+    bank: 0,
+    course: 0,
     past: new THREE.Vector3(),
     turn: new THREE.Quaternion(),
   }));
@@ -128,20 +132,28 @@ function createButterflies(assets: JungleAssets): Life {
         const gliding = Math.sin(time * 0.6 + flyer.phase * 3) > 0.6;
         spot.set(
           Math.sin(t) * 9.5 + Math.sin(t * 2.7 + 1) * 2.1,
-          1.5 + Math.sin(t * 1.9) * 0.55 + Math.sin(time * 3.1 + flyer.phase) * 0.1,
+          1.5 +
+            Math.sin(t * 1.9) * 0.55 +
+            Math.sin(time * 3.1 + flyer.phase) * 0.1 -
+            Math.sin(flyer.beat) * (gliding ? 0.01 : 0.045),
           4.2 + Math.cos(t * 1.13 + flyer.phase) * 6.2 + Math.sin(t * 3.1) * 1.2,
         );
         travel.copy(spot).sub(flyer.past);
         flyer.past.copy(spot);
-        travel.y *= 0.4;
         if (travel.lengthSq() > 1e-9) {
-          const level = Math.hypot(travel.x, travel.z);
-          ahead.set(Math.atan2(travel.y, level), Math.atan2(-travel.x, -travel.z), 0);
+          const course = Math.atan2(-travel.x, -travel.z);
+          const veer = Math.atan2(Math.sin(course - flyer.course), Math.cos(course - flyer.course));
+          const tilt = THREE.MathUtils.clamp((veer / Math.max(dt, 1e-3)) * LEAN, -0.9, 0.9);
+          flyer.course = course;
+          flyer.bank += (tilt - flyer.bank) * (1 - Math.exp(-dt * 3));
+          ahead.set(gliding ? 0.15 : 0.5, course, flyer.bank + Math.sin(t * 7.3) * 0.25);
           goal.setFromEuler(ahead);
         }
         flyer.turn.slerp(goal, 1 - Math.exp(-dt * 5));
-        flyer.beat += dt * (gliding ? 5 : 19);
-        const lift = 0.35 + Math.sin(flyer.beat) * (gliding ? 0.35 : 0.95);
+        flyer.beat += dt * (gliding ? 4 : 17);
+        const lift = gliding
+          ? 0.5 + Math.sin(flyer.beat) * 0.12
+          : 0.45 + Math.sin(flyer.beat + 0.5 * Math.sin(flyer.beat)) * 1.05;
         matrix.compose(spot, flyer.turn, scale.setScalar(flyer.size));
         trunk.setMatrixAt(i, matrix);
         right.setMatrixAt(i, flap.makeRotationZ(lift).premultiply(matrix));

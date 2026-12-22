@@ -19,12 +19,14 @@ export interface HudState {
   canUndo: boolean;
   canHint: boolean;
   promoting: boolean;
+  pointed: { kind: PieceKind; team: Team } | null;
   pace: Pace;
   muted: boolean;
   saved: boolean;
 }
 
 export interface HudActions {
+  chooseSide(team: Team): void;
   start(choice: { team: Team; level: number }): void;
   resume(): void;
   quit(): void;

@@ -128,10 +128,10 @@
   scrollbar-width: none;
   background: linear-gradient(
     90deg,
-    rgb(var(--night) / 0.86),
-    rgb(var(--night) / 0.78) 30em,
-    rgb(var(--night) / 0.3) 44em,
-    transparent 56em
+    rgb(var(--night) / 0.8),
+    rgb(var(--night) / 0.66) 20em,
+    rgb(var(--night) / 0.2) 32em,
+    transparent 40em
   );
 }
 
@@ -259,6 +259,19 @@
   font-family: var(--serif);
   font-size: 1.25em;
   white-space: nowrap;
+}
+
+.hud .caption {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--foot) + 2.7em);
+  transform: translateX(-50%);
+  color: var(--sand);
+  white-space: nowrap;
+}
+
+.hud .playing > .caption.none {
+  opacity: 0;
 }
 
 .hud .check .status {
@@ -530,6 +543,10 @@
     bottom: calc(var(--foot) + 3em);
   }
 
+  .hud .caption {
+    bottom: calc(var(--foot) + 6.5em);
+  }
+
   .hud .losses {
     bottom: auto;
     top: max(1em, env(safe-area-inset-top));
@@ -546,7 +563,7 @@
 
   .hud .moves {
     top: auto;
-    bottom: calc(var(--foot) + 7.5em);
+    bottom: calc(var(--foot) + 8.2em);
     max-height: 40vh;
   }
 }

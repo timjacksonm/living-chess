@@ -1,37 +1,33 @@
 import * as THREE from "three/webgpu";
 
-export interface Body {
-  x: number;
-  z: number;
-  heading: number;
-  tall: number;
-  reach: number;
-  girth: number;
+export interface Limb {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  thick: number;
 }
+export type Body = readonly Limb[];
 
-const ball = new THREE.Sphere();
-const hit = new THREE.Vector3();
-const PARTS = [-0.75, 0, 0.75];
+const SNUG = 0.35;
+const met = new THREE.Vector3();
 
 export function pickBody(ray: THREE.Ray, bodies: readonly Body[]): number | null {
-  let chosen: number | null = null;
+  let inside: number | null = null;
+  let beside: number | null = null;
   let nearest = Infinity;
+  let closest = 1;
   bodies.forEach((body, i) => {
-    for (const part of PARTS) {
-      const along = part * body.reach;
-      ball.center.set(
-        body.x + Math.cos(body.heading) * along,
-        body.tall * (0.55 + 0.25 * Math.max(0, part)),
-        body.z - Math.sin(body.heading) * along,
-      );
-      ball.radius = body.girth;
-      if (!ray.intersectSphere(ball, hit)) continue;
-      const far = hit.distanceTo(ray.origin);
-      if (far < nearest) {
+    for (const { from, to, thick } of body) {
+      const off = Math.sqrt(Math.max(0, ray.distanceSqToSegment(from, to, met))) / thick;
+      if (off < closest) {
+        closest = off;
+        beside = i;
+      }
+      const far = met.distanceTo(ray.origin);
+      if (off < SNUG && far < nearest) {
         nearest = far;
-        chosen = i;
+        inside = i;
       }
     }
   });
-  return chosen;
+  return inside ?? beside;
 }

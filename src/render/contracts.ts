@@ -11,7 +11,7 @@ export interface BoardView {
   root: THREE.Object3D;
   toSun: THREE.Vector3;
   waterfall: THREE.Vector3;
-  sunlight: Sunlight;
+  beams: Sunlight;
   heightAt: (x: number, z: number) => number;
   setControl: (control: ArrayLike<number>) => void;
   setGlow: (squares: Iterable<number>, prey?: Iterable<number>) => void;

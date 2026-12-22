@@ -5,14 +5,11 @@ import { castlingRoute, lengthOf, routeOf } from "./routes.ts";
 import { knightReach, squareCenter } from "./squares.ts";
 import { type Body, pickBody } from "./pick.ts";
 
-const lion = (x: number, z: number, heading = 0): Body => ({
-  x,
-  z,
-  heading,
-  tall: 1.7,
-  reach: 1,
-  girth: 0.6,
-});
+const lion = (x: number, z: number, heading = 0, thick = 0.6): Body => {
+  const end = (along: number) =>
+    new THREE.Vector3(x + Math.cos(heading) * along, 1, z - Math.sin(heading) * along);
+  return [{ from: end(-1), to: end(1), thick }];
+};
 
 const looking = (from: [number, number, number], at: [number, number, number]) => {
   const origin = new THREE.Vector3(...from);
@@ -31,6 +28,12 @@ describe("picking an animal", () => {
       expect(pickBody(looking([x, 3, 8], [x, 1, 0]), [lion(0, 0)])).toBe(0);
       expect(pickBody(looking([8, 3, x], [0, 1, x]), [lion(0, 0, Math.PI / 2)])).toBe(0);
     }
+  });
+
+  it("gives a near miss of a big one to the small one right behind it", () => {
+    const ray = looking([0, 1.5, 10], [0, 1.5, 0]);
+    expect(pickBody(ray, [lion(0, 3, 0, 0.8), lion(0, 0, 0, 1.2)])).toBe(1);
+    expect(pickBody(ray, [lion(0, 3, 0, 0.8)])).toBe(0);
   });
 
   it("misses the ground beside it", () => {

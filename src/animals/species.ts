@@ -29,7 +29,7 @@ export interface Species {
     stiff: number;
     run: { phase: Record<FootName, number>; stance: number; stride: number; bound: number };
   };
-  bulk: { tall: number; reach: number; girth: number };
+  bulk: { tall: number; girth: number };
   rest: {
     hips: Pair;
     trunk: readonly [number, number, number, number];
@@ -47,6 +47,7 @@ export interface Species {
   tail: { thick: number; lift: number };
   mouth: readonly [number, number, number];
   iris: readonly [Tint, Tint];
+  pupil: Pair;
   ear: { fold: number; flap: number };
   hide: number;
 }
@@ -76,7 +77,7 @@ export const lion: Species = {
     stiff: 0,
     run: { phase: LOPE, stance: 0.36, stride: 2.1, bound: 0.1 },
   },
-  bulk: { tall: 1.36, reach: 0.72, girth: 0.5 },
+  bulk: { tall: 1.36, girth: 0.5 },
   rest: {
     hips: [-0.45, 0.275],
     trunk: [0.98, 0.12, -0.08, -0.26],
@@ -99,6 +100,7 @@ export const lion: Species = {
     [0.62, 0.25, 0.032],
     [0.24, 0.085, 0.012],
   ],
+  pupil: [0.31, 0.31],
 };
 
 export const lioness: Species = { ...lion, scale: 1.13, voice: 1.16 };
@@ -124,7 +126,7 @@ export const mongoose: Species = {
     stiff: 0,
     run: { phase: LOPE, stance: 0.3, stride: 2, bound: 0.26 },
   },
-  bulk: { tall: 1.6, reach: 0.5, girth: 0.42 },
+  bulk: { tall: 1.6, girth: 0.42 },
   rest: {
     hips: [-0.075, 0.345],
     trunk: [1.3, 0.1, 0.02, -0.12],
@@ -147,6 +149,7 @@ export const mongoose: Species = {
     [0.52, 0.2, 0.03],
     [0.2, 0.06, 0.01],
   ],
+  pupil: [0.46, 0.31],
 };
 
 export const meerkat: Species = {
@@ -160,6 +163,7 @@ export const meerkat: Species = {
     [0.07, 0.03, 0.012],
     [0.026, 0.011, 0.005],
   ],
+  pupil: [0.54, 0.4],
 };
 
 export const okapi: Species = {
@@ -183,7 +187,7 @@ export const okapi: Species = {
     stiff: 0,
     run: { phase: LOPE, stance: 0.34, stride: 2.1, bound: 0.08 },
   },
-  bulk: { tall: 1.72, reach: 0.72, girth: 0.42 },
+  bulk: { tall: 1.72, girth: 0.42 },
   rest: null,
   tail: { thick: 0.03, lift: 0 },
   mouth: [0.36, -0.06, 0],
@@ -193,6 +197,7 @@ export const okapi: Species = {
     [0.075, 0.036, 0.018],
     [0.03, 0.015, 0.008],
   ],
+  pupil: [0.66, 0.42],
 };
 
 export const elephant: Species = {
@@ -216,7 +221,7 @@ export const elephant: Species = {
     stiff: 0.75,
     run: { phase: WALK, stance: 0.6, stride: 0.95, bound: 0.012 },
   },
-  bulk: { tall: 1.2, reach: 0.74, girth: 0.5 },
+  bulk: { tall: 1.2, girth: 0.5 },
   rest: null,
   tail: { thick: 0.04, lift: 0 },
   mouth: [0.53, -1.16, 0],
@@ -224,6 +229,7 @@ export const elephant: Species = {
     [0.26, 0.12, 0.035],
     [0.09, 0.04, 0.014],
   ],
+  pupil: [0.33, 0.33],
   ear: { fold: -0.85, flap: 0.16 },
   hide: 1,
 };
@@ -249,7 +255,7 @@ export const mandrill: Species = {
     stiff: 0,
     run: { phase: LOPE, stance: 0.36, stride: 1.9, bound: 0.14 },
   },
-  bulk: { tall: 1.3, reach: 0.6, girth: 0.46 },
+  bulk: { tall: 1.3, girth: 0.46 },
   rest: {
     hips: [-0.2, 0.17],
     trunk: [1.12, 0.12, 0.04, -0.12],
@@ -270,6 +276,7 @@ export const mandrill: Species = {
     [0.42, 0.2, 0.04],
     [0.18, 0.07, 0.015],
   ],
+  pupil: [0.31, 0.31],
   ear: { fold: 0.35, flap: 0 },
   hide: 0.35,
 };

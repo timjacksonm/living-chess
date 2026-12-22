@@ -10,7 +10,9 @@ const canvas = () =>
     getRootNode: () => new EventTarget(),
     ownerDocument: new EventTarget(),
   }) as unknown as HTMLCanvasElement;
-const board = { hull: [new THREE.BoxGeometry(18, 4, 18)] } as unknown as BoardView;
+const board = {
+  hull: [new THREE.BoxGeometry(18, 2, 18, 30, 4, 30).translate(0, -1, 0)],
+} as unknown as BoardView;
 
 function seated(aspect: number) {
   const camera = new THREE.PerspectiveCamera(32, aspect, 0.5, 120);
@@ -61,5 +63,66 @@ describe("the camera", () => {
     view.refit();
     run(3);
     expect(corner()).toBeLessThan(1.02);
+  });
+
+  it("stays where it was told to look when the window finds its size", () => {
+    const { camera, view, run } = seated(1);
+    const cam = new THREE.Vector3(0, 18.4, 29);
+    view.look(cam, new THREE.Vector3(0, -1.7, 0.7));
+    camera.aspect = 1.6;
+    camera.updateProjectionMatrix();
+    view.refit();
+    run(3);
+    expect(camera.position.distanceTo(cam)).toBeLessThan(0.5);
+  });
+
+  it.each([1, -1] as const)(
+    "crosses from king %i the same way, however long it waited",
+    (facing) => {
+      const [soon, ...later] = [0.5, 4, 9, 14, 19, 24, 29, 34, 39].map((idle) => {
+        const { camera, view, run } = seated(1.6);
+        view.sit("title", facing, true);
+        run(idle);
+        view.sit("title", facing === 1 ? -1 : 1);
+        run(1.2);
+        return camera.position;
+      });
+      for (const spot of later) expect(soon!.distanceTo(spot)).toBeLessThan(1.5);
+    },
+  );
+
+  it.each([1, -1] as const)("lands on king %i's seat, wherever it came from", (facing) => {
+    const goal = seated(1.6);
+    goal.view.sit("title", facing, true);
+    for (const idle of [0.5, 4, 9, 14, 19, 24, 29, 34]) {
+      const { camera, view, run } = seated(1.6);
+      view.sit("title", facing === 1 ? -1 : 1, true);
+      run(idle);
+      view.sit("title", facing);
+      run(2.5);
+      expect(camera.position.distanceTo(goal.camera.position)).toBeLessThan(0.1);
+    }
+    for (const turn of [-2, -1, -0.4, 0.4, 1, 2]) {
+      const { camera, view, run } = seated(1.6);
+      const from = new THREE.Vector3(19.4 * Math.sin(turn), 15.4, 19.4 * Math.cos(turn));
+      view.look(from, new THREE.Vector3(0, 0, 1.2));
+      view.sit("title", facing);
+      run(2.5);
+      expect(camera.position.distanceTo(goal.camera.position)).toBeLessThan(0.1);
+    }
+  });
+
+  it("never flips over when it leaves from straight above", () => {
+    const { camera, view } = seated(1.6);
+    view.look(new THREE.Vector3(0, 30, -0.03), new THREE.Vector3());
+    view.sit("chair", 1);
+    const before = camera.quaternion.clone();
+    let most = 0;
+    for (let i = 0; i < 180; i++) {
+      view.update(1 / 60);
+      most = Math.max(most, before.angleTo(camera.quaternion));
+      before.copy(camera.quaternion);
+    }
+    expect(most).toBeLessThan(0.2);
   });
 });

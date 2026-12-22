@@ -25,14 +25,14 @@ import { taau } from "three/addons/tsl/display/TAAUNode.js";
 import { crispen } from "./crispen.ts";
 import { type Shafts, type Sunlight, createShafts } from "./shafts.ts";
 
-const VEIL = 0.4;
+const VEIL = 0.3;
 const normalsFromDepth = null as unknown as THREE.Node;
 
 export interface Stage {
   renderer: THREE.WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
-  compose: (toSun: THREE.Vector3, sunlight: Sunlight) => void;
+  compose: (toSun: THREE.Vector3, beams: Sunlight) => void;
   setPixelRatio: (ratio: number) => void;
   resize: (width: number, height: number) => void;
   render: (time: number) => void;
@@ -60,7 +60,7 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
     renderer,
     scene,
     camera,
-    compose: (toSun, sunlight) => {
+    compose: (toSun, beams) => {
       const scenePass = pass(scene, camera);
       const buffers = mrt({ output, velocity });
       buffers.setBlendMode("velocity", new THREE.BlendMode(THREE.NormalBlending));
@@ -77,9 +77,9 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
       occlusion.useTemporalFiltering = true;
       const contact = mix(float(1), occlusion.getTextureNode().r, 0.9).max(0.36);
 
-      shafts = createShafts(depth, camera, toSun, sunlight, 0.3);
+      shafts = createShafts(depth, camera, toSun, beams, 0.3);
       const open = depth.sample(screenUV).r.greaterThanEqual(1).select(float(1), float(VEIL));
-      const haze = vec3(1, 0.84, 0.58).mul(shafts.glow).mul(open).mul(0.026);
+      const haze = vec3(1, 0.67, 0.31).mul(shafts.glow).mul(open).mul(0.17);
       const lit = color.rgb.mul(contact).add(haze);
 
       const small = rtt(vec4(lit, 1));

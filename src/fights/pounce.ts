@@ -4,8 +4,10 @@ import { between, ease, lerp } from "../animals/blend.ts";
 import { type Clash, type Script, headingTo, over, until, wounded } from "./scene.ts";
 
 const REACH = 2;
-const LANDING = 0.98;
+const LANDING = 1.24;
 const DIVE = -0.35;
+const ASTRIDE = 0.14;
+const GIRTH = 0.18;
 
 export function* pounce(clash: Clash): Script {
   const { hunter, prey, square, board, blood } = clash;
@@ -90,7 +92,7 @@ export function* pounce(clash: Clash): Script {
       hunter.toWorld(0.98 * size, 0.62 * size, sign * 0.17 * size, paw.at);
       spot
         .copy(there)
-        .addScaledVector(side, sign * 0.13 * preyUnit)
+        .addScaledVector(side, sign * ASTRIDE * unit)
         .setY(there.y + 0.42 * preyUnit);
       paw.at.lerp(spot, between(0.5, 1, t));
       paw.weight = between(0, 0.22, t);
@@ -110,6 +112,11 @@ export function* pounce(clash: Clash): Script {
     }
   });
 
+  const clasp = (at: THREE.Vector3, sign: number) => {
+    const rise = (GIRTH * preyUnit) ** 2 - (ASTRIDE * unit) ** 2;
+    at.addScaledVector(side, sign * ASTRIDE * unit);
+    at.y += Math.sqrt(Math.max(0, rise));
+  };
   hunter.plant();
   for (const [name] of hinds) act.paws[name].weight = act.paws[name].curl = 0;
   prey.say("scream");
@@ -130,10 +137,10 @@ export function* pounce(clash: Clash): Script {
     limp.hold("chest", pinned);
     limp.update(dt, 1 - t * 0.35);
     for (const [name, sign] of paws)
-      act.paws[name].at
-        .copy(limp.point(sign < 0 ? "chest" : "mid"))
-        .addScaledVector(side, sign * 0.05 * preyUnit)
-        .add(spot.set(0, 0.2 * preyUnit, 0));
+      clasp(
+        act.paws[name].at.lerpVectors(limp.point("chest"), limp.point("mid"), sign * 0.3),
+        sign,
+      );
     throat.lerpVectors(limp.point("neck"), limp.point("skull"), 0.35);
     act.aim.lerp(throat, 1 - Math.exp(-dt * 16));
     act.reach = between(0.12, 0.85, t);

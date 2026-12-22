@@ -35,7 +35,7 @@ export function createShafts(
   depth: THREE.TextureNode,
   camera: THREE.PerspectiveCamera,
   toSun: THREE.Vector3,
-  sunlight: Sunlight,
+  beams: Sunlight,
   resolutionScale: number,
 ): Shafts {
   const unproject = uniform(camera.projectionMatrixInverse);
@@ -68,9 +68,8 @@ export function createShafts(
       const low = exp(point.y.max(0).mul(-0.13)).mul(smoothstep(-3.5, 0.5, point.y));
       const drift = mx_noise_float(point.mul(0.42).add(vec3(time.mul(0.11), time.mul(-0.03), 0)));
       const haze = edge.mul(low).mul(drift.mul(0.75).add(0.7).max(0.05));
-      const sun = sunlight(point);
       const apart = smoothstep(2, 14, point.sub(eye).length());
-      total.addAssign(sun.pow(4).mul(apart).mul(haze).mul(stride));
+      total.addAssign(beams(point).mul(apart).mul(haze).mul(stride));
     });
     const toward = ray.dot(vec3(toSun.x, toSun.y, toSun.z)).max(0);
     return vec4(total.mul(toward.pow(3).mul(1.4).add(0.55)), 0, 0, 1);

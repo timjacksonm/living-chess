@@ -70,6 +70,16 @@ const LIMBS = [
   ["hipR", "toeR", "hips"],
 ] as const;
 
+const TRUNK = [
+  ["hips", 0],
+  ["spine1", 0.33],
+  ["spine2", 0.66],
+] as const;
+const NAPE = [
+  ["neck1", 0.35],
+  ["neck2", 0.7],
+] as const;
+
 interface Point {
   at: THREE.Vector3;
   was: THREE.Vector3;
@@ -156,6 +166,7 @@ export function createLimp(rig: Rig, species: Species, world: World): Limp {
   const rear = new THREE.Quaternion();
   const skull = new THREE.Quaternion();
   const turn = new THREE.Quaternion();
+  const lean = new THREE.Quaternion();
   const frontRest = turnFrom(
     restOf("neck").sub(restOf("chest")),
     restOf("shoulderR").sub(restOf("shoulderL")),
@@ -202,7 +213,25 @@ export function createLimp(rig: Rig, species: Species, world: World): Limp {
   const between = (a: LimpPoint, b: LimpPoint, out: THREE.Vector3) =>
     local2(b, out).sub(local2(a, other));
 
-  const limb = createLimb(rig);
+  const bridge = (
+    from: LimpPoint,
+    to: LimpPoint,
+    spans: readonly (readonly [string, number])[],
+    first: THREE.Quaternion,
+    last: THREE.Quaternion,
+  ) => {
+    for (const [name, share] of spans) rig.hold(name, turn.copy(first).slerp(last, share));
+    const drawn = gap.subVectors(rig.at(POINTS[to][0]), rig.at(POINTS[from][0])).normalize();
+    lean.setFromUnitVectors(drawn, between(from, to, local).normalize());
+    for (const [name, share] of spans)
+      rig.hold(name, turn.copy(first).slerp(last, share).premultiply(lean));
+  };
+
+  const thin = 0.04 * size;
+  const limb = createLimb(rig, (at) => {
+    const { x, y, z } = world.toWorld(at, other);
+    return Math.max(0, (world.heightAt(x, z) - y) / scale + thin);
+  });
   const reachTo = (goal: LimpPoint) => local2(goal, local);
 
   const elbow = new THREE.Vector3(-1, -0.1, 0);
@@ -286,12 +315,9 @@ export function createLimp(rig: Rig, species: Species, world: World): Limp {
       turnFrom(between("skull", "nose", local), between("shoulderL", "shoulderR", gap), skull);
       skull.multiply(skullRest);
       rig.place("hips", local2("hips", local));
-      rig.hold("hips", rear);
-      rig.hold("spine1", turn.copy(rear).slerp(front, 0.33));
-      rig.hold("spine2", turn.copy(rear).slerp(front, 0.66));
+      bridge("hips", "chest", TRUNK, rear, front);
       rig.hold("chest", front);
-      rig.hold("neck1", turn.copy(front).slerp(skull, 0.35));
-      rig.hold("neck2", turn.copy(front).slerp(skull, 0.7));
+      bridge("neck", "skull", NAPE, front, skull);
       rig.hold("head", skull);
       if (gripped) {
         const bone = POINTS[gripped][0];

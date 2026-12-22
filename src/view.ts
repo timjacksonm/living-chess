@@ -13,6 +13,11 @@ const GRAVE = { radius: 9.5, phi: 1.12 };
 const FARTHEST = 48;
 const WIDE = 1.5;
 const NARROWEST = 90;
+const KINGS_FILE = 1;
+const SWAY = { speed: 0.15, pace: 0.16 };
+const LIFT = 0.3;
+const OVERHEAD = 0.05;
+const HALFWAY = 2.8;
 
 export type Seat = "title" | "chair" | "low" | "side" | "above";
 export const SEATS = ["chair", "low", "side", "above"] as const satisfies readonly Seat[];
@@ -20,7 +25,7 @@ const PLACES: Record<
   Seat,
   { cam: readonly [number, number, number]; at: readonly [number, number, number] }
 > = {
-  title: { cam: [8.6, 3.3, 12.4], at: [-1.9, 0.5, 2.6] },
+  title: { cam: [-1.6, 1.5, 2.2], at: [2.4, 1.1, 7] },
   chair: { cam: [0, 15.4, 19.4], at: [0, 0, 1.2] },
   low: { cam: [3.6, 3.4, 13.6], at: [0.4, 0.5, 0] },
   side: { cam: [19, 9.5, 2.4], at: [0, 0, 0] },
@@ -70,18 +75,18 @@ export function createView(
   let gliding = 1;
   let glide = GLIDE;
   let mourning = false;
+  let swung = 0;
   let limit = FARTHEST;
   let fitted = 1;
-  let place: { seat: Seat; facing: 1 | -1 } = { seat: "title", facing: 1 };
+  let place: { seat: Seat; facing: 1 | -1 } | null = null;
   const fit = () => Math.max(1, WIDE / camera.aspect);
   controls.addEventListener("start", () => {
     gliding = 1;
     mourning = false;
     controls.autoRotate = false;
   });
-  controls.autoRotateSpeed = -0.12;
 
-  const look = (cam: THREE.Vector3, at: THREE.Vector3) => {
+  const jump = (cam: THREE.Vector3, at: THREE.Vector3) => {
     gliding = 1;
     mourning = false;
     camera.position.copy(cam);
@@ -89,11 +94,13 @@ export function createView(
     controls.update();
   };
 
-  const depart = (seconds: number) => {
+  const depart = (seconds: number, side = 0) => {
     fromAt.copy(controls.target);
     from.setFromVector3(camera.position.clone().sub(fromAt));
     const turn = to.theta - from.theta;
-    to.theta = from.theta + Math.atan2(Math.sin(turn), Math.cos(turn));
+    const short = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const around = side * short < 0 && Math.abs(short) > HALFWAY ? side * 2 * Math.PI : 0;
+    to.theta = from.theta + short + around;
     glide = seconds;
     gliding = 0;
     mourning = seconds === DRIFT;
@@ -103,26 +110,33 @@ export function createView(
     const { cam, at } = PLACES[seat];
     place = { seat, facing };
     fitted = fit();
-    toAt.set(at[0] * facing, at[1], at[2] * facing);
-    offset.set(cam[0] * facing, cam[1], cam[2] * facing);
-    controls.autoRotate = seat === "title";
-    const back = seat === "title" ? 1 : fitted;
+    const titled = seat === "title";
+    const aside = titled ? KINGS_FILE * (1 - facing) : 0;
+    toAt.set(at[0] * facing + aside, at[1], at[2] * facing);
+    offset.set(cam[0] * facing + aside, cam[1], cam[2] * facing);
+    const roomy = THREE.MathUtils.clamp((camera.aspect - 0.5) / 0.6, 0, 1);
+    if (titled) toAt.x = THREE.MathUtils.lerp(KINGS_FILE, toAt.x, roomy);
+    controls.autoRotate = titled;
+    const back = titled ? 1 : fitted;
     limit = Math.min(NARROWEST, FARTHEST * back);
     controls.maxDistance = Math.max(limit, camera.position.distanceTo(controls.target));
     offset.sub(toAt).multiplyScalar(back).clampLength(0, NARROWEST).add(toAt);
     if (now) {
-      look(offset.clone(), toAt.clone());
+      jump(offset.clone(), toAt.clone());
       return;
     }
     to.setFromVector3(offset.sub(toAt));
-    depart(GLIDE);
+    depart(GLIDE, titled ? facing : 0);
   };
 
   return {
-    look,
+    look: (cam, at) => {
+      place = null;
+      jump(cam, at);
+    },
     sit,
     refit: () => {
-      if (place.seat !== "title" && Math.abs(fit() - fitted) > 0.01) sit(place.seat, place.facing);
+      if (place && Math.abs(fit() - fitted) > 0.01) sit(place.seat, place.facing);
     },
     mourn: (x, z) => {
       toAt.set(x, 0.6, z);
@@ -136,9 +150,11 @@ export function createView(
       if (gliding < 1) {
         gliding = Math.min(1, gliding + dt / glide);
         const t = ease(gliding);
+        const steep = THREE.MathUtils.lerp(from.phi, to.phi, t);
+        const rise = Math.sin(t * Math.PI) * LIFT * Math.abs(Math.sin((to.theta - from.theta) / 2));
         orbit.set(
           THREE.MathUtils.lerp(from.radius, to.radius, t),
-          THREE.MathUtils.lerp(from.phi, to.phi, t),
+          Math.max(Math.min(steep, OVERHEAD), steep - rise),
           THREE.MathUtils.lerp(from.theta, to.theta, t),
         );
         controls.target.lerpVectors(fromAt, toAt, t);
@@ -146,6 +162,8 @@ export function createView(
       } else {
         controls.maxDistance = limit;
       }
+      swung = gliding < 1 ? 0 : swung + dt * SWAY.pace;
+      controls.autoRotateSpeed = SWAY.speed * Math.cos(swung);
       controls.update(dt);
       const far = camera.position.distanceTo(controls.target);
       controls.target.lerp(HOME, THREE.MathUtils.smoothstep(far, 20, 34) * 0.08);

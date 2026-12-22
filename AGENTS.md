@@ -109,8 +109,9 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   almost nothing.
 - `VEIL` in `stage.ts` thins the haze in front of anything solid. The shafts belong to the black around the
   board; over the pieces they wash the picture out. Check a change to the light from all four seats.
-- The canopy is never drawn. `canopy.ts` bakes it once into a soft light mask, and `sunlight(point)` reads
-  it for both the ground's light and the visible shafts (`src/render/shafts.ts`).
+- The canopy is never drawn. `canopy.ts` bakes it once into a soft light mask. `sunlight(point)` reads it for
+  the ground's light, and `beams(point)` for the shafts you see (`src/render/shafts.ts`): a hand-placed list
+  (`BEAMS`), because haze that follows every gap in the leaves adds up to a grey wall.
 - Build a closed rock in any winding: `outward` in `board.py` turns every piece's faces out. Only front
   faces are drawn, so an inside-out rock looks like torn paper.
 - `spire` lifts its top edge into the slab wherever `roof` finds a gap, then carves the caves into the neck.
@@ -186,6 +187,9 @@ src/render/blood.ts        flying drops, which stain the board where they land
   the other way round, and a walking body sinks when a leg is too short for its paw.
 - `SkinnedMesh.count` draws the fur as shells of the same skin. A material that offsets a vertex adds the
   same offset to `positionPrevious` (`shifted` in `coat.ts`), or the fur smears as the animal moves.
+- A click or a pointer finds an animal through `outlineOf` (`src/match/outline.ts`) and `pickBody`
+  (`src/board/pick.ts`): lines along the bones, a snug fit first, then the closest near miss. That keeps small
+  pawns pickable beside big pieces. `distanceSqToSegment` can return a tiny negative number, so clamp it.
 - `face(camera, pixels)` picks the number of shells, the share of hair strands and the skin's detail from
   the animal's size on screen. Strands are shuffled at export, so any first part of them covers the
   whole mane. Nothing may assume a full mane.
@@ -212,7 +216,10 @@ src/render/blood.ts        flying drops, which stain the board where they land
   plays every hunter against every prey and checks that nothing jumps, sinks or stays gripped. Most scripts
   build on `createDuel`. `clash.bury()` says whether the jungle takes the body: it leaves a king lying.
 - `drop()` turns an animal into a dead weight for good. `limp.hold` carries it by one point, such as the neck
-  in a lion's jaws.
+  in a lion's jaws. The physics moves points and `pose` turns the spine to follow them (`bridge`), so keep the
+  drawn hips and chest on their points. `pose` still shifts the whole body the last little bit to a grip; a
+  larger shift pushes the legs into the stone.
+- The black void gives an eye nothing to reflect, so `coat.ts` draws a patch of sky (`GLINT`) high on every eye.
 - `hull.ts` measures how far the slab reaches in every direction, and `view.ts` keeps the camera outside it.
 
 ## Sound

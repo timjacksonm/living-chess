@@ -50,7 +50,7 @@ export async function createJungle(
     root,
     toSun: influence.sun,
     waterfall: middleOf(shapeOf(assets, "cascade")),
-    sunlight: canopy.sunlight,
+    beams: canopy.beams,
     heightAt: assets.heightAt,
     thicket: undergrowth.thicket,
     leaves: assets.maps.leaf_albedo,

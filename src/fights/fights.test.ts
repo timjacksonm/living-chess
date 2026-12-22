@@ -7,6 +7,24 @@ import { type Noise, VOICES } from "../sound/noises.ts";
 import { fight } from "./index.ts";
 import { type Script, buried } from "./scene.ts";
 
+const JOINTS = [
+  "hips",
+  "chest",
+  "head",
+  "tibia_L",
+  "tibia_R",
+  "foot_L",
+  "foot_R",
+  "toes_L",
+  "toes_R",
+  "forearm_L",
+  "forearm_R",
+  "hand_L",
+  "hand_R",
+  "fingers_L",
+  "fingers_R",
+];
+const LIMP = 0.3;
 const kinds = Object.keys(KINDS) as Kind[];
 const pairs = kinds.flatMap((hunter) => kinds.map((prey) => [hunter, prey] as const));
 
@@ -38,6 +56,10 @@ function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}
   let quickest = 0;
   let jolt = 0;
   let bow = 0;
+  let down = 0;
+  let buriedBy = 0;
+  let astray = 0;
+  const joint = new THREE.Vector3();
   script.next();
   while (seconds < 40) {
     seconds += dt;
@@ -54,10 +76,19 @@ function fought(hunterKind: Kind, preyKind: Kind, { taken = true, dt = DT } = {}
     body.copy(prey.beast.limp.point("hips"));
     if (!Number.isNaN(lying.x)) jolt = Math.max(jolt, body.distanceTo(lying) / dt);
     lying.copy(body);
+    down += dt;
+    if (down < LIMP) continue;
+    prey.group.updateMatrixWorld(true);
+    for (const name of JOINTS) {
+      prey.bones.get(name)!.getWorldPosition(joint);
+      joint.y += prey.beast.act.sink;
+      buriedBy = Math.max(buriedBy, bumpy(joint.x, joint.z) - joint.y);
+      if (name === "hips") astray = Math.max(astray, joint.distanceTo(body));
+    }
   }
   bury();
   const rest = hunter.beast.spot(new THREE.Vector3());
-  return { hunter, prey, seconds, lowest, quickest, jolt, bow, rest, square };
+  return { hunter, prey, seconds, lowest, quickest, jolt, bow, rest, square, buriedBy, astray };
 }
 
 const SMALL = new Set<Kind>(["meerkat", "mongoose"]);
@@ -77,6 +108,13 @@ describe("a fight", () => {
     expect(jolt).toBeLessThan(14);
     expect(Object.values(hunter.beast.act.paws).every((paw) => paw.weight === 0)).toBe(true);
     expect(hunter.beast.act.air).toBe(0);
+  });
+
+  it.each(pairs)("between the %s and the %s leaves a whole body on the ground", (one, other) => {
+    const { prey, buriedBy, astray } = fought(one, other);
+    const long = prey.beast.species.size * prey.beast.species.scale;
+    expect(buriedBy / long).toBeLessThan(0.14);
+    expect(astray / long).toBeLessThan(0.32);
   });
 
   it.each(pairs)("between the %s and the %s can be heard", (one, other) => {

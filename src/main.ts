@@ -44,16 +44,18 @@ const { stage, board, sound, cast } = await load().catch((reason: unknown) => {
   veil.classList.add("failed");
   throw reason;
 });
-stage.compose(board.toSun, board.sunlight);
+stage.compose(board.toSun, board.beams);
 
 const query = new URLSearchParams(window.location.search);
 const vector = (name: string) => {
   const parts = query.get(name)?.split(",").map(Number);
   return parts?.length === 3 ? new THREE.Vector3(...parts) : null;
 };
+stage.resize(window.innerWidth, window.innerHeight);
 const view = createView(stage.camera, canvas, board);
 let saved = loadGame();
 let seat = 0;
+let pointing: { clientX: number; clientY: number } | null = null;
 const facing = () => (habits.team === "pride" ? 1 : -1);
 view.sit("title", facing(), true);
 const [cam, at] = [vector("cam"), vector("at")];
@@ -74,9 +76,16 @@ const settle = (wanted: number) => {
 const adopt = (team: Team, level: number) => {
   Object.assign(habits, { team, level });
   keepHabits(habits);
+  pointing = null;
   settle(0);
 };
 const hud = createHud(document.body, {
+  chooseSide: (team) => {
+    habits.team = team;
+    keepHabits(habits);
+    view.sit("title", facing());
+    match.greet(team);
+  },
   start: (choice) => {
     adopt(choice.team, choice.level);
     match.start(choice);
@@ -87,6 +96,7 @@ const hud = createHud(document.body, {
     match.resume(saved);
   },
   quit: () => {
+    pointing = null;
     match.quit();
     view.sit("title", facing());
   },
@@ -123,26 +133,38 @@ const touched = new THREE.Vector3();
 const gaze = new THREE.Vector3();
 const pressed = new THREE.Vector2();
 
-const touch = (event: PointerEvent): number | null => {
-  pointer.set(
-    (event.clientX / window.innerWidth) * 2 - 1,
-    1 - (event.clientY / window.innerHeight) * 2,
-  );
+const touch = ({ clientX, clientY }: { clientX: number; clientY: number }): number | null => {
+  pointer.set((clientX / window.innerWidth) * 2 - 1, 1 - (clientY / window.innerHeight) * 2);
   ray.setFromCamera(pointer, stage.camera);
   return ray.ray.intersectPlane(floor, touched) ? squareAt(touched.x, touched.z) : null;
 };
 
+const nameUnder = (at: typeof pointing) => {
+  const square = at && touch(at);
+  match.point(at && ray.ray, square);
+};
+
+const hovering = (event: PointerEvent) =>
+  event.pointerType !== "touch" && event.buttons === 0 ? event : null;
+
 canvas.addEventListener("pointermove", (event) => {
   touch(event);
   match.notice(ray.ray.intersectPlane(floor, touched) && gaze.copy(touched).setY(0.7));
+  pointing = hovering(event);
 });
-canvas.addEventListener("pointerleave", () => {
+canvas.addEventListener("pointerleave", (event) => {
   match.notice(null);
+  if (event.pointerType === "touch") return;
+  pointing = null;
+  nameUnder(null);
 });
 canvas.addEventListener("pointerdown", (event) => {
   pressed.set(event.clientX, event.clientY);
+  pointing = null;
+  nameUnder(event);
 });
 canvas.addEventListener("pointerup", (event) => {
+  pointing = hovering(event);
   if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6) return;
   const square = touch(event);
   if (square !== null) board.step(touched.x, touched.z, 0.2, 1);
@@ -169,6 +191,7 @@ await stage.renderer.setAnimationLoop((now) => {
   sound.listen(stage.camera);
   board.update(dt);
   match.update(dt, stage.camera, stage.renderer.domElement.height);
+  if (pointing) nameUnder(pointing);
   stage.render(timer.getElapsed());
   drawn += 1;
   frames += 1;

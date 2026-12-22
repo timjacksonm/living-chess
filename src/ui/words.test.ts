@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import type { HudState } from "./state.ts";
-import { countTaken, resultText, statusText, takenText, turnsOf } from "./words.ts";
+import type { PieceKind } from "../chess/rules.ts";
+import type { HudState, Team } from "./state.ts";
+import { captionText, countTaken, resultText, statusText, takenText, turnsOf } from "./words.ts";
 
 const playing: HudState = {
   phase: "playing",
@@ -16,6 +17,7 @@ const playing: HudState = {
   canUndo: false,
   canHint: true,
   promoting: false,
+  pointed: null,
   pace: "calm",
   muted: false,
   saved: false,
@@ -35,6 +37,16 @@ test("the status says whose turn it is and stays quiet while animals move", () =
 test("check is announced to either side", () => {
   expect(statusText({ ...playing, check: "you" })).toBe("Check. Your move");
   expect(statusText({ ...playing, turn: "rival", busy: true, check: "rival" })).toBe("Check");
+});
+
+test("the caption says which piece an animal is", () => {
+  const caption = (kind: PieceKind, team: Team = "pride") =>
+    captionText({ ...playing, pointed: { kind, team } });
+  expect(captionText(playing)).toBe("");
+  expect(caption("bishop")).toBe("Mandrill, a bishop");
+  expect(caption("king", "outcast")).toBe("Lion, the king");
+  expect(caption("pawn")).toBe("Meerkat, a pawn");
+  expect(caption("pawn", "outcast")).toBe("Mongoose, a pawn");
 });
 
 test("the result names the winning side, whoever played it", () => {

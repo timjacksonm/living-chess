@@ -164,7 +164,9 @@ export type Limb = (
   knee: THREE.Vector3,
 ) => void;
 
-export function createLimb(rig: Rig): Limb {
+const RISE = 9;
+
+export function createLimb(rig: Rig, sunk?: (at: THREE.Vector3) => number): Limb {
   const root = new THREE.Vector3();
   const wrist = new THREE.Vector3();
   const gap = new THREE.Vector3();
@@ -173,19 +175,26 @@ export function createLimb(rig: Rig): Limb {
   return (upper, lower, end, tip, goal, body, knee) => {
     root.copy(rig.at(upper));
     wrist.subVectors(rig.rest(end), rig.rest(tip)).applyQuaternion(body).add(goal);
-    const joint = bendLimb(
-      root,
-      wrist,
-      rig.rest(upper).distanceTo(rig.rest(lower)),
-      rig.rest(lower).distanceTo(rig.rest(end)),
-      other.copy(knee).applyQuaternion(body),
-    );
+    wrist.y += sunk?.(wrist) ?? 0;
+    const thigh = rig.rest(upper).distanceTo(rig.rest(lower));
+    const shin = rig.rest(lower).distanceTo(rig.rest(end));
+    other.copy(knee).applyQuaternion(body);
+    let joint = bendLimb(root, wrist, thigh, shin, other);
+    const deep = sunk?.(joint) ?? 0;
+    if (deep > 0) {
+      other.y += (deep / thigh) * RISE;
+      joint = bendLimb(root, wrist, thigh, shin, other);
+    }
     gap.subVectors(joint, root);
     rig.aim(upper, other.subVectors(rig.rest(lower), rig.rest(upper)), gap, body);
     gap.subVectors(wrist, rig.at(lower));
     rig.aim(lower, other.subVectors(rig.rest(end), rig.rest(lower)), gap, body);
     turn.copy(rig.turnOf(lower)).slerp(body, 0.4);
     rig.hold(end, turn);
+    if (sunk) {
+      gap.subVectors(goal, rig.at(end));
+      rig.aim(end, other.subVectors(rig.rest(tip), rig.rest(end)), gap, turn);
+    }
     rig.hold(tip, turn);
   };
 }

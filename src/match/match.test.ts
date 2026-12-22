@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Beast } from "../animals/beast.ts";
 import { DT } from "../animals/testing.ts";
 import { squareCenter } from "../board/squares.ts";
@@ -194,6 +194,67 @@ describe("a match", () => {
     stage.match.press(NOWHERE, squareOf("d1"));
     stage.match.press(NOWHERE, squareOf("d2"));
     expect(stage.match.state().moves).toEqual(["Qd2"]);
+  });
+
+  it("names the animal under the pointer, then the one picked up, but not while they move", () => {
+    const stage = theatre(QUEEN_TAKES);
+    const { match } = stage;
+    const pointed = () => match.state().pointed;
+    expect(pointed()).toBeNull();
+    match.point(NOWHERE, squareOf("d5"));
+    expect(pointed()).toMatchObject({ team: "outcast" });
+    match.press(NOWHERE, squareOf("d1"));
+    expect(pointed()).toMatchObject({ team: "outcast" });
+    match.point(null, null);
+    expect(pointed()).toEqual({ kind: "queen", team: "pride" });
+    match.press(NOWHERE, squareOf("d5"));
+    stage.run(0.2);
+    expect(pointed()).toBeNull();
+  });
+
+  it("knows an animal by its head, from the player's seat", () => {
+    const { match } = theatre("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    const seat = new THREE.Vector3(0, 15.4, 19.4);
+    for (const { beast } of match.actors()) beast.animal.group.updateMatrixWorld(true);
+    const mine = match.actors().filter(({ side }) => side === "white");
+    const missed = mine.filter(({ kind, beast }) => {
+      const head = new THREE.Vector3().setFromMatrixPosition(
+        beast.animal.bones.get("head")!.matrixWorld,
+      );
+      match.point(new THREE.Ray(seat, head.sub(seat).normalize()), null);
+      return match.state().pointed?.kind !== kind;
+    });
+    expect(missed).toEqual([]);
+  });
+
+  it("forgets what was pointed at when a new game opens", () => {
+    const { match } = theatre(QUEEN_TAKES);
+    match.point(NOWHERE, squareOf("d5"));
+    match.quit();
+    match.start({ team: "pride", level: 1 });
+    expect(match.state().pointed).toBeNull();
+  });
+
+  it.each(["calm", "swift"] as const)("greets on the title in its own time, at %s", (pace) => {
+    const { match, run } = theatre(QUEEN_TAKES, { pace });
+    match.quit();
+    const king = match.actors().find(({ kind, side }) => kind === "king" && side === "black")!;
+    const roar = vi.spyOn(king.beast, "roar");
+    match.greet("outcast");
+    run(1.3);
+    expect(roar).not.toHaveBeenCalled();
+    run(0.4);
+    expect(roar).toHaveBeenCalledOnce();
+  });
+
+  it("drops the greeting when the game begins", () => {
+    const { match, run } = theatre(QUEEN_TAKES);
+    match.quit();
+    const roars = match.actors().map(({ beast }) => vi.spyOn(beast, "roar"));
+    match.greet("pride");
+    match.start({ team: "pride", level: 1 });
+    run(2);
+    for (const roar of roars) expect(roar).not.toHaveBeenCalled();
   });
 
   it("drops a promotion the player thinks better of", () => {

@@ -32,6 +32,7 @@ function makeChoices<T extends string | number>(
   group: string,
   legend: string,
   choices: readonly Choice<T>[],
+  chosen: (value: T) => void = () => undefined,
 ) {
   const inputs = new Map<T, HTMLInputElement>();
   const element = make("fieldset", `choices ${group}`, make("legend", "", legend));
@@ -40,6 +41,9 @@ function makeChoices<T extends string | number>(
     input.type = "radio";
     input.name = `hud-${group}`;
     input.value = String(value);
+    input.addEventListener("change", () => {
+      chosen(value);
+    });
     inputs.set(value, input);
     element.append(
       make("label", "choice", input, make("span", "name", name), " ", make("span", "line", line)),
@@ -57,7 +61,9 @@ function makeChoices<T extends string | number>(
 
 export function createTitle(actions: HudActions): Screen {
   const element = makeScreen("title", "Start");
-  const sides = makeChoices("side", "Your side", SIDES);
+  const sides = makeChoices("side", "Your side", SIDES, (team) => {
+    actions.chooseSide(team);
+  });
   const rivals = makeChoices("rival", "Your rival", RIVALS);
   const start = makeButton(
     "primary",

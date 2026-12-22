@@ -22,7 +22,7 @@ export interface Stagecraft {
 
 const STALK = 3.6;
 const VIGIL = 2.1;
-const haste = (long: number) => Math.min(3, Math.max(1, 1 + (long - 2) / 2.4));
+export const haste = (long: number) => Math.min(3, Math.max(1, 1 + (long - 2) / 2.4));
 
 function* travel(beast: Beast, route: readonly Spot[], facing: number): Script {
   const goal = route.at(-1);
