@@ -22,6 +22,7 @@ import {
   positionGeometry,
   positionLocal,
   positionPrevious,
+  positionViewDirection,
   positionWorld,
   screenCoordinate,
   smoothstep,
@@ -46,6 +47,7 @@ export interface Wear {
   thicken: number;
   stains: readonly [THREE.Vector4, THREE.Vector4];
   overgrown: number;
+  lit: number;
 }
 
 const worn = new WeakMap<THREE.Object3D, Wear>();
@@ -85,6 +87,7 @@ const shifted = (offset: THREE.Node<"vec3">): THREE.Node<"vec3"> =>
   })();
 
 const GLINT = 0.6;
+const HALO = [1, 0.6, 0.2] as const;
 
 export interface Surroundings {
   leaves: THREE.Texture;
@@ -101,6 +104,11 @@ export function createCoat(
   const layers = ownNumber(LAYERS, (wear) => wear.layers);
   const thicken = ownNumber(1, (wear) => wear.thicken);
   const overgrown = ownNumber(0, (wear) => wear.overgrown);
+  const lit = ownNumber(0, (wear) => wear.lit);
+  const edge = normalView.dot(positionViewDirection).clamp(0, 1).oneMinus();
+  const halo = vec3(...HALO)
+    .mul(edge.pow(3).mul(0.3))
+    .mul(lit);
   const stains = [ownStain(0), ownStain(1)];
   const { size } = species;
   const spot = varying(uniform(model.frame).mul(vec4(positionGeometry, 1)).xyz);
@@ -159,6 +167,7 @@ export function createCoat(
   skin.specularIntensityNode = mix(float(0.4), float(1), bare);
   skin.clearcoatNode = smoothstep(0.55, 0.95, bare).mul(0.08 * (1 - species.hide));
   skin.clearcoatRoughnessNode = float(0.35);
+  skin.emissiveNode = halo;
   Object.assign(skin, { receivedShadowNode: furShade });
 
   const fur = new THREE.MeshPhysicalNodeMaterial();
@@ -217,6 +226,7 @@ export function createCoat(
   fur.specularIntensityNode = float(0.4);
   fur.sheenNode = albedo.rgb.mul(0.35).mul(bloody.oneMinus());
   fur.sheenRoughnessNode = float(0.5);
+  fur.emissiveNode = halo.mul(height);
   Object.assign(fur, { receivedShadowNode: furShade });
 
   const strand = (ink: THREE.Node<"vec4">, gloss: number) => {
@@ -242,6 +252,9 @@ export function createCoat(
     material.normalNode = normalView;
     material.roughnessNode = float(gloss);
     material.specularIntensityNode = float(0.12);
+    material.emissiveNode = vec3(...HALO)
+      .mul(along.mul(0.16))
+      .mul(lit);
     return material;
   };
   const ink = attribute<"vec4">("color", "vec4");
@@ -289,6 +302,7 @@ export function createCoat(
   const hard = new THREE.MeshPhysicalNodeMaterial();
   hard.colorNode = changed(ink.rgb.mul(ink.rgb));
   hard.roughnessNode = float(0.3);
+  hard.emissiveNode = halo;
   hard.clearcoatNode = float(0.4);
   hard.clearcoatRoughnessNode = float(0.15);
 

@@ -36,7 +36,7 @@ const PLACES: Record<
   { cam: readonly [number, number, number]; at: readonly [number, number, number] }
 > = {
   title: { cam: [-1.6, 1.5, 2.2], at: [2.4, 1.1, 7] },
-  chair: { cam: [0, 15.4, 19.4], at: [0, 0, 1.2] },
+  chair: { cam: [0, 23, 15], at: [0, 0, 0.1] },
   low: { cam: [3.6, 3.4, 13.6], at: [0.4, 0.5, 0] },
   side: { cam: [19, 9.5, 2.4], at: [0, 0, 0] },
   above: { cam: [0, 34, 1.4], at: [0, 0, 0] },

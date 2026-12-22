@@ -33,11 +33,13 @@ export interface Influence {
   glow: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   glowSoft: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   prey: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
+  chosen: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   press: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   blood: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   ripple: (xz: THREE.Node<"vec2">) => THREE.Node<"vec2">;
   setControl: (control: ArrayLike<number>) => void;
   setGlow: (squares: Iterable<number>, prey?: Iterable<number>) => void;
+  setChosen: (squares: Iterable<number>) => void;
   isGlowing: () => boolean;
   stamp: (x: number, z: number, radius: number, depth: number) => void;
   bleed: (x: number, z: number, radius: number, depth: number) => void;
@@ -51,6 +53,7 @@ export function createInfluence(sun: THREE.Vector3): Influence {
   const control = new Float32Array(64);
   const glowing = new Float32Array(64);
   const hunted = new Float32Array(64);
+  const picked = new Float32Array(64);
   for (let i = 0; i < 64; i++) {
     const row = Math.floor(i / 8);
     control[i] = 1 - row / 3.5;
@@ -109,6 +112,7 @@ export function createInfluence(sun: THREE.Vector3): Influence {
   const fieldUv = (xz: THREE.Node<"vec2">) => xz.div(SPAN).add(0.5);
   const squareUv = (xz: THREE.Node<"vec2">) => xz.div(SQUARE * 8).add(0.5);
   const cellAt = (xz: THREE.Node<"vec2">) => ivec2(squareUv(xz).mul(8).floor().clamp(0, 7));
+  const within = (xz: THREE.Node<"vec2">) => smoothstep(8.02, 7.98, max(xz.x.abs(), xz.y.abs()));
 
   return {
     time,
@@ -121,12 +125,10 @@ export function createInfluence(sun: THREE.Vector3): Influence {
         .add(mx_noise_float(xz.mul(3.1)).mul(0.25));
       return smoothstep(-0.35, 0.45, value.add(ragged));
     },
-    glow: (xz) => {
-      const inside = smoothstep(8.02, 7.98, max(xz.x.abs(), xz.y.abs()));
-      return textureLoad(squareMap, cellAt(xz)).g.mul(inside);
-    },
+    glow: (xz) => textureLoad(squareMap, cellAt(xz)).g.mul(within(xz)),
     glowSoft: (xz) => texture(squareMap, squareUv(xz)).g,
     prey: (xz) => textureLoad(squareMap, cellAt(xz)).b,
+    chosen: (xz) => textureLoad(squareMap, cellAt(xz)).a.mul(within(xz)),
     press: (xz) => {
       const spot = fieldUv(xz);
       return current.sample(vec2(spot.x, spot.y)).level(float(0)).r;
@@ -159,6 +161,10 @@ export function createInfluence(sun: THREE.Vector3): Influence {
       }
       for (const square of prey) hunted[square] = 1;
     },
+    setChosen: (chosen) => {
+      picked.fill(0);
+      for (const square of chosen) picked[square] = 1;
+    },
     isGlowing: () => brightest > 0.01,
     stamp: (x, z, radius, depth) => {
       if (stampCount >= STAMPS) return;
@@ -176,6 +182,7 @@ export function createInfluence(sun: THREE.Vector3): Influence {
       time.value += dt;
       const settle = 1 - Math.exp(-dt * 0.35);
       const flare = 1 - Math.exp(-dt * 6);
+      const quick = 1 - Math.exp(-dt * 16);
       brightest = 0;
       for (let i = 0; i < 64; i++) {
         const base = i * 4;
@@ -183,6 +190,8 @@ export function createInfluence(sun: THREE.Vector3): Influence {
         squares[base + 1] =
           (squares[base + 1] ?? 0) + ((glowing[i] ?? 0) - (squares[base + 1] ?? 0)) * flare;
         squares[base + 2] = hunted[i] ?? 0;
+        squares[base + 3] =
+          (squares[base + 3] ?? 0) + ((picked[i] ?? 0) - (squares[base + 3] ?? 0)) * quick;
         brightest = Math.max(brightest, squares[base + 1] ?? 0);
       }
       squareMap.needsUpdate = true;

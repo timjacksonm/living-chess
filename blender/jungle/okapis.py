@@ -19,9 +19,12 @@ LOOKS = {
         "back": "#34150d",
         "stripe": "#e9dcc4",
         "sock": "#ddccb0",
-        "face": "#b9a184",
-        "crown": "#552714",
-        "muzzle": "#241812",
+        "face": "#aa9882",
+        "cheek": "#d8c8ae",
+        "crown": "#4a2012",
+        "muzzle": "#1d1412",
+        "hollow": "#7a3a24",
+        "rim": "#120b09",
         "band": "#2a1510",
         "scarred": False,
         "whiskers": 0.3,
@@ -33,12 +36,15 @@ LOOKS = {
         "back": "#17100e",
         "stripe": "#8f826d",
         "sock": "#74685a",
-        "face": "#5d4f42",
-        "crown": "#221612",
-        "muzzle": "#0e0a08",
+        "face": "#5f574f",
+        "cheek": "#857b70",
+        "crown": "#1f1411",
+        "muzzle": "#0c0807",
+        "hollow": "#3a211b",
+        "rim": "#080505",
         "band": "#0d0908",
         "scarred": True,
-        "dull": 0.8,
+        "dull": 0.12,
         "whiskers": 0.3,
     },
 }
@@ -67,7 +73,7 @@ def flow(p):
 
 def ear_part(h):
     local = (h - EAR_MIDDLE) @ EAR_TURN
-    return smooth(1.35, 1.1, np.linalg.norm(local / (0.032, 0.061, 0.097), axis=1)) * smooth(-0.082, -0.050, local[:, 2])
+    return smooth(1.35, 1.1, np.linalg.norm(local / (0.034, 0.070, 0.115), axis=1)) * smooth(-0.098, -0.060, local[:, 2])
 
 
 def bars(p, seed):
@@ -86,7 +92,7 @@ def bars(p, seed):
 def paint(p, n, jawed, look):
     h, j = in_head(okapi, p), in_jaw(okapi, p)
     broad, fine = noise(p, 5.0, look["seed"], 3), noise(p, 150.0, look["seed"] + 5, 2)
-    tone = {k: srgb(look[k]) for k in ("coat", "back", "stripe", "sock", "face", "crown", "muzzle", "band")}
+    tone = {k: srgb(look[k]) for k in ("coat", "back", "stripe", "sock", "face", "cheek", "crown", "muzzle", "band", "hollow", "rim")}
     local = n @ head_frame()[1]
     head = np.maximum(smooth(0.0, 0.05, h[:, 0]) * smooth(1.25, 1.32, p[:, 2]), jawed)
     ear = ear_part(h)
@@ -113,23 +119,28 @@ def paint(p, n, jawed, look):
     face = painted(
         tone["face"] * np.ones((len(p), 1)),
         (tone["crown"], crown),
+        (tone["cheek"], smooth(0.19, 0.05, h[:, 0] + 0.02 * broad) * smooth(0.020, -0.040, h[:, 2]) * 0.9),
         (tone["crown"], smooth(0.10, 0.02, h[:, 0]) * smooth(-0.05, 0.02, h[:, 2]) * 0.8),
-        (tone["muzzle"], smooth(0.235, 0.315, h[:, 0] + 0.10 * h[:, 2] + 0.006 * broad) * 0.94),
-        (tone["muzzle"], smooth(0.255, 0.32, j[:, 0]) * jawed * 0.9),
+        (tone["muzzle"], smooth(0.12, 0.27, h[:, 0] - 0.35 * h[:, 2] + 0.02 * broad) * 0.45),
+        (tone["crown"], smooth(0.35, 0.85, local[:, 2]) * smooth(0.034, 0.012, h[:, 1]) * smooth(0.10, 0.17, h[:, 0]) * 0.85),
+        (tone["muzzle"], smooth(0.250, 0.318, h[:, 0] - 0.30 * h[:, 2] + 0.007 * broad) * 0.96),
+        (tone["muzzle"], smooth(0.175, 0.262, j[:, 0] - 0.55 * (j[:, 2] + 0.085) + 0.007 * broad) * jawed * 0.95),
         (tone["muzzle"], smooth(2.2 * EYE_RADIUS, 1.4 * EYE_RADIUS, reach) * 0.7),
     )
     color = mix(color, face, head[:, None])
-    knob = smooth(0.082, 0.096, h[:, 2]) * smooth(0.060, 0.050, h[:, 1]) * smooth(0.02, 0.03, h[:, 0]) * (1 - ear)
-    color = painted(color, (tone["crown"], knob), (srgb("#8c7a63"), smooth(0.140, 0.148, h[:, 2]) * knob * 0.85))
+    knob = smooth(0.082, 0.096, h[:, 2]) * smooth(0.066, 0.056, h[:, 1]) * smooth(0.012, 0.022, h[:, 0]) * (1 - ear)
+    color = painted(color, (tone["back"], knob * 0.8), (srgb("#a8977c"), smooth(0.150, 0.158, h[:, 2]) * knob * 0.85))
     inner = (h - EAR_MIDDLE) @ EAR_TURN
     turned = np.stack([local[:, 0], np.sign(p[:, 1]) * local[:, 1], local[:, 2]], 1) @ EAR_TURN[:, 0]
-    hollow = ear * smooth(0.15, 0.6, turned) * smooth(0.050, 0.040, np.abs(inner[:, 1]))
-    rim = ear * smooth(0.041, 0.051, np.abs(inner[:, 1])) + ear * smooth(0.070, 0.086, inner[:, 2])
-    color = painted(color, (tone["back"], ear * 0.9), (srgb("#8a6a58"), hollow * 0.55), (tone["face"], np.clip(rim, 0, 1) * 0.4))
+    hollow = ear * smooth(0.15, 0.6, turned) * smooth(0.058, 0.046, np.abs(inner[:, 1]))
+    round_edge = np.linalg.norm(inner[:, 1:] / (0.064, 0.108), axis=1)
+    rim = ear * smooth(0.74, 0.95, round_edge + 0.03 * broad)
+    veins = np.exp(-((noise(p, 34.0, look["seed"] + 9, 2) / 0.10) ** 2)) * ear * (1 - hollow)
+    color = painted(color, (tone["crown"], ear * 0.9), (tone["back"], veins * 0.5), (tone["hollow"], hollow * 0.7), (tone["rim"], np.clip(rim, 0, 1) * 0.9))
     color = color * (1 + 0.12 * broad + 0.10 * fine)[:, None]
     lids = smooth(1.42 * EYE_RADIUS, 1.24 * EYE_RADIUS, reach) * smooth(0.0, 0.004, eye[:, 0])
     nose = smooth(0.375, 0.388, h[:, 0]) * smooth(-0.052, -0.045, h[:, 2]) * (1 - jawed)
-    slit = smooth(0.0075, 0.003, np.abs(h[:, 2] + 0.0665)) * smooth(0.14, 0.18, h[:, 0]) * (1 - jawed)
+    slit = smooth(0.0075, 0.003, np.abs(h[:, 2] + 0.0665)) * smooth(0.258, 0.276, h[:, 0]) * (1 - jawed)
     inside = np.where(jawed > 0.5, smooth(-0.074, -0.069, j[:, 2]) * (j[:, 1] < 0.020), smooth(-0.061, -0.064, h[:, 2]) * (h[:, 1] < 0.020) * (local[:, 2] < -0.2)) * head * smooth(0.09, 0.12, h[:, 0])
     hoof = smooth(0.082, 0.070, z)
     color = painted(
@@ -147,7 +158,7 @@ def paint(p, n, jawed, look):
             away = np.linalg.norm(p - a - t[:, None] * (b - a), axis=1) + 0.003 * noise(p, 60, 6, 1)
             scar = np.maximum(scar, smooth(width, width * 0.4, away) * np.sin(np.pi * np.clip(t, 0.02, 0.98)) ** 0.4)
         color = painted(color, (srgb("#6d4a41"), scar * 0.85))
-    bare = np.maximum.reduce([lids, nose * 0.9, slit * 0.6, inside, hoof, scar * 0.8, smooth(0.142, 0.148, h[:, 2]) * knob])
+    bare = np.maximum.reduce([lids, nose * 0.9, slit * 0.6, inside, hoof, scar * 0.8, smooth(0.150, 0.158, h[:, 2]) * knob])
     length = np.full(len(p), 0.62)
     length = mix(length, 0.40, leg)
     length = mix(length, 0.34, head)
@@ -163,7 +174,7 @@ def crest(skin, hair, look, rng):
     def where(q):
         h = in_head(okapi, q)
         nape = smooth(0.035, 0.008, np.abs(q[:, 1])) * smooth(0.10, 0.25, q[:, 0]) * smooth(1.12, 1.18, q[:, 2]) * (h[:, 0] < 0.03)
-        ears = ear_part(h) * smooth(0.038, 0.050, np.abs(((h - EAR_MIDDLE) @ EAR_TURN)[:, 1]))
+        ears = ear_part(h) * smooth(0.80, 0.98, np.linalg.norm(((h - EAR_MIDDLE) @ EAR_TURN)[:, 1:] / (0.064, 0.108), axis=1))
         return np.maximum(nape, ears * 1.2) + 0.012 * (q[:, 2] > 0.6)
 
     roots, weights = skin.scatter(where, count, rng)
@@ -172,7 +183,7 @@ def crest(skin, hair, look, rng):
     long = mix(0.020, 0.016, ears) * rng.uniform(0.5, 1.3, count)
     start = normal * 0.7 + flow(roots) * mix(0.9, 0.5, ears)[:, None]
     paths = comb(surface, roots - normal * 0.001, start + rng.normal(0, 0.15, (count, 3)), flow, long, long * 0.45, 5, np.full(count, 0.05), rng, 0.05)
-    tone = mix(srgb(look["back"]), srgb(look["face"]), (ears * 0.6)[:, None])
+    tone = mix(srgb(look["back"]), srgb(look["rim"]), ears[:, None])
     colors = (tone * rng.uniform(0.6, 1.25, (count, 1)))[:, None] * np.linspace(0.7, 1.15, 6)[None, :, None]
     return hair.grow(weights, paths, colors, rng.uniform(0.14, 0.26, (count, 1)) * np.linspace(1, 0.15, 6)[None], 0.3)
 

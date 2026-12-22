@@ -165,10 +165,13 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
 
     light.assign(vec3(0));
     const stain = vec3(1).toVar();
-    const glow = influence.glow(xz).toVar();
+    const open = influence.glow(xz).toVar();
+    const chosen = influence.chosen(xz).toVar();
+    const glow = max(open, chosen).toVar();
     If(glow.greaterThan(0.004), () => {
       const square = xz.div(SQUARE).fract().sub(0.5).abs();
       const halo = smoothstep(0.2, 0.46, max(square.x, square.y));
+      const golden = chosen.mul(2).div(chosen.mul(2).add(open).max(0.001)).toVar();
       const breath = influence.time.mul(2.1).sin().mul(0.16).add(0.84);
       const tips = smoothstep(0.42, 0.8, mix(baked.r.mul(0.62), moss.height, mossy));
       const filaments = smoothstep(
@@ -179,9 +182,13 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
           .abs(),
       );
       light.assign(
-        mix(vec3(1.5, 2.2, 0.5), vec3(3.4, 0.62, 0.16), influence.prey(xz))
+        mix(
+          mix(vec3(1.5, 2.2, 0.5), vec3(3.4, 0.62, 0.16), influence.prey(xz)),
+          vec3(3.4, 1.95, 0.5),
+          golden,
+        )
           .mul(glow)
-          .mul(halo.mul(0.9).add(0.1))
+          .mul(halo.mul(0.9).add(golden.mul(-0.08).add(0.1)))
           .mul(tips.mul(0.55).add(filaments.mul(0.8)).add(0.16))
           .mul(mix(float(0.42), float(1), grown))
           .mul(breath)
@@ -190,7 +197,11 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
       stain.assign(
         mix(
           vec3(1),
-          mix(vec3(0.42, 0.72, 0.16), vec3(0.95, 0.3, 0.14), influence.prey(xz)),
+          mix(
+            mix(vec3(0.42, 0.72, 0.16), vec3(0.95, 0.3, 0.14), influence.prey(xz)),
+            vec3(1.1, 0.8, 0.34),
+            golden,
+          ),
           glow.mul(halo.mul(0.7).add(0.25)).mul(grown.oneMinus()),
         ),
       );

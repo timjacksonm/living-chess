@@ -8,7 +8,7 @@ import { type Opponent, SearchCancelled } from "../chess/opponent.ts";
 import type { Habits } from "../keepsake.ts";
 import type { Farewell } from "./farewell.ts";
 import { type Save, createMatch } from "./match.ts";
-import { board, casting, thickets } from "./testing.ts";
+import { board, casting, chosen, thickets } from "./testing.ts";
 
 const NOWHERE = new THREE.Ray(new THREE.Vector3(0, 60, 0), new THREE.Vector3(0, 1, 0));
 const camera = new THREE.PerspectiveCamera();
@@ -192,30 +192,66 @@ describe("a match", () => {
     });
     stage.match.hint();
     await Promise.resolve();
+    expect(chosen).toContain(squareOf("d1"));
     stage.match.press(NOWHERE, squareOf("d1"));
     stage.match.press(NOWHERE, squareOf("d2"));
     expect(stage.match.state().moves).toEqual(["Qd2"]);
   });
 
-  it("names the animal under the pointer, then the one picked up, but not while they move", () => {
+  it("names the animal under the pointer, but not while they move", () => {
     const stage = theatre(QUEEN_TAKES);
     const { match } = stage;
     const pointed = () => match.state().pointed;
     expect(pointed()).toBeNull();
     match.point(NOWHERE, squareOf("d5"));
     expect(pointed()).toMatchObject({ team: "outcast" });
-    match.press(NOWHERE, squareOf("d1"));
-    expect(pointed()).toMatchObject({ team: "outcast" });
-    match.point(null, null);
+    match.point(NOWHERE, squareOf("d1"));
     expect(pointed()).toEqual({ kind: "queen", team: "pride" });
+    match.press(NOWHERE, squareOf("d1"));
     match.press(NOWHERE, squareOf("d5"));
     stage.run(0.2);
     expect(pointed()).toBeNull();
   });
 
+  it("lights up what a click would act on, and nothing else", () => {
+    const stage = theatre(QUEEN_TAKES);
+    const { match } = stage;
+    const lit = (name: string) =>
+      match.actors().find(({ square }) => square === squareOf(name))!.beast.animal.wear.lit;
+    expect(match.point(NOWHERE, squareOf("d5"))).toBe(false);
+    expect(match.point(NOWHERE, squareOf("d1"))).toBe(true);
+    stage.run(0.5);
+    expect(lit("d1")).toBeGreaterThan(0.9);
+    expect(lit("d5")).toBe(0);
+    match.press(NOWHERE, squareOf("d1"));
+    expect(match.point(NOWHERE, squareOf("d5"))).toBe(true);
+    stage.run(0.5);
+    expect(lit("d5")).toBeGreaterThan(0.9);
+    expect(lit("d1")).toBeGreaterThan(0.4);
+    expect([...chosen].sort()).toEqual([squareOf("d1"), squareOf("d5")].sort());
+    match.press(NOWHERE, squareOf("d5"));
+    expect(match.point(NOWHERE, squareOf("d1"))).toBe(false);
+    expect(chosen.size).toBe(0);
+    stage.run(1);
+    for (const { animal } of stage.onStage()) expect(animal.wear.lit).toBeLessThan(0.01);
+  });
+
+  it("puts every light out when a move is taken back or the game is left", () => {
+    const { match } = theatre(QUEEN_TAKES);
+    match.press(NOWHERE, squareOf("d1"));
+    match.point(NOWHERE, squareOf("d1"));
+    expect([...chosen]).toEqual([squareOf("d1")]);
+    match.point(null, null);
+    match.press(NOWHERE, null);
+    expect(chosen.size).toBe(0);
+    match.press(NOWHERE, squareOf("d1"));
+    match.quit();
+    expect(chosen.size).toBe(0);
+  });
+
   it("knows an animal by its head, from the player's seat", () => {
     const { match } = theatre("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-    const seat = new THREE.Vector3(0, 15.4, 19.4);
+    const seat = new THREE.Vector3(0, 23, 15);
     for (const { beast } of match.actors()) beast.animal.group.updateMatrixWorld(true);
     const mine = match.actors().filter(({ side }) => side === "white");
     const missed = mine.filter(({ kind, beast }) => {

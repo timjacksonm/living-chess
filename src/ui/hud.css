@@ -230,23 +230,23 @@
   );
 }
 
-.hud .playing > *,
-.hud .playing::before {
-  transition: opacity 0.4s ease;
+.hud .playing::before,
+.hud .playing::after,
+.hud .losses,
+.hud .controls,
+.hud .status {
+  opacity: 0;
+  transition: opacity 0.7s ease;
 }
 
-.hud .playing.resting > :not(.moves),
-.hud .playing.resting::before {
-  opacity: 0.66;
-  transition-duration: 1.6s;
-}
-
-.hud .playing.check.resting > .status {
+.hud .playing.open::before,
+.hud .playing.open::after,
+.hud .open .losses,
+.hud .open .controls,
+.hud .open .status,
+.hud .check .status {
   opacity: 1;
-}
-
-.hud .playing.check.resting::before {
-  opacity: 0.85;
+  transition-duration: 0.25s;
 }
 
 .hud .status {
@@ -261,6 +261,13 @@
   white-space: nowrap;
 }
 
+.hud .status,
+.hud .caption {
+  text-shadow:
+    0 0 0.35em rgb(var(--night) / 0.9),
+    0 0 1.2em rgb(var(--night) / 0.8);
+}
+
 .hud .caption {
   position: absolute;
   left: 50%;
@@ -268,26 +275,30 @@
   transform: translateX(-50%);
   color: var(--sand);
   white-space: nowrap;
+  transition: opacity 0.6s ease 0.9s;
 }
 
-.hud .playing > .caption.none {
+.hud .caption.none {
   opacity: 0;
+  transition: opacity 0.2s ease;
 }
 
 .hud .check .status {
   color: var(--gold);
 }
 
-.hud .status::after {
-  content: "";
+.hud .pulse {
   position: absolute;
-  inset: auto 25% 0;
+  left: 50%;
+  bottom: var(--foot);
+  width: 3.5em;
   height: 1px;
   background: var(--gold);
   opacity: 0;
+  transform: translateX(-50%);
 }
 
-.hud .status.thinking::after {
+.hud .pulse.thinking {
   animation: hud-breathe 2.4s ease-in-out infinite;
 }
 
@@ -349,18 +360,48 @@
   fill-rule: evenodd;
 }
 
-.hud .controls {
+.hud .dock {
   position: absolute;
   right: calc(var(--edge) - 0.6em);
   bottom: var(--foot);
   display: flex;
+  flex-direction: row-reverse;
+  pointer-events: auto;
+}
+
+.hud .controls {
+  display: flex;
+}
+
+.hud .playing:not(.open) .controls {
+  width: 0;
+  overflow: hidden;
+}
+
+.hud .more {
+  opacity: 0.45;
+  transition: opacity 0.25s ease;
+}
+
+.hud .more:hover,
+.hud .more:focus-visible,
+.hud .open .more {
+  opacity: 1;
+}
+
+.hud .more .icon {
+  fill: currentColor;
+}
+
+.hud .more .tip {
+  display: none;
 }
 
 .hud .control {
   position: relative;
   display: grid;
   place-items: center;
-  width: 2.75em;
+  width: min(2.75em, (100vw - 2 * var(--edge)) / 8);
   height: 2.75em;
   transition: color 0.25s ease;
 }
@@ -529,14 +570,9 @@
   justify-content: center;
 }
 
-@media (max-width: 62em) {
+@media (max-width: 66em) {
   .hud .playing::before {
     height: 17em;
-  }
-
-  .hud .controls {
-    right: 50%;
-    transform: translateX(50%);
   }
 
   .hud .status {
@@ -544,7 +580,7 @@
   }
 
   .hud .caption {
-    bottom: calc(var(--foot) + 6.5em);
+    bottom: calc(var(--foot) + 6.6em);
   }
 
   .hud .losses {
@@ -563,7 +599,7 @@
 
   .hud .moves {
     top: auto;
-    bottom: calc(var(--foot) + 8.2em);
+    bottom: calc(var(--foot) + 8.4em);
     max-height: 40vh;
   }
 }
@@ -624,7 +660,7 @@
     animation: none !important;
   }
 
-  .hud .status.thinking::after {
+  .hud .pulse.thinking {
     opacity: 0.6;
   }
 }

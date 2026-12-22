@@ -5,7 +5,7 @@ import { nextPace } from "./words.ts";
 
 const LEAVE_PATIENCE = 4000;
 
-function makeControl(icon: Icon, label: string, onClick: () => void) {
+export function makeControl(icon: Icon, label: string, onClick: () => void) {
   const drawing = drawIcon(icon);
   const tip = make("span", "tip", label);
   const button = makeButton("control", onClick, drawing, tip);

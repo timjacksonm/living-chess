@@ -59,6 +59,7 @@ export function createAnimal({ species, model, coat }: Breed): Animal {
     thicken: 1,
     stains: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)],
     overgrown: 0,
+    lit: 0,
   };
   const meshes: THREE.SkinnedMesh[] = [];
   const put = (shape: THREE.BufferGeometry, material: THREE.Material, casts: boolean) => {

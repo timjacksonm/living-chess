@@ -15,6 +15,7 @@ export interface BoardView {
   heightAt: (x: number, z: number) => number;
   setControl: (control: ArrayLike<number>) => void;
   setGlow: (squares: Iterable<number>, prey?: Iterable<number>) => void;
+  setChosen: (squares: Iterable<number>) => void;
   step: (x: number, z: number, radius: number, weight: number) => void;
   bleed: (x: number, z: number, radius: number, depth: number) => void;
   thicket: Thicket;

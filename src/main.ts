@@ -141,13 +141,17 @@ const touch = ({ clientX, clientY }: { clientX: number; clientY: number }): numb
 
 const nameUnder = (at: typeof pointing) => {
   const square = at && touch(at);
-  match.point(at && ray.ray, square);
+  canvas.style.cursor = match.point(at && ray.ray, square) ? "pointer" : "";
 };
 
 const hovering = (event: PointerEvent) =>
   event.pointerType !== "touch" && event.buttons === 0 ? event : null;
 
+const strayed = ({ clientX, clientY }: PointerEvent) =>
+  Math.hypot(clientX - pressed.x, clientY - pressed.y) > 6;
+
 canvas.addEventListener("pointermove", (event) => {
+  if (event.buttons !== 0 && strayed(event)) nameUnder(null);
   touch(event);
   match.notice(ray.ray.intersectPlane(floor, touched) && gaze.copy(touched).setY(0.7));
   pointing = hovering(event);
@@ -158,6 +162,10 @@ canvas.addEventListener("pointerleave", (event) => {
   pointing = null;
   nameUnder(null);
 });
+canvas.addEventListener("pointercancel", () => {
+  pointing = null;
+  nameUnder(null);
+});
 canvas.addEventListener("pointerdown", (event) => {
   pressed.set(event.clientX, event.clientY);
   pointing = null;
@@ -165,10 +173,14 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 canvas.addEventListener("pointerup", (event) => {
   pointing = hovering(event);
-  if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6) return;
+  if (strayed(event)) {
+    nameUnder(pointing);
+    return;
+  }
   const square = touch(event);
   if (square !== null) board.step(touched.x, touched.z, 0.2, 1);
   match.press(ray.ray, square);
+  nameUnder(pointing);
 });
 
 const resize = () => {

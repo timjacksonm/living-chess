@@ -39,7 +39,7 @@ export interface Match {
   promote: (kind: PromotionKind | null) => void;
   press: (ray: THREE.Ray, square: number | null) => void;
   notice: (point: THREE.Vector3 | null) => void;
-  point: (ray: THREE.Ray | null, square: number | null) => void;
+  point: (ray: THREE.Ray | null, square: number | null) => boolean;
   actors: () => readonly Actor[];
   state: () => Omit<HudState, "muted" | "saved">;
   update: (dt: number, camera: THREE.PerspectiveCamera, pixels: number) => void;
@@ -56,6 +56,8 @@ const LONGEST_STEP = 1 / 30;
 const ASTRAY = 0.3;
 const ARRIVAL = 1.5;
 const CURIOUS = 3.4;
+const LIGHTING = 14;
+const PICKED = 0.55;
 const sideOf = (team: Team): Side => (team === "pride" ? "white" : "black");
 const teamOf = (side: Side): Team => (side === "white" ? "pride" : "outcast");
 
@@ -84,6 +86,7 @@ export function createMatch(
   let players: (Actor | undefined)[] = [];
   let noticed: THREE.Vector3 | null = null;
   let pointed: Actor | undefined;
+  let aimed: number | null = null;
   const moods = createMoods(
     troupe,
     (actor) => players.includes(actor) || actor.square === playing?.to,
@@ -118,10 +121,15 @@ export function createMatch(
     );
   };
 
+  const choose = () => {
+    board.setChosen([aimed, selected].filter((square) => square !== null));
+  };
+
   const select = (square: number | null) => {
     selected = square;
     hinted = false;
     light();
+    choose();
     changed();
   };
 
@@ -178,8 +186,9 @@ export function createMatch(
   };
 
   const play = (choice: MoveChoice) => {
-    selected = null;
+    selected = aimed = null;
     promoting = null;
+    choose();
     const move = game.play(choice);
     keep(game.isOver() ? null : { team, level, game: game.save() });
     board.setGlow([]);
@@ -216,6 +225,7 @@ export function createMatch(
     reply = null;
     settle();
     pointed = undefined;
+    aimed = null;
     phase = "playing";
     troupe.arrange(game.position.pieces());
     board.setControl(controlMap(game.position));
@@ -284,10 +294,25 @@ export function createMatch(
   };
   const on = (square: number | null) => (square === null ? undefined : troupe.at(square));
 
+  const goalAt = (body: Actor | undefined, square: number | null) => {
+    const moves = selected === null ? [] : game.legalFrom(selected);
+    return [body?.square, square].find((at) => moves.some((move) => move.to === at)) ?? null;
+  };
+  const ownAt = (body: Actor | undefined, square: number | null) =>
+    [body, on(square)].find((actor) => actor?.side === mine());
+  const shine = (dt: number) => {
+    const [under, chosen] = [on(aimed)?.beast, on(selected)?.beast];
+    for (const beast of troupe.bodies()) {
+      const { wear } = beast.animal;
+      const wanted = beast === under ? 1 : beast === chosen ? PICKED : 0;
+      wear.lit += (wanted - wear.lit) * (1 - Math.exp(-dt * LIGHTING));
+    }
+  };
+
   const naming = (): HudState["pointed"] => {
     if (phase !== "playing" || onStage) return null;
-    const actor = pointed && troupe.actors().includes(pointed) ? pointed : on(selected);
-    return actor ? { kind: actor.kind, team: teamOf(actor.side) } : null;
+    if (!pointed || !troupe.actors().includes(pointed)) return null;
+    return { kind: pointed.kind, team: teamOf(pointed.side) };
   };
 
   const result = (): HudState["result"] => {
@@ -370,6 +395,7 @@ export function createMatch(
           if (!yourTurn()) return;
           selected = move.from;
           hinted = true;
+          choose();
           board.setGlow([move.from, move.to], move.captured ? [move.to] : []);
           changed();
         },
@@ -387,16 +413,15 @@ export function createMatch(
     press: (ray, square) => {
       if (!yourTurn() || promoting) return;
       const body = bodyAt(ray);
-      const moves = selected === null ? [] : game.legalFrom(selected);
-      const goal = [body?.square, square].find((at) => moves.some((move) => move.to === at));
-      if (goal !== undefined && goal !== null && selected !== null) {
-        if (moves.some((move) => move.to === goal && move.promotion)) {
+      const goal = goalAt(body, square);
+      if (goal !== null && selected !== null) {
+        if (game.legalFrom(selected).some((move) => move.to === goal && move.promotion)) {
           promoting = { from: selected, to: goal };
           changed();
         } else play({ from: selected, to: goal });
         return;
       }
-      const own = [body, on(square)].find((actor) => actor?.side === mine());
+      const own = ownAt(body, square);
       const chosen = own && (hinted || own.square !== selected) ? own : null;
       chosen?.beast.perk();
       chosen?.beast.say("mutter", 0.6);
@@ -406,10 +431,19 @@ export function createMatch(
       noticed = point;
     },
     point: (ray, square) => {
-      const found = ray ? (bodyAt(ray) ?? on(square)) : undefined;
-      if (found === pointed) return;
-      pointed = found;
-      changed();
+      const body = ray ? bodyAt(ray) : undefined;
+      const under = ray && yourTurn() && !promoting;
+      const aim = under ? (goalAt(body, square) ?? ownAt(body, square)?.square ?? null) : null;
+      if (aim !== aimed) {
+        aimed = aim;
+        choose();
+      }
+      const found = ray ? (body ?? on(square)) : undefined;
+      if (found !== pointed) {
+        pointed = found;
+        changed();
+      }
+      return aimed !== null;
     },
     actors: troupe.actors,
     state: () => {
@@ -439,6 +473,7 @@ export function createMatch(
     update: (dt, camera, pixels) => {
       const steps = Math.max(1, Math.ceil((dt * SPEED[habits.pace]) / LONGEST_STEP));
       for (let i = 0; i < steps; i++) advance(dt / steps);
+      shine(dt);
       for (const { animal } of troupe.bodies()) animal.face(camera, pixels);
     },
   };

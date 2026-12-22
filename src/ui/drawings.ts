@@ -4,6 +4,7 @@ import type { Animal } from "./words.ts";
 const SILHOUETTES: Record<Animal, { width: number; body: string }> = outlines;
 
 const ICONS = {
+  more: "M6 12m-.6 0a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0-1.2 0M12 12m-.6 0a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0-1.2 0M18 12m-.6 0a.6 .6 0 1 0 1.2 0a.6 .6 0 1 0-1.2 0",
   moves: "M5 6h2M10 6h9M5 12h2M10 12h9M5 18h2M10 18h9",
   undo: "M8.5 5L4.5 9L8.5 13M4.5 9H14a5 5 0 0 1 0 10H9",
   hint: "M9 16.5c0-2-3-3.5-3-7a6 6 0 0 1 12 0c0 3.5-3 5-3 7zM9.5 19.5h5M10.5 22h3",

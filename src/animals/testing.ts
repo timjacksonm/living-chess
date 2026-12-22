@@ -80,7 +80,7 @@ export function beastOn(
   const animal = {
     group,
     bones,
-    wear: { wind: new THREE.Vector3(), stains, overgrown: 0 },
+    wear: { wind: new THREE.Vector3(), stains, overgrown: 0, lit: 0 },
     restOf: () => new THREE.Vector3(),
     dispose: () => group.removeFromParent(),
     face: () => undefined,

@@ -6,12 +6,18 @@ import type { BoardView } from "../render/contracts.ts";
 
 export const thickets: { square: number; withered: boolean; parted: boolean }[] = [];
 
+export const chosen = new Set<number>();
+
 export const board = {
   toSun: new THREE.Vector3(-0.52, 0.8, -0.38),
   heightAt: bumpy,
   step: () => undefined,
   bleed: () => undefined,
   setGlow: () => undefined,
+  setChosen: (squares: Iterable<number>) => {
+    chosen.clear();
+    for (const square of squares) chosen.add(square);
+  },
   setControl: () => undefined,
   partCanopy: () => undefined,
   thicket: {

@@ -58,6 +58,7 @@ export async function createJungle(
     hull: ["field", "island", "underside"].map((name) => shapeOf(assets, name)),
     setControl: influence.setControl,
     setGlow: influence.setGlow,
+    setChosen: influence.setChosen,
     step: (x, z, radius, weight) => {
       influence.stamp(x, z, radius, Math.min(1, 0.45 + weight * 0.5));
       influence.splash(x, z, weight);

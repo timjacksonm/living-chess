@@ -207,6 +207,11 @@ src/render/blood.ts        flying drops, which stain the board where they land
   without squashing any of it. A squashed patch shows up as a smooth, blurred flank.
 - Elephants and okapis have no resting pose (`rest: null`) and stand turned a little toward the middle
   (`frontOf` in `troupe.ts`), so their length fits the square.
+- `match.point` finds what a click would act on right now and lights it: the stone through `board.setChosen`
+  and the animal through `wear.lit`. Nothing lights up that a click would ignore, and `press` uses the same
+  `goalAt` and `ownAt`, so the two can't disagree.
+- The screen stays empty while you play. The controls, the losses and the status text show only while the
+  dock in the corner is open (`createDock` in `ui/playing.ts`); check is the one word that shows by itself.
 - Pieces of one breed share materials. Anything that differs per piece (blood, moss, fur layers, wind) lives
   in its `Wear` and reaches the shader with `onObjectUpdate`. The materials outlive every piece, so an
   animal that leaves the board needs `dispose()`, or the renderer keeps its bones and buffers.

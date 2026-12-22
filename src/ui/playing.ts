@@ -1,5 +1,5 @@
-import { createControls } from "./controls.ts";
-import { make, makeScreen, setText } from "./dom.ts";
+import { createControls, makeControl } from "./controls.ts";
+import { make, makeScreen, setAttribute, setText } from "./dom.ts";
 import { drawAnimal } from "./drawings.ts";
 import type { HudActions, HudState, Screen, Team } from "./state.ts";
 import {
@@ -12,7 +12,7 @@ import {
   turnsOf,
 } from "./words.ts";
 
-const REST_AFTER = 4000;
+const LINGER = 1200;
 
 function createTaken(team: Team) {
   const animals = make("span", "animals");
@@ -76,30 +76,47 @@ function createMoveList() {
   };
 }
 
-function restWhenIdle(element: HTMLElement): () => void {
+function createDock(playing: HTMLElement, controls: HTMLElement, moves: HTMLElement): HTMLElement {
   let timer = 0;
-  const wake = () => {
+  let pinned = false;
+  const set = (open: boolean) => {
     window.clearTimeout(timer);
-    element.classList.remove("resting");
-    timer = window.setTimeout(() => {
-      element.classList.add("resting");
-    }, REST_AFTER);
+    pinned &&= open;
+    playing.classList.toggle("open", open);
+    controls.inert = !open;
+    setAttribute(more.button, "aria-expanded", String(open));
   };
-  for (const event of ["pointermove", "pointerdown", "keydown", "focusin"]) {
-    window.addEventListener(event, wake, { passive: true });
-  }
-  return wake;
-}
-
-function summary(state: HudState): string {
-  const { phase, turn, thinking, busy, check, moves, taken, canUndo, canHint, pace, muted } = state;
-  const visible = [phase, turn, thinking, busy, check, moves.length, canUndo, canHint, pace, muted];
-  return [...visible, taken.pride.length, taken.outcast.length].join();
+  const more = makeControl("more", "Menu", () => {
+    pinned = !pinned;
+    set(pinned);
+  });
+  more.button.classList.add("more");
+  more.button.ariaLabel = "Menu";
+  const dock = make("div", "dock", more.button, controls);
+  dock.addEventListener("pointerenter", (event) => {
+    if (event.pointerType !== "touch") set(true);
+  });
+  dock.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "touch" || pinned) return;
+    timer = window.setTimeout(set, LINGER, false);
+  });
+  window.addEventListener("pointerdown", ({ target }) => {
+    if (target instanceof Node && (dock.contains(target) || moves.contains(target))) return;
+    set(false);
+  });
+  dock.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    more.button.focus();
+    set(false);
+  });
+  set(false);
+  return dock;
 }
 
 export function createPlaying(actions: HudActions, say: (text: string) => void): Screen {
   const element = makeScreen("playing", "Game");
   const status = make("p", "status");
+  const pulse = make("span", "pulse");
   const caption = make("p", "caption none");
   const losses = [createTaken("pride"), createTaken("outcast")];
   const moveList = createMoveList();
@@ -108,16 +125,15 @@ export function createPlaying(actions: HudActions, say: (text: string) => void):
     make("div", "losses", ...losses.map((loss) => loss.element)),
     caption,
     status,
+    pulse,
     moveList.element,
-    controls.element,
+    createDock(element, controls.element, moveList.element),
   );
-  const wake = restWhenIdle(element);
-  let shown = "";
   return {
     element,
     update(state: HudState) {
       setText(status, statusText(state));
-      status.classList.toggle("thinking", state.thinking);
+      pulse.classList.toggle("thinking", state.thinking);
       const named = captionText(state);
       caption.classList.toggle("none", !named);
       if (named) setText(caption, named);
@@ -125,9 +141,6 @@ export function createPlaying(actions: HudActions, say: (text: string) => void):
       for (const loss of losses) loss.update(state);
       moveList.update(state);
       controls.update(state);
-      const key = summary(state);
-      if (key !== shown) wake();
-      shown = key;
     },
   };
 }

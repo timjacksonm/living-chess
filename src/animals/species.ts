@@ -172,7 +172,7 @@ export const okapi: Species = {
   fright: { low: 0.2, pitch: 0.08, nod: 0.25, gape: 0.35, tail: 0.6 },
   scale: 0.98,
   size: 1,
-  gape: 0.265,
+  gape: 0.137,
   fur: { long: 0.013, thick: 0.00118, strand: 0.0046, ticked: 0 },
   middle: 0.95,
   agility: 1.1,
