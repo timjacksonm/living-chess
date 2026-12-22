@@ -359,9 +359,10 @@ export interface Leap {
   height: number;
   lands: number;
   grips: readonly [Touch, Touch];
+  poise?: (near: number) => void;
 }
 
-export function* leap(duel: Duel, { end, seconds, height, lands, grips }: Leap): Script {
+export function* leap(duel: Duel, { end, seconds, height, lands, grips, poise }: Leap): Script {
   const { hunter, board, facing, unit } = duel;
   const { act } = hunter;
   const { size } = hunter.species;
@@ -397,6 +398,7 @@ export function* leap(duel: Duel, { end, seconds, height, lands, grips }: Leap):
       hind.weight = between(0.2, 0.55, t);
       hind.curl = Math.sin(Math.PI * t) * 0.7;
     }
+    if (t > 0.45) poise?.(between(0.45, 1, t));
   });
   act.air = 0;
   for (const name of ["hindL", "hindR"] as const) act.paws[name].weight = act.paws[name].curl = 0;

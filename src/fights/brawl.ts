@@ -58,9 +58,18 @@ export function* brawl(clash: Clash): Script {
     at.copy(end)
       .addScaledVector(way, rest.x * scale)
       .addScaledVector(side, rest.z * scale);
-    at.y = clash.board.heightAt(at.x, at.z) + (name === first ? 0.45 * unit : 0);
+    at.y = clash.board.heightAt(at.x, at.z);
   }
-  yield* leap(duel, { end, seconds: FLIGHT, height: 0.16 * unit, lands: STANCE, grips: paws });
+  yield* leap(duel, {
+    end,
+    seconds: FLIGHT,
+    height: 0.16 * unit,
+    lands: STANCE,
+    grips: paws,
+    poise: (near) => {
+      guard(hunter, first, mark.at, arm, near);
+    },
+  });
 
   const give = unit / (unit + preyUnit);
   const pushed = there.clone();
@@ -160,6 +169,7 @@ export function* brawl(clash: Clash): Script {
       paw.at.lerp(spot, soon);
       paw.normal.lerp(UP, soon).normalize();
       paw.curl *= 1 - soon;
+      paw.lined = 0;
       paw.weight = weight;
     }
   };

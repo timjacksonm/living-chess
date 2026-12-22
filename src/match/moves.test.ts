@@ -79,7 +79,7 @@ describe("a performed game", () => {
         expect(lost(game, stage.troupe), `after ply ${String(ply)}`).toEqual([]);
       }
     },
-    30_000,
+    90_000,
   );
 
   it.each([

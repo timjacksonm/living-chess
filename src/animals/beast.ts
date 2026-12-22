@@ -6,6 +6,7 @@ import { createHeavy } from "./heavy.ts";
 import { type Limp, createLimp } from "./limp.ts";
 import { bendLimb, createRig } from "./rig.ts";
 import { FEET, type FootName, type Run, type Species } from "./species.ts";
+import { createStrike } from "./strike.ts";
 import { type Call, DEAF, type Ears, FOOTFALLS, type Noise, VOICES } from "../sound/noises.ts";
 
 const ROAR = 4.6;
@@ -587,12 +588,20 @@ export function createBeast(
     }
     return rolled(span, target, angle + high);
   };
-  const foreleg = (foot: Foot, seated: number, bob: number): number => {
+  const strikes = {
+    L: createStrike(rig, "L", species.splay),
+    R: createStrike(rig, "R", species.splay),
+  };
+  const dorsal = new THREE.Vector3();
+  const foreleg = (foot: Foot, seated: number, bob: number, dt: number): number => {
     const { side } = foot;
     const sign = side === "L" ? -1 : 1;
     const lift = liftOf(foot);
-    const { weight } = act.paws[foot.name];
+    const { weight, lined } = act.paws[foot.name];
+    const strike = strikes[side];
+    strike.ease(weight * lined, dt);
     const target = paw.copy(intoBody(pawAt(foot))).addScaledVector(soleOf(foot), foot.home.y);
+    dorsal.copy(facing);
     const raised = resting?.hands ? between(0.25, 0.8, seated) : 0;
     if (resting?.hands && raised > 0) {
       const [x, y, z] = resting.hands;
@@ -616,14 +625,12 @@ export function createBeast(
       -flex,
       -0.9 * (1 - weight) * (1 - seated),
     );
-    const short = missing(shoulder, wrist, (bones.humerus + bones.forearm) * 0.998);
-    const joint = bendLimb(
-      shoulder,
-      wrist,
-      bones.humerus,
-      bones.forearm,
+    const elbow = strike.elbow(
       other.set(-1 + 0.3 * weight, -0.1 - 0.5 * weight, sign * (0.12 + 0.4 * weight)),
     );
+    if (strike.line > 0) wrist.lerp(strike.wrist(shoulder, target, elbow), strike.line);
+    const short = missing(shoulder, wrist, (bones.humerus + bones.forearm) * 0.998);
+    const joint = bendLimb(shoulder, wrist, bones.humerus, bones.forearm, elbow);
     rig.aim(
       `humerus_${side}`,
       toward(`humerus_${side}`, `forearm_${side}`),
@@ -637,6 +644,7 @@ export function createBeast(
     rig.hold(`hand_${side}`, quat);
     quat.setFromAxisAngle(across, lift * -0.35 - raised * 1.5).premultiply(face);
     rig.hold(`fingers_${side}`, quat);
+    strike.pose(dorsal, dt);
     return short;
   };
 
@@ -928,18 +936,18 @@ export function createBeast(
 
     if (trunkbones.length > 0) dangle(dt, beat, walk, Math.max(bellow * 5, shown.snarl));
 
-    const stretch = () =>
+    const stretch = (past: number) =>
       feet.reduce((most, foot) => {
-        const short = foot.hind ? hindleg(foot, s) : foreleg(foot, s, Math.sin(beat));
+        const short = foot.hind ? hindleg(foot, s) : foreleg(foot, s, Math.sin(beat), past);
         return foot.lifted ? most : Math.max(most, short);
       }, 0);
-    const short = Math.min(stretch(), SINK * (1 - 0.65 * running) * size) * walk;
+    const short = Math.min(stretch(dt), SINK * (1 - 0.65 * running) * size) * walk;
     needed = Math.max(short, needed * Math.exp(-dt * (walk > 0.5 ? RISING : SINKING)));
     sunk += (needed - sunk) * (1 - Math.exp(-dt * SINKING));
     if (sunk > 1e-4) {
       hips.y -= sunk;
       rig.place("hips", hips);
-      stretch();
+      stretch(0);
     }
     rig.settle();
   };
@@ -1002,6 +1010,8 @@ export function createBeast(
       driven = limping = steadfast = false;
       roaring = -1;
       calm(act);
+      strikes.L.rest();
+      strikes.R.rest();
       stance();
       trod.copy(root);
       drift.set(0, 0, 0);

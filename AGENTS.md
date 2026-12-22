@@ -205,6 +205,7 @@ src/animals/coat.ts        materials: skin, fur shells, hair ribbons, eyes, bloo
 src/animals/animal.ts      one piece: its own bones and wear, thinned with distance
 src/animals/rig.ts         bones in model axes, and two-bone limbs
 src/animals/beast.ts       how a four-legged animal moves, trunk and ears included
+src/animals/strike.ts      a striking foreleg: one straight line from elbow to toes
 src/animals/act.ts         what a fight can ask of a body on top of that: crouch, bite, reach, leap; and moods
 src/animals/limp.ts        a dead weight: points, ties and gravity that drive the same bones
 src/animals/heavy.ts       the same for big animals, which topple as one body instead of folding
@@ -221,6 +222,12 @@ src/render/blood.ts        flying drops, which stain the board where they land
   in `beast.test.ts` hold that for every kind, from sitting to walking and back. Legs reach for paws, never
   the other way round, and a walking body sinks when a leg is too short for its paw. It sinks once and stays down
   (`SINKING`, `RISING`), because a body that dips and rises with every step looks like it marches.
+- A raised paw sits in one of two ways. With `lined` at 0 it's angled to the ground through `curl`, right for a step or a
+  lick. In a blow `lined` is 1 and `strike.ts` takes over: forearm, paw and toes are one straight line, with the palm
+  facing away from `normal`. `species.splay` makes up for toes that are sculpted curving toward the pads, so judge the
+  line on a close picture, not from the bones. Tim wants no bend there at all, even if the paw goes through the other animal. The arm's roll
+  is remembered from frame to frame and turns at a limited speed, because a roll worked out afresh flips over when the
+  arm points along `normal`. A paw waiting for its blow stays in `guard`, never at a fixed spot the body moves past.
 - `SkinnedMesh.count` draws the fur as shells of the same skin. A material that offsets a vertex adds the
   same offset to `positionPrevious` (`shifted` in `coat.ts`), or the fur smears as the animal moves.
 - A click or a pointer finds an animal through `outlineOf` (`src/match/outline.ts`) and `pickBody`

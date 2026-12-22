@@ -6,6 +6,7 @@ export interface PawHold {
   normal: THREE.Vector3;
   weight: number;
   curl: number;
+  lined: number;
 }
 
 export interface Act {
@@ -62,7 +63,13 @@ export const createAct = (): Act => ({
   paws: Object.fromEntries(
     FEET.map((name) => [
       name,
-      { at: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0), weight: 0, curl: 0 },
+      {
+        at: new THREE.Vector3(),
+        normal: new THREE.Vector3(0, 1, 0),
+        weight: 0,
+        curl: 0,
+        lined: 0,
+      },
     ]),
   ) as Record<FootName, PawHold>,
 });
@@ -70,7 +77,7 @@ export const createAct = (): Act => ({
 export function calm(act: Act) {
   Object.assign(act, CALM);
   for (const paw of Object.values(act.paws)) {
-    paw.weight = paw.curl = 0;
+    paw.weight = paw.curl = paw.lined = 0;
     paw.normal.set(0, 1, 0);
   }
 }

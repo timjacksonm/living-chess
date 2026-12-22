@@ -43,6 +43,7 @@ export function guard(beast: Beast, name: Fore, target: THREE.Vector3, arm: numb
   paw.at.lerp(guarded(arm, raised), soon);
   paw.normal.lerp(UP, soon).normalize();
   paw.curl = lerp(paw.curl, 0.75, soon);
+  paw.lined = 1;
 }
 
 export function swipe(beast: Beast, name: Fore, t: number, target: THREE.Vector3, arm: number) {
@@ -50,7 +51,7 @@ export function swipe(beast: Beast, name: Fore, t: number, target: THREE.Vector3
   const steep = face(beast, name, target);
   const reach = Math.min(shoulder.distanceTo(target), LONGEST * arm);
   const wind = ease(between(0, 0.4, t));
-  const go = between(0.4, 0.67, t) ** 1.2;
+  const go = between(0.38, 0.67, t) ** 1.28;
   const near = between(0, PASSING, go);
   const past = between(PASSING, 1, go);
   const angle = lerp(lerp(0.2, COCKED, wind), THROUGH, go);
@@ -70,4 +71,5 @@ export function swipe(beast: Beast, name: Fore, t: number, target: THREE.Vector3
     .lerp(aside, 0.8 * flat)
     .normalize();
   paw.curl = lerp(0.75, 0.05, near * (1 - between(0.7, 1, t)));
+  paw.lined = 1;
 }

@@ -61,6 +61,7 @@ export interface Species {
   tail: { thick: number; lift: number };
   mouth: readonly [number, number, number];
   iris: readonly [Tint, Tint];
+  splay?: number;
   pupil: Pair;
   ear: { fold: number; flap: number };
   hide: number;
@@ -79,6 +80,7 @@ export const lion: Species = {
   fright: { low: 0.45, gape: 0.7, snarl: 1, tail: 0.3 },
   scale: 1.25,
   size: 1,
+  splay: 0.4,
   gape: 0.285,
   fur: { long: 0.02, thick: 0.00124, strand: 0.0052, ticked: 0 },
   middle: 0.7,
@@ -282,6 +284,7 @@ export const mandrill: Species = {
   fright: { low: 0.35, arch: 0.25, gape: 0.95, snarl: 1 },
   scale: 1.18,
   size: 0.75,
+  splay: 0.1,
   gape: 0.22,
   fur: { long: 0.034, thick: 0.00138, strand: 0.0052, ticked: 0.7 },
   middle: 0.55,

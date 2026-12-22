@@ -88,7 +88,10 @@ function stage(
   let astray = 0;
   const joint = new THREE.Vector3();
   const tips = new Map<string, THREE.Vector3>();
+  const turns = new Map<string, THREE.Quaternion>();
   let snap = 0;
+  let spin = 0;
+  let flung = 0;
   let missed = 0;
   let clung = 0;
   let farBite = 0;
@@ -133,7 +136,7 @@ function stage(
   let retreat = 0;
   let recoil = 0;
   let caught = Infinity;
-  const watchLimbs = ({ beast }: typeof hunter) => {
+  const watchLimbs = ({ beast, bones, group }: typeof hunter) => {
     if (beast.isDown() || seconds < SETTLED) return;
     const unit = beast.species.size * beast.species.scale;
     beast.at("hips", body);
@@ -146,6 +149,23 @@ function stage(
       const before = tips.get(key);
       if (before) snap = Math.max(snap, before.distanceTo(joint) / dt / unit);
       tips.set(key, joint.clone());
+    }
+    group.updateMatrixWorld(true);
+    for (const side of ["L", "R"] as const) {
+      const { lined } = beast.act.paws[side === "L" ? "foreL" : "foreR"];
+      const crook = `${String(beast === hunter.beast)}elbow${side}`;
+      const elbow = beast.at(`forearm_${side}`, new THREE.Vector3());
+      elbow.sub(beast.at(`humerus_${side}`, joint));
+      const last = tips.get(crook);
+      if (last && lined > 0) flung = Math.max(flung, last.distanceTo(elbow) / dt / unit);
+      tips.set(crook, elbow);
+      for (const part of ["forearm", "hand", "fingers"]) {
+        const key = `${String(beast === hunter.beast)}${part}${side}`;
+        const turn = bones.get(`${part}_${side}`)!.getWorldQuaternion(new THREE.Quaternion());
+        const before = turns.get(key);
+        if (before && lined > 0) spin = Math.max(spin, before.angleTo(turn) / dt);
+        turns.set(key, turn);
+      }
     }
   };
   script.next();
@@ -205,6 +225,8 @@ function stage(
     buriedBy,
     astray,
     snap,
+    spin,
+    flung,
     missed,
     clung,
     farBite,
@@ -214,6 +236,8 @@ function stage(
   };
 }
 
+const SPINNING = 55;
+const FLUNG = 22;
 const SMALL = new Set<Kind>(["meerkat", "mongoose"]);
 
 const falls = ({ prey }: Pick<ReturnType<typeof fought>, "prey">) =>
@@ -241,7 +265,9 @@ describe("a fight", () => {
   });
 
   it.each(pairs)("between the %s and the %s keeps every limb where it belongs", (one, other) => {
-    const { snap, missed } = fought(one, other);
+    const { snap, spin, flung, missed } = fought(one, other);
+    expect(flung).toBeLessThan(FLUNG);
+    expect(spin).toBeLessThan(SPINNING);
     expect(snap).toBeLessThan(SMALL.has(one) ? 31 : 25);
     expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.42);
   });
@@ -301,9 +327,10 @@ describe("a fight", () => {
   });
 
   it.each(pairs)("between the %s and the %s can begin with the prey's blow", (one, other) => {
-    const { hunter, seconds, lowest, quickest, rest, square, snap, missed } = fought(one, other, {
-      tale: { defiant: true },
-    });
+    const outcome = fought(one, other, { tale: { defiant: true } });
+    const { hunter, seconds, lowest, quickest, rest, square, snap, spin, flung, missed } = outcome;
+    expect(flung).toBeLessThan(FLUNG);
+    expect(spin).toBeLessThan(SPINNING);
     expect(seconds).toBeLessThan(19);
     expect(lowest).toBeGreaterThan(0);
     expect(quickest).toBeLessThan(14);
