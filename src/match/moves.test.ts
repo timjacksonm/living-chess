@@ -7,7 +7,7 @@ import { seededRandom } from "../chess/random.ts";
 import type { Move } from "../chess/rules.ts";
 import type { Script } from "../fights/scene.ts";
 import { createBlood } from "../render/blood.ts";
-import { perform } from "./moves.ts";
+import { perform, vigilOf } from "./moves.ts";
 import { board, casting } from "./testing.ts";
 import { createTroupe } from "./troupe.ts";
 
@@ -88,5 +88,20 @@ describe("a performed game", () => {
     const promotion = game.legalFrom(from).find((move) => move.to === to)?.promotion;
     stage.act(game.play({ from, to, ...(promotion ? { promotion } : {}) }));
     expect(lost(game, stage.troupe)).toEqual([]);
+  });
+});
+
+describe("the winner's watch", () => {
+  const square = (name: string) => (8 - Number(name[1])) * 8 + name.charCodeAt(0) - 97;
+  it.each([
+    ["stays when it already stands beside him", "7k/6Q1/5K2/8/8/8/8/8 b - - 0 1", "g7", "h8", "g7"],
+    ["comes near on the side it came from", "7k/8/8/8/8/8/8/K6R b - - 0 1", "h1", "h8", "h7"],
+    ["keeps out of his sun", "4k3/8/8/8/8/8/8/Q6K b - - 0 1", "a1", "e8", "d7"],
+    ["goes home when every square is taken", "6rk/5Npp/8/8/8/8/8/6K1 b - - 0 1", "f7", "h8", "f7"],
+  ])("%s", (_, fen, hunter, king, watch) => {
+    const troupe = createTroupe(new THREE.Scene(), casting().cast);
+    troupe.arrange(createGame(fen).position.pieces());
+    const at = (name: string) => troupe.at(square(name))!;
+    expect(vigilOf(at(hunter), at(king), { troupe, board })).toBe(square(watch));
   });
 });

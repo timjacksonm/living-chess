@@ -11,6 +11,7 @@ import { type Script, buried, grown } from "../fights/scene.ts";
 import { createBlood } from "../render/blood.ts";
 import type { BoardView } from "../render/contracts.ts";
 import type { HudState, Pace, Team } from "../ui/hud.ts";
+import { type Farewell, farewellTo } from "./farewell.ts";
 import { createMoods, gazeAt } from "./moods.ts";
 import { type Stagecraft, execute, haste, perform } from "./moves.ts";
 import { outlineOf } from "./outline.ts";
@@ -25,7 +26,7 @@ export interface Save {
 export interface Audience {
   changed: () => void;
   keep: (save: Save | null) => void;
-  mourn: (x: number, z: number) => void;
+  mourn: (farewell: Farewell) => void;
 }
 
 export interface Match {
@@ -154,9 +155,9 @@ export function createMatch(
     if (!hunter) return;
     players = [hunter];
     playing = null;
-    const { x, z } = squareCenter(king.square);
-    mourn(x, z);
-    yield* execute(hunter, king, craft);
+    yield* execute(hunter, king, craft, (vigil) => {
+      mourn(farewellTo(king, hunter, vigil, troupe));
+    });
   }
 
   const think = (tries = 2) => {
@@ -204,6 +205,7 @@ export function createMatch(
     players = [];
     asides = [];
     board.thicket.part();
+    board.partCanopy(null);
     troupe.settle();
   };
 

@@ -3,7 +3,7 @@ import type { Beast } from "../animals/beast.ts";
 import { ease } from "../animals/blend.ts";
 import { type Spot } from "../board/paths.ts";
 import { castlingRoute, lengthOf, routeOf } from "../board/routes.ts";
-import { squareCenter } from "../board/squares.ts";
+import { squareCenter, squaresAround } from "../board/squares.ts";
 import type { Move } from "../chess/rules.ts";
 import { fight } from "../fights/index.ts";
 import { type Script, buried, grown, headingTo, mourned, over, until } from "../fights/scene.ts";
@@ -21,7 +21,8 @@ export interface Stagecraft {
 }
 
 const STALK = 3.6;
-const VIGIL = 2.1;
+const SHADING = 0.35;
+const DETOUR = 3;
 export const haste = (long: number) => Math.min(3, Math.max(1, 1 + (long - 2) / 2.4));
 
 function* travel(beast: Beast, route: readonly Spot[], facing: number): Script {
@@ -93,10 +94,36 @@ function brace(prey: Actor, hunter: Actor) {
   hunter.beast.watch(prey.beast.at("head", new THREE.Vector3()));
 }
 
-export function* execute(hunter: Actor, king: Actor, craft: Stagecraft): Script {
+export function vigilOf(
+  hunter: Actor,
+  king: Actor,
+  { troupe, board: { toSun } }: Pick<Stagecraft, "troupe" | "board">,
+): number {
+  const post = squareCenter(hunter.square);
+  const lies = squareCenter(king.square);
+  const cost = (square: number) => {
+    const { x, z } = squareCenter(square);
+    const sunward =
+      ((x - lies.x) * toSun.x + (z - lies.z) * toSun.z) / Math.hypot(x - lies.x, z - lies.z);
+    return Math.hypot(x - post.x, z - post.z) + (sunward > SHADING ? DETOUR : 0);
+  };
+  const [nearest] = squaresAround(king.square)
+    .filter((square) => square === hunter.square || !troupe.at(square))
+    .sort((a, b) => cost(a) - cost(b));
+  return nearest ?? hunter.square;
+}
+
+export function* execute(
+  hunter: Actor,
+  king: Actor,
+  craft: Stagecraft,
+  mourn: (vigil: number) => void,
+): Script {
   const { troupe, board, blood } = craft;
   const square = squareCenter(king.square);
-  const post = squareCenter(hunter.square);
+  const watch = vigilOf(hunter, king, craft);
+  const vigil = squareCenter(watch);
+  mourn(watch);
   yield* over(0.8, () => undefined);
   const approach = approachTo(hunter.square, king.square);
   const last = approach.at(-1);
@@ -114,15 +141,7 @@ export function* execute(hunter: Actor, king: Actor, craft: Stagecraft): Script 
   });
   craft.startle(square.x, square.z);
   craft.aside(mourned(king.beast, board));
-  const far = Math.hypot(post.x - square.x, post.z - square.z);
-  const back = Math.min(1, VIGIL / far);
-  const vigil =
-    last && approach.length === 1
-      ? {
-          x: square.x + (post.x - square.x) * back,
-          z: square.z + (post.z - square.z) * back,
-        }
-      : (last ?? post);
+  mourn(watch);
   yield* travel(hunter.beast, [vigil], headingTo(vigil, square));
   craft.boast(hunter, true);
 }

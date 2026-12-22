@@ -147,7 +147,11 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   never fight over a body. An animal in the current script (`players` in `match.ts`) keeps no mood. A hunter may
   creep `CREEP` off its square and back, so nothing may assume an idle animal stands exactly on its centre.
 - A checkmate ends in `execute` (`moves.ts`): the attacker kills the king, who stays lying while moss grows, and only then
-  does the phase become `over`. The camera's drift (`mourn` in `view.ts`) stops as soon as the player touches it.
+  does the phase become `over`. The winner stands watch on `vigilOf`, an empty square beside the king, near where it
+  came from and out of his sun if it can, and `board.partCanopy` opens a beam of sun over him until `settle`.
+- The camera drifts there through `mourn` (`view.ts`), once before the kill and again when the body lies still. It weighs
+  what hides the king and the winner (`veiled` in `farewell.ts`), how far it must turn, facing away from the sun, and lining the two up on narrow screens. It
+  stops as soon as the player touches it, and the second aim never takes the camera back.
 - A promotion hides behind `board.thicket`, one patch of tall plants per side that moves to the square that needs it.
 - Pieces never walk through each other: `routes.ts` leads knights and castling kings along the gaps.
 - The animal outlines in the menus (`src/ui/silhouettes.json`) are traced from side views of the models, 80 units

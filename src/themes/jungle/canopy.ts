@@ -18,6 +18,8 @@ import { type JungleAssets, shapeOf } from "./assets.ts";
 const EXTENT = 38;
 const SIZE = 1024;
 const TAPS = 72;
+const GAP = { ground: 1.7, haze: 1.26 };
+const PARTING = 0.6;
 const BEAMS = [
   [-6.6, 3.1, 0.95, 1],
   [-5.1, 4.4, 0.4, 0.8],
@@ -38,7 +40,8 @@ const BEAMS = [
 export interface Canopy {
   sunlight: Sunlight;
   beams: Sunlight;
-  update: (time: number) => void;
+  part: (over: { x: number; z: number } | null) => void;
+  update: (time: number, dt: number) => void;
 }
 
 export function createCanopy(
@@ -51,13 +54,22 @@ export function createCanopy(
   const mask = bake(renderer, assets);
   const near = uniform(new THREE.Vector2());
   const high = uniform(new THREE.Vector2());
+  const gap = uniform(new THREE.Vector2());
+  const parted = uniform(0);
+  const below = new THREE.Vector3();
+  let parting = 0;
   const seenFromSun = (point: THREE.Node<"vec3">) =>
     vec2(
       point.dot(vec3(across.x, across.y, across.z)),
       point.dot(vec3(upward.x, upward.y, upward.z)),
     );
-  const beams: Sunlight = (point) =>
-    texture(mask, seenFromSun(point).div(EXTENT).add(0.5).add(high)).level(float(0)).b;
+  const opening = (plane: THREE.Node<"vec2">, radius: number, full: number) =>
+    smoothstep(radius, radius * full, plane.sub(gap).length()).mul(parted);
+  const beams: Sunlight = (point) => {
+    const plane = seenFromSun(point);
+    const steady = texture(mask, plane.div(EXTENT).add(0.5).add(high)).level(float(0)).b;
+    return steady.max(opening(plane, GAP.haze, 0.1).mul(0.75));
+  };
   const sunlight: Sunlight = (point) => {
     const plane = seenFromSun(point);
     const at = plane.div(EXTENT).add(0.5);
@@ -65,12 +77,19 @@ export function createCanopy(
     const tall = texture(mask, at.add(high)).level(float(0)).g;
     const reach = plane.sub(vec2(-0.6, 0.4)).div(vec2(12, 9.6)).length();
     const pool = smoothstep(1.35, 0.35, reach);
-    return low.oneMinus().mul(tall.oneMinus()).mul(pool.mul(0.86).add(0.14));
+    const dappled = low.oneMinus().mul(tall.oneMinus()).mul(pool.mul(0.86).add(0.14));
+    return dappled.max(opening(plane, GAP.ground, 0.5).mul(low.mul(-0.4).add(1.3)));
   };
   return {
     sunlight,
     beams,
-    update: (time) => {
+    part: (over) => {
+      parting = over ? 1 : 0;
+      if (over) below.set(over.x, 0.3, over.z);
+      if (over) gap.value.set(below.dot(across), below.dot(upward));
+    },
+    update: (time, dt) => {
+      parted.value += (parting - parted.value) * (1 - Math.exp(-dt * PARTING));
       near.value.set(
         (Math.sin(time * 0.37) * 0.2 + Math.sin(time * 0.93) * 0.07) / EXTENT,
         (Math.cos(time * 0.29) * 0.16 + Math.sin(time * 1.17) * 0.05) / EXTENT,

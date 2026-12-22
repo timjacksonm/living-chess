@@ -51,6 +51,7 @@ export async function createJungle(
     toSun: influence.sun,
     waterfall: middleOf(shapeOf(assets, "cascade")),
     beams: canopy.beams,
+    partCanopy: canopy.part,
     heightAt: assets.heightAt,
     thicket: undergrowth.thicket,
     leaves: assets.maps.leaf_albedo,
@@ -64,7 +65,7 @@ export async function createJungle(
     bleed: influence.bleed,
     update: (dt) => {
       influence.update(renderer, dt);
-      canopy.update(influence.time.value);
+      canopy.update(influence.time.value, dt);
       light.sun.shadow.needsUpdate = tick % 2 === 0;
       tick += 1;
       blooms.visible = tick < 4 || influence.isGlowing();

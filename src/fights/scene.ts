@@ -60,9 +60,10 @@ export function* mourned(beast: Beast, board: BoardView): Script {
   const { animal, act, limp } = beast;
   const { x, z } = limp.point("mid");
   board.step(x, z, depthOf(beast, 0.5), 1);
+  board.partCanopy({ x, z });
   beast.sound("rustle", 0.3);
   yield* over(16, (t) => {
-    animal.wear.overgrown = 0.62 * ease(t);
+    animal.wear.overgrown = 0.45 * ease(t);
     act.sink = 0.07 * depthOf(beast, 1) * ease(t);
   });
 }

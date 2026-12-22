@@ -18,6 +18,7 @@ export interface BoardView {
   step: (x: number, z: number, radius: number, weight: number) => void;
   bleed: (x: number, z: number, radius: number, depth: number) => void;
   thicket: Thicket;
+  partCanopy: (over: { x: number; z: number } | null) => void;
   leaves: THREE.Texture;
   hull: readonly THREE.BufferGeometry[];
   update: (dt: number) => void;

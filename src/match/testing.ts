@@ -1,3 +1,4 @@
+import * as THREE from "three/webgpu";
 import type { Beast } from "../animals/beast.ts";
 import type { Cast } from "../animals/cast.ts";
 import { type Kind, beastOn, bumpy } from "../animals/testing.ts";
@@ -6,11 +7,13 @@ import type { BoardView } from "../render/contracts.ts";
 export const thickets: { square: number; withered: boolean; parted: boolean }[] = [];
 
 export const board = {
+  toSun: new THREE.Vector3(-0.52, 0.8, -0.38),
   heightAt: bumpy,
   step: () => undefined,
   bleed: () => undefined,
   setGlow: () => undefined,
   setControl: () => undefined,
+  partCanopy: () => undefined,
   thicket: {
     raise: (square: number, withered: boolean) => {
       thickets.push({ square, withered, parted: false });

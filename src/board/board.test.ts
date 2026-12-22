@@ -2,8 +2,8 @@ import * as THREE from "three/webgpu";
 import { describe, expect, it } from "vitest";
 import { pathsApart } from "./paths.ts";
 import { castlingRoute, lengthOf, routeOf } from "./routes.ts";
-import { knightReach, squareCenter } from "./squares.ts";
-import { type Body, pickBody } from "./pick.ts";
+import { knightReach, squareCenter, squaresAround } from "./squares.ts";
+import { type Body, isHidden, pickBody } from "./pick.ts";
 
 const lion = (x: number, z: number, heading = 0, thick = 0.6): Body => {
   const end = (along: number) =>
@@ -38,6 +38,23 @@ describe("picking an animal", () => {
 
   it("misses the ground beside it", () => {
     expect(pickBody(looking([4, 5, 8], [3, 0, 1]), [lion(0, 0)])).toBeNull();
+  });
+});
+
+describe("a line of sight", () => {
+  const [near, far] = [new THREE.Vector3(0, 1, 10), new THREE.Vector3(0, 1, 0)];
+
+  it("is blocked only by what stands between", () => {
+    expect(isHidden(near, far, [lion(0, 5)])).toBe(true);
+    expect(isHidden(near, far, [lion(0, -5)])).toBe(false);
+    expect(isHidden(near, far, [lion(4, 5)])).toBe(false);
+  });
+});
+
+describe("the squares around", () => {
+  it("stay on the board", () => {
+    expect(squaresAround(0).sort((a, b) => a - b)).toEqual([1, 8, 9]);
+    expect(squaresAround(27)).toHaveLength(8);
   });
 });
 

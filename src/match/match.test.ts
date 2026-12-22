@@ -6,6 +6,7 @@ import { squareCenter } from "../board/squares.ts";
 import { restoreGame } from "../chess/game.ts";
 import { type Opponent, SearchCancelled } from "../chess/opponent.ts";
 import type { Habits } from "../keepsake.ts";
+import type { Farewell } from "./farewell.ts";
 import { type Save, createMatch } from "./match.ts";
 import { board, casting, thickets } from "./testing.ts";
 
@@ -27,7 +28,7 @@ interface Setup {
 
 function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Setup> = {}) {
   const { cast, made } = casting();
-  const mourned: { x: number; z: number }[] = [];
+  const mourned: Farewell[] = [];
   let save: Save = { team: "pride", level: 1, game: { start, moves: [] } };
   const habits: Habits = { team: "pride", level: 1, pace, muted: false };
   const match = createMatch(
@@ -40,8 +41,8 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
       keep: (next) => {
         save = next ?? save;
       },
-      mourn: (x, z) => {
-        mourned.push({ x, z });
+      mourn: (farewell) => {
+        mourned.push(farewell);
       },
     },
     opponent,
@@ -289,6 +290,17 @@ describe("a match", () => {
 });
 
 describe("a checkmate", () => {
+  it("shows the killer where nobody stands in the way", () => {
+    const [[, fen, from, to]] = MATES;
+    const stage = theatre(fen);
+    for (const { beast } of stage.match.actors()) beast.animal.group.updateMatrixWorld(true);
+    stage.play(from, to);
+    while (stage.mourned.length === 0) stage.run(0.5);
+    const { veiled, king } = stage.mourned[0]!;
+    expect(veiled(new THREE.Vector3(king.x, 30, king.z))).toBeLessThan(0.2);
+    expect(veiled(new THREE.Vector3(king.x, 0.4, 20))).toBeGreaterThan(0.1);
+  });
+
   it.each(MATES)("by %s kills the king and leaves him lying", (_, fen, from, to, at) => {
     const stage = theatre(fen);
     const king = stage.match.actors().find((actor) => actor.square === squareOf(at))!;
@@ -297,15 +309,18 @@ describe("a checkmate", () => {
     expect(stage.match.state().phase).toBe("playing");
     for (let past = 0; past < 40 && stage.match.state().phase === "playing"; past++) stage.run(1);
     expect(stage.match.state()).toMatchObject({ phase: "over", result: { winner: "you" } });
-    expect(stage.mourned).toEqual([squareCenter(squareOf(at))]);
+    expect(stage.mourned.map(({ fallen }) => fallen)).toEqual([false, true]);
+    expect(stage.mourned[0]!.king).toEqual(squareCenter(squareOf(at)));
     expect(king.beast.isDown()).toBe(true);
     stage.run(20);
     expect(king.beast.animal.group.parent).not.toBeNull();
-    expect(king.beast.animal.wear.overgrown).toBeGreaterThan(0.5);
+    expect(king.beast.animal.wear.overgrown).toBeGreaterThan(0.4);
     const killer = stage.match.actors().find((actor) => actor.square === squareOf(to))!;
     killer.beast.spot(spot);
     const away = squareCenter(squareOf(at));
     expect(Math.hypot(spot.x - away.x, spot.z - away.z)).toBeGreaterThan(1.2);
+    for (const other of stage.match.actors())
+      if (other !== killer) expect(distance(killer.beast, other.square)).toBeGreaterThan(1.6);
   });
 
   it.each([2, 6, 9, 13, 30])("can be taken back after %f s", (seconds) => {
