@@ -256,6 +256,10 @@ export interface Stalk {
 export function* stalk(duel: Duel, { stop, turn, low, lands }: Stalk): Script {
   const { hunter, prey, unit, here, there, way, facing, hurry = 0 } = duel;
   const { act } = hunter;
+  if (duel.chased) {
+    yield* runDown(duel, stop, lands);
+    return;
+  }
   const coil = (t: number, from: number) => {
     act.low = lerp(from, 1, ease(t));
     act.wiggle = Math.sin(Math.PI * t);
@@ -308,6 +312,41 @@ export function* stalk(duel: Duel, { stop, turn, low, lands }: Stalk): Script {
     act.gape = 0.4 * (1 - between(stop, stop + 2 * unit, left));
     return left < clamp(lands + duel.swift * FLIGHT * 0.9, stop, stop + 1.5 * unit);
   }, 8);
+  prey.drive(there.x, there.z, prey.animal.group.rotation.y);
+}
+
+function* runDown(duel: Duel, stop: number, lands: number): Script {
+  const { hunter, prey, unit, here, there, way } = duel;
+  const { act } = hunter;
+  const { gait } = hunter.species;
+  const pace = gait.pace * unit;
+  const eyes = new THREE.Vector3();
+  const mark = new THREE.Vector3();
+  const goal = prey.goalOr(new THREE.Vector3());
+  const last = here.clone();
+  hunter.watch(mark);
+  prey.watch(eyes);
+  hunter.walkTo(goal.x + way.x * BEYOND, goal.z + way.z * BEYOND, duel.facing, gait.dash);
+  let past = 0;
+  yield* until((dt) => {
+    past += dt;
+    duel.measure();
+    hunter.at("head", eyes);
+    prey.at("head", mark);
+    if (dt > 0) duel.swift += (last.distanceTo(here) / dt - duel.swift) * (1 - Math.exp(-dt * 20));
+    last.copy(here);
+    const ahead = Math.hypot(goal.x - there.x, goal.z - there.z);
+    const askew = Math.abs(turnBetween(prey.animal.group.rotation.y, prey.bearing()));
+    const wait = ahead * 0.5 + Math.max(0, askew - ASKEW) / (1.2 * prey.species.agility);
+    const from = clamp(lands + duel.swift * FLIGHT * 0.9, stop, stop + 1.5 * unit);
+    const left = here.distanceTo(there) - from;
+    act.low += (0.12 - act.low) * (1 - Math.exp(-dt * 7));
+    act.gape = 0.5 * (1 - between(0, 2 * unit, left));
+    act.snarl = 0.7;
+    hunter.hasten(clamp(left / Math.max(wait, 0.12) / pace, 0.3, gait.dash));
+    return left < 0.05 && ahead < 0.2 && (askew < ASKEW || past > 1.4);
+  }, 3);
+  duel.measure();
   prey.drive(there.x, there.z, prey.animal.group.rotation.y);
 }
 

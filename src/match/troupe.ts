@@ -128,7 +128,10 @@ export function createTroupe(scene: THREE.Scene, cast: Cast): Troupe {
       const { gone, back } = match(pieces);
       for (const actor of gone) dismiss(actor);
       settle();
-      for (const actor of actors) post(actor);
+      for (const actor of actors) {
+        post(actor);
+        for (const stain of actor.beast.animal.wear.stains) stain.w = 0;
+      }
       for (const piece of back) recruit(piece);
     },
   };

@@ -235,6 +235,14 @@ src/render/blood.ts        flying drops, which stain the board where they land
 - `fight` (`src/fights/index.ts`) picks the script from the hunter's `style` and how big the prey is. `fights.test.ts`
   plays every hunter against every prey and checks that nothing jumps, sinks or stays gripped. Most scripts
   build on `createDuel`. `clash.bury()` says whether the jungle takes the body: it leaves a king lying.
+- `battle` (`src/fights/index.ts`) may tell a story before the kill. `taleOf` (`src/match/tales.ts`) picks it by the
+  prey's nerve: `chase` lets the prey run to a refuge and `defy` lets it strike first. Both end by handing over to
+  `fight`, which measures the two animals where they now stand, so a kill script may never assume the prey is on
+  `square`. `refugesOf` offers only ground that is clear of every other piece on the way there, around it and on
+  the way home. A counter-attack is a charge, so it needs room: ask `hasRoom` first, or the prey starts out of reach.
+- While a chase runs, `hasten` sets the hunter's speed every frame so that it arrives just after the prey.
+  `Clash.chased` then makes `stalk` leap straight out of the run.
+- The winner walks home through `parade` (`moves.ts`), and `boast` shows its kind's `PRIDE`.
 - `drop()` turns an animal into a dead weight for good. `limp.hold` carries it by one point, such as the neck
   in a lion's jaws. The physics moves points and `pose` turns the spine to follow them (`bridge`), so keep the
   drawn hips and chest on their points. `pose` still shifts the whole body the last little bit to a grip; a

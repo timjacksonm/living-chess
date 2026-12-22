@@ -17,6 +17,7 @@ const PAUSE = 0.02;
 const THUD = 3;
 const SHUFFLE = 0.4;
 const LATE = 0.25;
+const ASTRAY = 0.3;
 const CORNER = 0.42;
 const TAIL = 6;
 const TRUMPET = [0.62, 0.62, 0.55, 0.4, 0.2, 0, -0.2, -0.25];
@@ -92,6 +93,7 @@ export interface Beast {
     hurry?: number,
     route?: readonly { x: number; z: number }[],
   ) => void;
+  hasten: (hurry: number) => void;
   drive: (x: number, z: number, heading: number) => void;
   release: () => void;
   rise: () => void;
@@ -141,6 +143,7 @@ export function createBeast(
   const drift = new THREE.Vector3();
   let floor = 0;
   let driven = false;
+  let arrived = false;
   let limping = false;
   let steadfast = false;
   let heading = 0;
@@ -280,7 +283,8 @@ export function createBeast(
       const dz = next.z - root.z;
       const left = Math.hypot(dx, dz) + (route[0] ? unit : 0);
       most = (0.12 * pace + left * 4) * Math.sqrt(agility);
-      if (left > 0.05) {
+      arrived = !route[0] && left < (arrived ? ASTRAY : 0.05);
+      if (!arrived) {
         turn = turnBetween(heading, Math.atan2(-dz * gear, dx * gear));
         const facing = clamp(1.25 - Math.abs(turn) * 1.1, 0.12, 1);
         wanted =
@@ -293,6 +297,9 @@ export function createBeast(
         turn = turnBetween(heading, goal.heading ?? heading);
         gain = 2.4 * agility;
         wanted = 0.0001;
+        const settle = 1 - Math.exp(-dt * 3);
+        root.x += dx * settle;
+        root.z += dz * settle;
         if (Math.abs(turn) < 0.03 && Math.abs(turning) < 0.12) {
           goal = null;
           rested = 0;
@@ -423,7 +430,7 @@ export function createBeast(
         foot.began = share;
         lift(foot);
       }
-      const t = (share - foot.began) / (1 - foot.began);
+      const t = clamp((share - foot.began) / (1 - foot.began));
       const left = Math.min(1.1, (1 - share + stance * 0.5) * (long / cadence));
       const later = heading + clamp(turning * left, -0.7, 0.7);
       const mid = (heading + later) / 2;
@@ -995,7 +1002,7 @@ export function createBeast(
       root.y = floor = level();
     },
     walkTo: (x, z, angle, haste = 1, way = []) => {
-      driven = false;
+      driven = arrived = false;
       goal = { x, z, heading: angle ?? null };
       hurry = haste;
       wantsSit = false;
@@ -1004,6 +1011,9 @@ export function createBeast(
       const behind = Math.abs(turnBetween(heading, Math.atan2(root.z - z, x - root.x))) > 2;
       const facing = Math.abs(turnBetween(heading, angle ?? heading)) < 1;
       gear = far < BACK_UP && behind && facing && route.length === 0 ? -1 : 1;
+    },
+    hasten: (haste) => {
+      hurry = haste;
     },
     drive: (x, z, angle) => {
       driven = true;

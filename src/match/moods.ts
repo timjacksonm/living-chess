@@ -9,6 +9,7 @@ import type { Position, Side } from "../chess/rules.ts";
 import { headingTo } from "../fights/scene.ts";
 import {
   CROSS,
+  PRIDE,
   compose,
   type Gesture,
   glance,
@@ -191,7 +192,7 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
     if (great && (style === "cat" || style === "tusker")) actor.beast.roar();
     else {
       hush = 0;
-      make(mindOf(actor), CROSS[style][0]);
+      make(mindOf(actor), PRIDE[style]);
     }
   };
 

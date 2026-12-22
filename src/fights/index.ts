@@ -1,5 +1,8 @@
+import type { Spot } from "../board/paths.ts";
+import { chase } from "./chase.ts";
 import { clinch } from "./clinch.ts";
 import { dart } from "./dart.ts";
+import { defy } from "./defy.ts";
 import { unitOf } from "./duel.ts";
 import { kick } from "./kick.ts";
 import { maul } from "./maul.ts";
@@ -24,4 +27,16 @@ export function fight(clash: Clash): Script {
     case "dart":
       return unitOf(prey) < 1.5 * unitOf(hunter) ? pounce(clash) : dart(clash);
   }
+}
+
+export interface Tale {
+  refuge?: Spot | undefined;
+  defiant?: boolean;
+}
+
+export function* battle(clash: Clash, { refuge, defiant = false }: Tale): Script {
+  if (refuge) yield* chase(clash, refuge);
+  if (defiant) yield* defy(clash);
+  const near = refuge || defiant ? { hurry: 0, chased: !defiant } : {};
+  yield* fight({ ...clash, ...near });
 }

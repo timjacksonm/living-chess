@@ -369,6 +369,63 @@ export const CROSS: Record<Style, readonly [Gesture, ...Gesture[]]> = {
   dart: [HISS],
 };
 
+const LORDLY = gesture(
+  3.6,
+  (t, into, _, way) => {
+    into.nod += 0.34 * held(t, 0.2);
+    into.turn += 0.42 * way * Math.sin(t * Math.PI * 2) * held(t, 0.15);
+    into.tail += 0.8 * held(t);
+    into.gape += 0.3 * between(0.3, 0.4, t) * (1 - between(0.55, 0.7, t));
+    into.snarl += 0.4 * held(t);
+  },
+  { call: "mutter", upright: true },
+);
+const REAR_UP = gesture(
+  2.8,
+  (t, into, beast) => {
+    const up = between(0.06, 0.24, t) * (1 - between(0.72, 0.92, t));
+    const beat = Math.sin(t * 2.8 * Math.PI * 4);
+    into.pitch += 0.5 * up;
+    into.nod += 0.22 * up;
+    into.gape += (0.75 + 0.2 * beat) * up;
+    into.snarl += up;
+    for (const way of [-1, 1] as const) {
+      const drum = 0.09 * Math.max(0, beat * way);
+      raise(beast, way, inFront(beast, 0.56 + drum, 0.74 + drum, 0.17 * way), up, 0.8);
+    }
+  },
+  { call: "boast", upright: true },
+);
+const PRANCE = gesture(
+  2.8,
+  (t, into, beast) => {
+    into.nod += (0.24 + 0.12 * Math.sin(t * Math.PI * 6)) * held(t);
+    into.tail += held(t);
+    for (const way of [-1, 1] as const) {
+      const up = Math.max(0, Math.sin(t * Math.PI * 4) * way) * held(t, 0.1);
+      raise(beast, way, fromFoot(beast, way, 0.1 * up, 0.24 * up), Math.min(1, up * 4), 0.9 * up);
+    }
+  },
+  { call: "boast", upright: true },
+);
+const CROW = gesture(
+  2.6,
+  (t, into, _, way) => {
+    into.nod += 0.5 * held(t, 0.15);
+    into.gape += (0.35 + 0.35 * Math.sin(t * 2.6 * 16) ** 2) * held(t, 0.2);
+    into.turn += 0.4 * way * Math.sin(t * Math.PI * 2) * held(t);
+    into.tail += held(t);
+  },
+  { call: "boast" },
+);
+export const PRIDE: Record<Style, Gesture> = {
+  cat: LORDLY,
+  ape: REAR_UP,
+  tusker: TRUMPET,
+  hoof: PRANCE,
+  dart: CROW,
+};
+
 export function relax({ act }: Beast, keep: number) {
   act.reach *= keep;
   act.dive *= keep;

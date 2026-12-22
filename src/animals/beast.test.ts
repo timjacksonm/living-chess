@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { describe, expect, it } from "vitest";
 import { VOICES } from "../sound/noises.ts";
+import { turnBetween } from "./blend.ts";
 import { DT, KINDS, type Kind, SPECIES, beastOn, bumpy, run } from "./testing.ts";
 
 describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
@@ -65,6 +66,29 @@ describe.each(Object.keys(KINDS) as Kind[])("the %s", (kind) => {
         expect(Math.hypot(group.position.x - far / 2, group.position.z)).toBeLessThan(0.15);
         expect(Math.cos(group.rotation.y - heading)).toBeGreaterThan(0.995);
       }
+  });
+
+  it("never circles its goal, however fast it comes", () => {
+    const { beast } = beastOn(bumpy, { kind });
+    const spot = new THREE.Vector3();
+    for (let i = 0; i < 60; i++) {
+      beast.put(0, 0, 0, true);
+      beast.walkTo(9, 0, 0, 1 + (i % 4) * 0.6);
+      run(beast, 0.6 + (i % 7) * 0.2);
+      beast.spot(spot);
+      const goal = { x: spot.x + (i % 5) * 0.22, z: spot.z + ((i % 3) - 1) * 0.16 };
+      beast.walkTo(goal.x, goal.z, ((i % 11) - 5) * 0.25, 1.7);
+      let turned = 0;
+      let last = beast.animal.group.rotation.y;
+      run(beast, 8, () => {
+        turned += Math.abs(turnBetween(last, beast.animal.group.rotation.y));
+        last = beast.animal.group.rotation.y;
+      });
+      beast.spot(spot);
+      expect(beast.isWalking(), `walk ${String(i)}`).toBe(false);
+      expect(Math.hypot(spot.x - goal.x, spot.z - goal.z)).toBeLessThan(0.06);
+      if (i % 5 > 2) expect(turned, `walk ${String(i)}`).toBeLessThan(4.5);
+    }
   });
 
   it("stands still when it is put down in the middle of a turn", () => {

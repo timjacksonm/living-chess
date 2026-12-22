@@ -57,9 +57,13 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     run,
     made,
     mourned,
-    play: (from: string, to: string) => {
+    play: (from: string, to: string, luck?: number) => {
+      const chance = vi.spyOn(Math, "random");
+      if (luck !== undefined) chance.mockReturnValue(luck);
       match.press(NOWHERE, squareOf(from));
       match.press(NOWHERE, squareOf(to));
+      run(DT);
+      chance.mockRestore();
     },
     onStage: () => made.filter(({ animal }) => animal.group.parent !== null),
     pieces: () => restoreGame(save.game).position.pieces(),
@@ -88,6 +92,11 @@ function expectOrder({ onStage, pieces }: ReturnType<typeof theatre>) {
 
 const QUEEN_TAKES = "4k3/8/8/3p4/8/8/8/3QK3 w - - 0 1";
 const KNIGHT_TAKES = "4k3/8/8/3p4/8/2N5/8/4K3 w - - 0 1";
+const STORIES = [
+  ["a plain kill", 0.9],
+  ["a chase", 0.4],
+  ["a prey that strikes first", 0.1],
+] as const;
 const PROMOTES = "8/P7/8/8/8/8/8/4K2k w - - 0 1";
 const MATES = [
   ["the lioness", "6k1/5ppp/8/8/8/8/3Q1PPP/6K1 w - - 0 1", "d2", "d8", "g8"],
@@ -160,6 +169,36 @@ describe("a match", () => {
     stage.play("d1", "d5");
     stage.run(0.4);
     expect(busy()).toBe(false);
+  });
+
+  it.each(STORIES)("tells %s and brings the winner home", (story, luck) => {
+    const stage = theatre(QUEEN_TAKES);
+    const [queen, pawn] = ["d1", "d5"].map(
+      (at) => stage.match.actors().find(({ square }) => square === squareOf(at))!.beast,
+    ) as [Beast, Beast];
+    stage.play("d1", "d5", luck);
+    let ran = 0;
+    for (let past = 0; past < 9; past += 0.1) {
+      stage.run(0.1);
+      ran = Math.max(ran, distance(pawn, squareOf("d5")));
+    }
+    stage.run(15);
+    expect(ran > 1.5).toBe(story === "a chase");
+    expect(queen.animal.wear.stains[1].w > 0).toBe(story === "a prey that strikes first");
+    expect(stage.pieces()).toHaveLength(3);
+    expectOrder(stage);
+  });
+
+  it.each(STORIES)("takes back %s at any moment", (_, luck) => {
+    for (const seconds of [1, 1.8, 2.6, 3.5, 5]) {
+      const stage = theatre(QUEEN_TAKES);
+      stage.play("d1", "d5", luck);
+      stage.run(seconds);
+      stage.match.undo();
+      stage.run(9);
+      expect(stage.pieces()).toHaveLength(4);
+      expectOrder(stage);
+    }
   });
 
   it.each([1, 1.5, 4, 7])("takes back a knight's capture after %f s", (seconds) => {
@@ -364,11 +403,22 @@ describe("a checkmate", () => {
     expect(veiled(new THREE.Vector3(king.x, 0.4, 20))).toBeGreaterThan(0.1);
   });
 
-  it.each(MATES)("by %s kills the king and leaves him lying", (_, fen, from, to, at) => {
+  const LUCKS = [0.1, 0.9];
+  const ENDS = MATES.flatMap((mate) => LUCKS.map((luck) => [...mate, luck] as const));
+  it.each(ENDS)("by %s kills the king and leaves him lying", (_, fen, from, to, at, luck) => {
     const stage = theatre(fen);
     const king = stage.match.actors().find((actor) => actor.square === squareOf(at))!;
+    const chance = vi.spyOn(Math, "random").mockReturnValue(luck);
     stage.play(from, to);
-    stage.run(4);
+    let furthest = 0;
+    for (let past = 0; past < 4; past += 0.1) {
+      stage.run(0.1);
+      if (king.beast.isDown()) continue;
+      for (const { at: paw } of king.beast.feet)
+        furthest = Math.max(furthest, Math.abs(paw.x), Math.abs(paw.z));
+    }
+    chance.mockRestore();
+    expect(furthest).toBeLessThan(8.5);
     expect(stage.match.state().phase).toBe("playing");
     for (let past = 0; past < 40 && stage.match.state().phase === "playing"; past++) stage.run(1);
     expect(stage.match.state()).toMatchObject({ phase: "over", result: { winner: "you" } });
@@ -437,19 +487,17 @@ describe("moods", () => {
     expect(lowest(stage, "f5", 12)).toBeLessThan(0.1);
   });
 
-  it("leaves an animal alone while it fights", () => {
+  it.each(STORIES)("leave the winner alone during %s", (_, luck) => {
     const stage = theatre("4k3/8/8/8/3p4/3Q4/8/4K3 w - - 0 1");
     const { beast } = stage.match.actors().find(({ kind }) => kind === "queen")!;
-    stage.play("d3", "d4");
+    stage.play("d3", "d4", luck);
     stage.run(1);
-    const { x, z } = squareCenter(squareOf("d4"));
-    const away = () => Math.hypot(beast.spot(spot).x - x, spot.z - z);
-    expect(away()).toBeGreaterThan(1.5);
-    for (let past = 0; past < 20 && away() > 0.2; past += 0.1) {
-      expect(Math.abs(beast.mood.low)).toBeLessThan(0.05);
+    for (let past = 1; past < 5; past += 0.1) {
       stage.run(0.1);
+      expect(Math.abs(beast.mood.low)).toBeLessThan(0.05);
     }
-    expect(away()).toBeLessThan(0.2);
+    stage.run(8);
+    expect(distance(beast, squareOf("d4"))).toBeLessThan(0.2);
   });
 
   it("keeps the hunters near their squares", () => {

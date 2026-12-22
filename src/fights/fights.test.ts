@@ -5,7 +5,9 @@ import { type Kind, DT, KINDS, SPECIES, beastOn, bumpy } from "../animals/testin
 import { createBlood } from "../render/blood.ts";
 import type { BoardView } from "../render/contracts.ts";
 import { type Noise, VOICES } from "../sound/noises.ts";
-import { fight } from "./index.ts";
+import type { Beast } from "../animals/beast.ts";
+import { hasRoom } from "./defy.ts";
+import { battle } from "./index.ts";
 import { type Script, buried } from "./scene.ts";
 
 const JOINTS = [
@@ -42,7 +44,7 @@ function fought(...how: Parameters<typeof stage>) {
 function stage(
   hunterKind: Kind,
   preyKind: Kind,
-  { taken = true, dt = DT, far = 3.6, hurry = 0, turned = 0 } = {},
+  { taken = true, dt = DT, far = 3.6, hurry = 0, turned = 0, tale = {} } = {},
 ) {
   const hunter = beastOn(bumpy, { kind: hunterKind });
   const prey = beastOn(bumpy, { kind: preyKind });
@@ -61,7 +63,7 @@ function stage(
     if (taken && graves.length === 0) graves.push(buried(prey.beast, board));
     return taken;
   };
-  const script = fight({
+  const clash = {
     hunter: hunter.beast,
     prey: prey.beast,
     square,
@@ -69,7 +71,9 @@ function stage(
     blood,
     bury,
     hurry,
-  });
+  };
+  const way = new THREE.Vector3(square.x - from.x, 0, square.z - from.z).normalize();
+  const script = battle(clash, tale);
   const hips = new THREE.Vector3();
   const last = new THREE.Vector3(NaN);
   const body = new THREE.Vector3();
@@ -86,6 +90,8 @@ function stage(
   const tips = new Map<string, THREE.Vector3>();
   let snap = 0;
   let missed = 0;
+  let retreat = 0;
+  let recoil = 0;
   let caught = Infinity;
   const watchLimbs = ({ beast }: typeof hunter) => {
     if (beast.isDown() || seconds < SETTLED) return;
@@ -111,6 +117,14 @@ function stage(
     prey.beast.update(dt);
     watchLimbs(hunter);
     watchLimbs(prey);
+    const beyond = ({ beast }: typeof hunter, point: typeof square) =>
+      beast
+        .spot(body)
+        .sub(new THREE.Vector3(point.x, 0, point.z))
+        .setY(0)
+        .dot(way);
+    recoil = Math.max(recoil, -beyond(hunter, from));
+    if (!prey.beast.isDown()) retreat = Math.max(retreat, beyond(prey, square));
     bow = Math.min(bow, hunter.beast.act.nod, prey.beast.act.nod);
     hunter.beast.at("hips", hips);
     lowest = Math.min(lowest, hips.y - bumpy(hips.x, hips.z));
@@ -148,6 +162,8 @@ function stage(
     snap,
     missed,
     caught,
+    retreat,
+    recoil,
   };
 }
 
@@ -211,6 +227,68 @@ describe("a fight", () => {
       }
     },
   );
+
+  it.each(pairs)("between the %s and the %s can be a chase", (one, other) => {
+    const refuge = { x: 2.2, z: -2 };
+    const outcome = fought(one, other, { tale: { refuge } });
+    const { prey, seconds, lowest, quickest, square, snap, missed } = outcome;
+    const lies = prey.beast.limp.point("mid");
+    expect(seconds).toBeLessThan(19);
+    expect(lowest).toBeGreaterThan(0);
+    expect(quickest).toBeLessThan(14);
+    expect(snap).toBeLessThan(SMALL.has(one) ? 31 : 25);
+    expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.46);
+    expect(Math.hypot(lies.x - refuge.x, lies.z - refuge.z)).toBeLessThan(2.4);
+    expect(Math.hypot(lies.x - square.x, lies.z - square.z)).toBeGreaterThan(1.7);
+  });
+
+  it.each(pairs)("between the %s and the %s can begin with the prey's blow", (one, other) => {
+    const { hunter, seconds, lowest, quickest, rest, square, snap, missed } = fought(one, other, {
+      tale: { defiant: true },
+    });
+    expect(seconds).toBeLessThan(19);
+    expect(lowest).toBeGreaterThan(0);
+    expect(quickest).toBeLessThan(14);
+    expect(snap).toBeLessThan(SMALL.has(one) || SMALL.has(other) ? 31 : 20);
+    expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.46);
+    expect(Math.hypot(rest.x - square.x, rest.z - square.z)).toBeLessThan(2.4);
+    expect(hunter.beast.animal.wear.stains[1].w).toBeGreaterThan(0);
+  });
+
+  it.each(pairs)(
+    "between the %s and the %s needs no more ground when they start close",
+    (one, other) => {
+      for (const far of SMALL.has(one) ? [2.83] : one === "okapi" ? [1.41, 2.83] : [2, 2.83]) {
+        const refuge = { x: 2.2, z: -2 };
+        for (const tale of [{ defiant: true }, { refuge }]) {
+          const { retreat, recoil, snap, missed, seconds } = fought(one, other, { far, tale });
+          if (tale.defiant) expect(retreat).toBeLessThan(0.55);
+          expect(recoil).toBeLessThan(0.4);
+          expect(snap).toBeLessThan(31);
+          expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.46);
+          expect(seconds).toBeLessThan(19);
+        }
+      }
+    },
+  );
+
+  it("begins with the prey's blow only where there is room for a charge", () => {
+    const roomy = (one: Kind, other: Kind, far: number) => {
+      const [hunter, prey] = [one, other].map((kind) => beastOn(bumpy, { kind }).beast) as [
+        Beast,
+        Beast,
+      ];
+      hunter.put(0, 0, 0, false);
+      prey.put(far, 0, 0, true);
+      return hasRoom(hunter, prey);
+    };
+    for (const [one, other] of pairs) expect(roomy(one, other, 4), `${one} ${other}`).toBe(true);
+    for (const big of ["lion", "lioness", "elephant"] as const) {
+      expect(roomy("lioness", big, 2)).toBe(false);
+      expect(roomy("okapi", big, 1.41)).toBe(false);
+    }
+    expect(roomy("lioness", "meerkat", 2)).toBe(true);
+  });
 
   it.each(pairs)("between the %s and the %s can be heard", (one, other) => {
     const { hunter, prey } = fought(one, other);

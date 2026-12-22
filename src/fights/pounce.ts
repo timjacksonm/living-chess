@@ -123,7 +123,7 @@ export function* pounce(clash: Clash): Script {
     chops.w = lerp(0.11, 0.145, t) * species.size;
   });
 
-  const corner = cornerPast(square, way, side);
+  const corner = cornerPast(clash.chased ? there : square, way, side);
   const back = hunter.toWorld(
     0.98 * size,
     0.72 * size,

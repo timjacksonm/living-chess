@@ -1,14 +1,16 @@
 import * as THREE from "three/webgpu";
 import type { Beast } from "../animals/beast.ts";
-import { ease } from "../animals/blend.ts";
+import { between, ease, lerp } from "../animals/blend.ts";
 import { type Spot } from "../board/paths.ts";
 import { castlingRoute, lengthOf, routeOf } from "../board/routes.ts";
 import { squareCenter, squaresAround } from "../board/squares.ts";
 import type { Move } from "../chess/rules.ts";
-import { fight } from "../fights/index.ts";
+import { hasRoom } from "../fights/defy.ts";
+import { battle } from "../fights/index.ts";
 import { type Script, buried, grown, headingTo, mourned, over, until } from "../fights/scene.ts";
 import type { Blood } from "../render/blood.ts";
 import type { BoardView } from "../render/contracts.ts";
+import { bystanders, taleOf } from "./tales.ts";
 import { type Actor, type Troupe, frontOf } from "./troupe.ts";
 
 export interface Stagecraft {
@@ -23,6 +25,10 @@ export interface Stagecraft {
 const SHADING = 0.35;
 const DETOUR = 3;
 const HURRY = 1.8;
+const TALL = 0.26;
+const STATELY = 1.05;
+const TROT = 2;
+const LAST_STAND = 0.6;
 export const haste = ({ species }: Beast, long: number) =>
   Math.min(species.gait.dash, Math.max(1, 1 + (long - 2) / HURRY));
 
@@ -32,6 +38,30 @@ function* travel(beast: Beast, route: readonly Spot[], facing: number): Script {
   const long = lengthOf(beast.animal.group.position, route);
   beast.walkTo(goal.x, goal.z, facing, haste(beast, long), route.slice(0, -1));
   yield* until(() => !beast.isWalking(), 4 + long * 1.6);
+}
+
+function* parade(beast: Beast, goal: Spot, facing: number): Script {
+  const { act } = beast;
+  const { position } = beast.animal.group;
+  const long = lengthOf(position, [goal]);
+  let pride = 0;
+  beast.watch(null);
+  beast.walkTo(goal.x, goal.z, facing, STATELY);
+  yield* until(
+    (dt) => {
+      const homely = between(1, 2.6, lengthOf(position, [goal]));
+      beast.hasten(lerp(STATELY, TROT, homely));
+      pride += (1 - homely - pride) * (1 - Math.exp(-dt * 2));
+      act.nod = TALL * pride;
+      act.tail = 0.6 * pride;
+      return !beast.isWalking();
+    },
+    4 + long * 1.6,
+  );
+  yield* over(0.5, (t) => {
+    act.nod = TALL * pride * (1 - ease(t));
+    act.tail = 0.6 * pride * (1 - ease(t));
+  });
 }
 
 const cornersOf = (from: number, to: number) => routeOf(from, to).slice(0, -1);
@@ -66,25 +96,24 @@ function* capture(move: Move, hunter: Actor, prey: Actor, craft: Stagecraft): Sc
   let gone = false;
   const bury = () => {
     if (!gone) {
+      const lies = prey.beast.spot(new THREE.Vector3());
       craft.aside(buried(prey.beast, board));
-      craft.startle(target.x, target.z);
+      craft.startle(lies.x, lies.z);
     }
     gone = true;
     return true;
   };
   craft.startle(target.x, target.z);
   const hurry = hurryOf(hunter, target);
-  yield* fight({
-    hunter: hunter.beast,
-    prey: prey.beast,
-    square: goal,
-    board,
-    blood,
-    bury,
-    hurry,
-  });
+  const clash = { hunter: hunter.beast, prey: prey.beast, square: goal, board, blood, bury, hurry };
+  const from = last ?? squareCenter(move.from);
+  const others = bystanders(troupe.actors(), [hunter]);
+  yield* battle(
+    clash,
+    taleOf({ hunter: hunter.beast, prey: prey.beast, from, square: target, home: goal, others }),
+  );
   bury();
-  yield* travel(hunter.beast, [goal], frontOf(hunter));
+  yield* parade(hunter.beast, goal, frontOf(hunter));
   craft.boast(hunter, prey.kind !== "pawn");
 }
 
@@ -134,7 +163,7 @@ export function* execute(
   brace(king, hunter);
   if (last) yield* travel(hunter.beast, approach, headingTo(last, square));
   craft.startle(square.x, square.z);
-  yield* fight({
+  const clash = {
     hunter: hunter.beast,
     prey: king.beast,
     square,
@@ -142,11 +171,13 @@ export function* execute(
     board,
     blood,
     bury: () => false,
-  });
+  };
+  const defiant = hasRoom(hunter.beast, king.beast) && Math.random() < LAST_STAND;
+  yield* battle(clash, { defiant });
   craft.startle(square.x, square.z);
   craft.aside(mourned(king.beast, board));
   mourn(watch);
-  yield* travel(hunter.beast, [vigil], headingTo(vigil, square));
+  yield* parade(hunter.beast, vigil, headingTo(vigil, square));
   craft.boast(hunter, true);
 }
 

@@ -14,6 +14,7 @@ export interface Clash {
   blood: Blood;
   bury: () => boolean;
   hurry?: number;
+  chased?: boolean;
 }
 
 export function* over(seconds: number, each: (share: number, dt: number) => void): Script {

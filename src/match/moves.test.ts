@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DT } from "../animals/testing.ts";
 import { squareCenter } from "../board/squares.ts";
 import { type Game, createGame } from "../chess/game.ts";
@@ -56,6 +56,10 @@ function lost(game: Game, { actors, at }: ReturnType<typeof theatre>["troupe"]):
   return actors().length === pieces.length ? wrong : [...wrong, "a spare animal"];
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("a performed game", () => {
   it.each([1, 2])(
     "keeps every animal on its piece's square, game %i",
@@ -63,6 +67,7 @@ describe("a performed game", () => {
       const game = createGame();
       const stage = theatre(game);
       const random = seededRandom(seed);
+      vi.spyOn(Math, "random").mockImplementation(seededRandom(seed + 100));
       for (let ply = 0; ply < 60 && !game.isOver(); ply++) {
         const moves = game.legalMoves();
         const takes = moves.filter((move) => move.captured);
@@ -70,7 +75,7 @@ describe("a performed game", () => {
         const choice = from[Math.floor(random() * from.length)];
         if (!choice) break;
         const seconds = stage.act(game.play(choice));
-        expect(seconds, `${choice.piece} move ${String(ply)}`).toBeLessThan(25);
+        expect(seconds, `${choice.piece} move ${String(ply)}`).toBeLessThan(28);
         expect(lost(game, stage.troupe), `after ply ${String(ply)}`).toEqual([]);
       }
     },
