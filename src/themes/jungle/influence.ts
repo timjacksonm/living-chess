@@ -1,8 +1,10 @@
 import * as THREE from "three/webgpu";
 import {
   Fn,
+  If,
   Loop,
   float,
+  hash,
   ivec2,
   length,
   max,
@@ -17,6 +19,7 @@ import {
   vec4,
 } from "three/tsl";
 import { SPAN } from "./assets.ts";
+import type { Sky } from "./weather.ts";
 
 export const SQUARE = 2;
 const PRESS_SIZE = 512;
@@ -24,8 +27,17 @@ const STAMPS = 12;
 const RIPPLES = 12;
 const DROPS = 16;
 const DRY_EVERY = 2;
+const PATTER = [
+  { scale: 2.3, pace: 1.5, shift: 0 },
+  { scale: 3.1, pace: 1.9, shift: 0.37 },
+];
+const POSITIVE = 64;
+const OVERCAST = 0.86;
+
+type Shared = THREE.UniformNode<"float", number>;
 
 export interface Influence {
+  sky: Record<Exclude<keyof Sky, "thunder"> | "sunshine", Shared>;
   time: THREE.UniformNode<"float", number>;
   sun: THREE.Vector3;
   fieldUv: (xz: THREE.Node<"vec2">) => THREE.Node<"vec2">;
@@ -37,6 +49,7 @@ export interface Influence {
   press: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   blood: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
   ripple: (xz: THREE.Node<"vec2">) => THREE.Node<"vec2">;
+  patter: (xz: THREE.Node<"vec2">) => THREE.Node<"vec2">;
   setControl: (control: ArrayLike<number>) => void;
   setGlow: (squares: Iterable<number>, prey?: Iterable<number>) => void;
   setChosen: (squares: Iterable<number>) => void;
@@ -44,11 +57,20 @@ export interface Influence {
   stamp: (x: number, z: number, radius: number, depth: number) => void;
   bleed: (x: number, z: number, radius: number, depth: number) => void;
   splash: (x: number, z: number, strength: number) => void;
+  setSky: (sky: Readonly<Sky>) => void;
   update: (renderer: THREE.WebGPURenderer, dt: number) => void;
 }
 
 export function createInfluence(sun: THREE.Vector3): Influence {
   const time = uniform(0);
+  const sky = {
+    cloud: uniform(0),
+    rain: uniform(0),
+    wet: uniform(0),
+    mist: uniform(0),
+    flash: uniform(0),
+    sunshine: uniform(1),
+  };
   const squares = new Float32Array(64 * 4);
   const control = new Float32Array(64);
   const glowing = new Float32Array(64);
@@ -116,6 +138,7 @@ export function createInfluence(sun: THREE.Vector3): Influence {
 
   return {
     time,
+    sky,
     sun,
     fieldUv,
     outcast: (xz) => {
@@ -150,6 +173,27 @@ export function createInfluence(sun: THREE.Vector3): Influence {
       });
       return push;
     }),
+    patter: Fn(([xz]: [THREE.Node<"vec2">]) => {
+      const push = vec2(0).toVar();
+      If(sky.rain.greaterThan(0.004), () => {
+        for (const { scale, pace, shift } of PATTER) {
+          const place = xz.mul(scale).add(shift);
+          const cell = place.floor().add(POSITIVE);
+          const own = hash(cell.x.add(cell.y.mul(POSITIVE * 2)).add(shift * 900));
+          const beat = time.mul(pace).add(own.mul(19));
+          const turn = beat.floor().mul(0.37).add(own);
+          const middle = vec2(turn.mul(43).fract(), turn.mul(71).fract()).mul(0.4).add(0.3);
+          const away = place.fract().sub(middle);
+          const reach = length(away).max(0.001);
+          const age = beat.fract();
+          const front = reach.sub(age.mul(0.34));
+          const wave = front.mul(48).sin().mul(front.mul(front).mul(-420).exp());
+          const falls = turn.mul(97).fract().lessThan(sky.rain).select(1, 0);
+          push.addAssign(away.div(reach).mul(wave).mul(age.oneMinus()).mul(falls));
+        }
+      });
+      return push;
+    }),
     setControl: (values) => {
       for (let i = 0; i < 64; i++) control[i] = values[i] ?? 0;
     },
@@ -177,6 +221,11 @@ export function createInfluence(sun: THREE.Vector3): Influence {
     splash: (x, z, strength) => {
       ripples[nextRipple]?.set(x, z, time.value, strength);
       nextRipple = (nextRipple + 1) % RIPPLES;
+    },
+    setSky: (now) => {
+      for (const key of ["cloud", "rain", "wet", "mist", "flash"] as const)
+        sky[key].value = now[key];
+      sky.sunshine.value = 1 - OVERCAST * now.cloud;
     },
     update: (renderer, dt) => {
       time.value += dt;

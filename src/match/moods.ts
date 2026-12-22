@@ -4,11 +4,13 @@ import type { Beast } from "../animals/beast.ts";
 import { ease, turnBetween } from "../animals/blend.ts";
 import type { Style } from "../animals/species.ts";
 import { squareCenter } from "../board/squares.ts";
+import type { Skies } from "../render/contracts.ts";
 import { attackersOf, threats } from "../chess/attacks.ts";
 import type { Position, Side } from "../chess/rules.ts";
 import { headingTo } from "../fights/scene.ts";
 import {
   CROSS,
+  DRYING,
   PRIDE,
   compose,
   type Gesture,
@@ -36,6 +38,7 @@ interface Mind {
   wait: number;
   jolt: number;
   creep: "out" | "held" | "back" | null;
+  dripping: number;
 }
 
 export interface Moods {
@@ -62,15 +65,23 @@ const CREEP = 0.3;
 const SOCIAL = 0.25;
 const LETTING = 0.25;
 const RISING = 0.5;
+const DOWNPOUR = 0.6;
+const DRIZZLE = 0.2;
+const DRIPPING = 11;
 const pick = <T>(from: readonly T[]): T | undefined =>
   from[Math.floor(Math.random() * from.length)];
 
-export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean): Moods {
+export function createMoods(
+  troupe: Troupe,
+  onStage: (actor: Actor) => boolean,
+  skies: Skies,
+): Moods {
   const minds = new Map<Actor, Mind>();
   const wanted = createMood();
   const extra = createMood();
   let clock = 0;
   let hush = 0;
+  let soaked = false;
 
   const mindOf = (actor: Actor): Mind => {
     const known = minds.get(actor);
@@ -88,6 +99,7 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
       wait: 2 + Math.random() * 16,
       jolt: 0,
       creep: null,
+      dripping: Infinity,
     };
     minds.set(actor, mind);
     return mind;
@@ -241,6 +253,19 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
     make(mind, pick(CROSS[style])!);
   };
 
+  const weather = (actors: readonly Actor[]) => {
+    const { rain, thunder } = skies;
+    const over = soaked && rain < DRIZZLE;
+    soaked = rain > DOWNPOUR || (soaked && !over);
+    for (const actor of actors) {
+      const mind = mindOf(actor);
+      if (over) mind.dripping = 1 + Math.random() * DRIPPING;
+      if (thunder === 0 || onStage(actor)) continue;
+      mind.jolt = Math.max(mind.jolt, 0.4 * thunder * Math.random());
+      actor.beast.perk();
+    }
+  };
+
   return {
     read: (position) => {
       const nervous = threats(position);
@@ -280,6 +305,7 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
       clock += dt;
       hush -= dt;
       const actors = troupe.actors();
+      weather(actors);
       for (const [actor, mind] of minds) {
         if (actors.includes(actor)) continue;
         for (const name of FEELINGS) actor.beast.mood[name] *= Math.exp(-dt * 6);
@@ -302,8 +328,13 @@ export function createMoods(troupe: Troupe, onStage: (actor: Actor) => boolean):
             (mind.feeling !== "calm" && mind.feeling !== "proud") || mind.gesture?.upright === true,
           );
           mind.wait -= dt;
+          mind.dripping -= dt;
+          const idle = !beast.isWalking() && !mind.gesture;
           if (mind.creep) creep(actor, mind);
-          else if (mind.wait < 0 && !beast.isWalking() && !mind.gesture) begin(actor, mind);
+          else if (idle && mind.dripping < 0) {
+            mind.dripping = Infinity;
+            make(mind, DRYING[beast.species.style]);
+          } else if (idle && mind.wait < 0) begin(actor, mind);
         }
         for (const name of FEELINGS) extra[name] = 0;
         if (mind.gesture) {

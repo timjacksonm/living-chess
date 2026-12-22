@@ -1,13 +1,14 @@
 import * as THREE from "three/webgpu";
 import { ease } from "../animals/blend.ts";
 import { looped } from "./loop.ts";
+import type { Skies } from "../render/contracts.ts";
 import type { Ears, Noise, Spot } from "./noises.ts";
 
 type Clips = Record<Noise, readonly (readonly [start: number, long: number])[]>;
 
 export interface Sound extends Ears {
   setMuted: (muted: boolean) => void;
-  listen: (camera: THREE.Camera) => void;
+  listen: (camera: THREE.Camera, skies: Skies) => void;
 }
 
 interface Studio {
@@ -18,6 +19,7 @@ interface Studio {
   clips: Clips;
   day: GainNode;
   night: GainNode;
+  rain: GainNode;
 }
 
 const LOUD = 0.7;
@@ -34,6 +36,9 @@ const APART: Partial<Record<Noise, number>> = {
 const DAY = 0.19;
 const NIGHT = 0.21;
 const STREAM = 0.5;
+const RAIN = 0.26;
+const HUSHED = 0.65;
+const THUNDER = { far: 30, high: 22, loud: 1.7 };
 const BLEND = 3;
 const NEAR = 9;
 const EARSHOT = 26;
@@ -60,7 +65,7 @@ export function createSound(base: string, waterfall: Spot, startsMuted: boolean)
   };
   const files = Promise.all([
     load("voices.json").then((response) => response.json() as Promise<Clips>),
-    ...["voices", "jungle", "canopy", "stream"].map((name) =>
+    ...["voices", "jungle", "canopy", "stream", "rain"].map((name) =>
       load(`${name}.mp3`).then((response) => response.arrayBuffer()),
     ),
   ] as const);
@@ -86,10 +91,10 @@ export function createSound(base: string, waterfall: Spot, startsMuted: boolean)
 
   const build = async (from: AudioContext) => {
     const [clips, ...raw] = await files;
-    const [voices, jungle, canopy, stream] = await Promise.all(
+    const [voices, jungle, canopy, stream, shower] = await Promise.all(
       raw.map((file) => from.decodeAudioData(file)),
     );
-    if (!voices || !jungle || !canopy || !stream) return;
+    if (!voices || !jungle || !canopy || !stream || !shower) return;
     const master = new GainNode(from, { gain: 0 });
     master
       .connect(
@@ -113,12 +118,15 @@ export function createSound(base: string, waterfall: Spot, startsMuted: boolean)
     const night = new GainNode(from, { gain: 0 });
     day.connect(master);
     night.connect(master);
+    const rain = new GainNode(from, { gain: 0 });
+    rain.connect(master);
     const fall = place(from, waterfall, 4, 1.3);
     fall.connect(new GainNode(from, { gain: STREAM })).connect(master);
     bed(jungle, day);
     bed(canopy, night);
     bed(stream, fall);
-    studio = { context: from, master, stage, voices, clips, day, night };
+    bed(shower, rain);
+    studio = { context: from, master, stage, voices, clips, day, night, rain };
     settle();
   };
 
@@ -150,6 +158,30 @@ export function createSound(base: string, waterfall: Spot, startsMuted: boolean)
 
   const ahead = new THREE.Vector3();
   const above = new THREE.Vector3();
+  const hear: Ears["hear"] = (noise, at, loud, pitch) => {
+    if (!studio || muted || studio.context.state !== "running") return;
+    const { context: here, stage, voices, clips } = studio;
+    const now = here.currentTime;
+    const before = latest.get(noise);
+    if (now - (before?.at ?? -1) < (APART[noise] ?? 0.2)) return;
+    if (playing > (noise.startsWith("step") ? PATIENCE : CROWD)) return;
+    const choice = clips[noise];
+    const skip = 1 + Math.floor(Math.random() * Math.max(1, choice.length - 1));
+    const clip = ((before?.clip ?? 0) + skip) % choice.length;
+    const [start, long] = choice[clip]!;
+    latest.set(noise, { at: now, clip });
+    const rate = pitch * (0.95 + Math.random() * 0.1);
+    const source = new AudioBufferSourceNode(here, { buffer: voices, playbackRate: rate });
+    const gain = new GainNode(here, { gain: loud * (0.85 + Math.random() * 0.15) });
+    const spot = place(here, at, NEAR, 0.7);
+    source.connect(gain).connect(spot).connect(stage);
+    playing += 1;
+    source.onended = () => {
+      playing -= 1;
+      spot.disconnect();
+    };
+    source.start(now, start, long);
+  };
   return {
     setMuted: (next) => {
       if (muted === next) return;
@@ -157,31 +189,8 @@ export function createSound(base: string, waterfall: Spot, startsMuted: boolean)
       wake();
       settle();
     },
-    hear: (noise, at, loud, pitch) => {
-      if (!studio || muted || studio.context.state !== "running") return;
-      const { context: here, stage, voices, clips } = studio;
-      const now = here.currentTime;
-      const before = latest.get(noise);
-      if (now - (before?.at ?? -1) < (APART[noise] ?? 0.2)) return;
-      if (playing > (noise.startsWith("step") ? PATIENCE : CROWD)) return;
-      const choice = clips[noise];
-      const skip = 1 + Math.floor(Math.random() * Math.max(1, choice.length - 1));
-      const clip = ((before?.clip ?? 0) + skip) % choice.length;
-      const [start, long] = choice[clip]!;
-      latest.set(noise, { at: now, clip });
-      const rate = pitch * (0.95 + Math.random() * 0.1);
-      const source = new AudioBufferSourceNode(here, { buffer: voices, playbackRate: rate });
-      const gain = new GainNode(here, { gain: loud * (0.85 + Math.random() * 0.15) });
-      const spot = place(here, at, NEAR, 0.7);
-      source.connect(gain).connect(spot).connect(stage);
-      playing += 1;
-      source.onended = () => {
-        playing -= 1;
-        spot.disconnect();
-      };
-      source.start(now, start, long);
-    },
-    listen: (camera) => {
+    hear,
+    listen: (camera, { rain, thunder }) => {
       if (!studio) return;
       const { listener, currentTime } = studio.context;
       const { x, y, z } = camera.position;
@@ -201,8 +210,19 @@ export function createSound(base: string, waterfall: Spot, startsMuted: boolean)
       ] as const;
       for (const [param, value] of all) param.value = value;
       const dark = ease((8 - z) / 16);
-      studio.day.gain.setTargetAtTime(DAY * Math.sqrt(1 - dark), currentTime, 0.4);
-      studio.night.gain.setTargetAtTime(NIGHT * Math.sqrt(dark), currentTime, 0.4);
+      const lively = 1 - HUSHED * rain;
+      studio.day.gain.setTargetAtTime(DAY * lively * Math.sqrt(1 - dark), currentTime, 0.4);
+      studio.night.gain.setTargetAtTime(NIGHT * lively * Math.sqrt(dark), currentTime, 0.4);
+      studio.rain.gain.setTargetAtTime(RAIN * rain, currentTime, 0.4);
+      if (thunder === 0) return;
+      const { far, high, loud } = THUNDER;
+      const bearing = Math.random() * Math.PI * 2;
+      const away = {
+        x: x * near + Math.cos(bearing) * far,
+        y: y * near + high,
+        z: z * near + Math.sin(bearing) * far,
+      };
+      hear("thunder", away, loud * thunder, 0.8 + 0.2 * thunder);
     },
   };
 }

@@ -11,6 +11,8 @@ Internet Archive. Most come from the USC Cinema and Sunset Editorial sound effec
   - GOREBlood_Water Bottle Spilling Hard, Bloody, Splash, Splat_Nicholas Judy_TDC.wav
   - GOREBone-Samsung Galaxy Smartphone, CU_Breaking Bones, Flesh Crunching_Nicholas Judy_TDC.wav
   - GOREBone_Snap, Crackle, Simulated, Water Bottle Snap, Crush_Nicholas Judy_TDC.wav
+- [Designers-Choice-Collection-Rain](https://archive.org/details/Designers-Choice-Collection-Rain)
+  - RAIN-Samsung Galaxy Smartphone, CU_Raining_Nicholas Judy_TDC.wav
 - [Designers-Choice-Collection-Vegetation](https://archive.org/details/Designers-Choice-Collection-Vegetation)
   - VEGEMisc-Samsung Galaxy Smartphone, CU_Bush, Rustle_The Designer's Choice_GNRL3.wav
 - [GOLD_TAPE_12_Animals](https://archive.org/details/GOLD_TAPE_12_Animals)
@@ -46,3 +48,7 @@ Internet Archive. Most come from the USC Cinema and Sunset Editorial sound effec
   - ANMLCat_Vicious alley cat fight_CS_USC.wav
 - [SSE_Library_WATER](https://archive.org/details/SSE_Library_WATER)
   - WATRFlow_Gentle river or stream flowing_CS_USC.wav
+- [SSE_Library_WEATHER](https://archive.org/details/SSE_Library_WEATHER)
+  - THUN_Thunder claps with long ring out; variation_CS_USC.wav
+  - THUN_Rolling thunder rumble_CS_USC.wav
+  - THUN_Thunder; long distant rolling sound_CS_USC.wav

@@ -35,6 +35,7 @@
 - **A touch of fantasy, only below:** plants that glow. Amber lantern flowers hang under the Pride, violet ones under the Outcasts, with trailing pearls and luminous fungi. Plants only, no extra creatures.
 - **Light:** one warm shaft of sun through a gap in the canopy, with moving leaf shadows, drifting haze and glowing leaf edges.
 - **All around:** a dense, dim rainforest. Giants with finned roots, saplings, climbers and hanging vines close off every view, the canopy hides most of the sky, and beams of sun fall through its holes and light the leaves they land on. The ground is never seen: banana, palms, elephant ears and tree ferns cover it, and mist takes the rest. The board stays the brightest thing in the picture.
+- **Weather through the canopy:** mostly sun, with clouds that dim it as they pass. Every few minutes the light goes, thunder rolls far away and a shower falls: drops ring in the channels, the stone turns dark and shiny, fur gets wet, butterflies and fireflies hide. Then the sun returns through rising mist and the animals shake themselves dry. It never hides a piece or slows the game.
 - **Small life:** leafcutter ants on a root, butterflies, fireflies, a frog, falling leaves, dew.
 - **It reacts:** moss holds footprints and slowly recovers, leaves scatter behind a gallop, and legal squares answer with small blooms and light.
 - **It takes sides:** the Pride's end is lush and flowering, the Outcasts' end thorned and withered. As one side controls more squares, its growth creeps across the board, always subtle enough to read the squares.

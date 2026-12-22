@@ -129,6 +129,12 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   `varying` is worked out, `positionLocal` already holds the moved position.
 - The jungle lights the animals: `createSurroundings` captures the forest from the middle of the board as
   `scene.environment`. Leave out anything with an `mrtNode`, which can't be drawn into that capture.
+- `weather.ts` is the sky's clock and knows nothing of three.js. It turns fair, gathering, shower and clearing in a ring, and
+  `influence.sky` holds its values as uniforms. Everything the sun lights multiplies by `sky.sunshine`, so a cloud dims the
+  sun, the shafts, the beams and the dust together. `rain.ts` moves every drop in the shader and is hidden when dry.
+  Open the game with `?weather=shower` (or `gathering`, `clearing`) to start there. It ignores the pace setting.
+- `sky.thunder` is above 0 for the one frame a clap arrives. `sound.ts` plays it and `moods.ts` makes the animals look
+  up. The flash comes first, never repeats within seconds, and is off for players who ask for reduced motion.
 - The gap over the board is a light mask, not leaves: `canopy.ts` bakes it once. `sunlight(point)` reads it for
   the ground's light, and `beams(point)` for the shafts you see (`src/render/shafts.ts`): a hand-placed list
   (`BEAMS`), because haze that follows every gap in the leaves adds up to a grey wall.
@@ -166,6 +172,8 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   calm, and proud or beaten at the end. It writes only `beast.mood`, which `beast.ts` adds to the `act` a script sets, so the two
   never fight over a body. An animal in the current script (`players` in `match.ts`) keeps no mood. A hunter may
   creep `CREEP` off its square and back, so nothing may assume an idle animal stands exactly on its centre.
+- After a shower each animal shakes itself dry (`DRYING` in `gestures.ts`) at its own moment. `shiver` is the one mood that
+  rolls the whole body, from the head back, at a speed that follows the animal's size.
 - `gestures.ts` holds what an idle animal does. Every kind has its own `HABITS`, and an animal prefers one that nobody
   else is showing. A gesture may use the head's `aim` and the forepaws, below the weight that lifts a foot, and `compose`
   hands them back. When a script takes the animal, `relax` lets go over a moment.
@@ -282,7 +290,7 @@ src/render/blood.ts        flying drops, which stain the board where they land
   `AudioContext`.
 - Sound starts at the first press the browser accepts, which isn't always the first one (a touch only counts when it
   lifts, and Escape never does), so `wake` keeps trying.
-- `sound/cuts.json` lists every cut as `[source, from, to, rate?]` in seconds, and `sound/sources.json` where each
+- `sound/cuts.json` lists every cut as `[source, from, to, rate?, [rise, fall]?]` in seconds, and `sound/sources.json` where each
   recording comes from. `npm run sounds` downloads the originals to a temp folder (`SOUND_CACHE` to keep them),
   cuts them into one file with an index, and writes `CREDITS.md`. It needs `ffmpeg`. Sources must be CC0.
 - The old studio tapes start with a narrator naming the sound. Look at a spectrogram before cutting:

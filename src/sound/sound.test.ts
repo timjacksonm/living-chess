@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import * as THREE from "three/webgpu";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { looped } from "./loop.ts";
 import { CALLS, FOOTFALLS, NOISES, VOICES } from "./noises.ts";
@@ -49,7 +50,13 @@ describe("the sound", () => {
     getChannelData: () => new Float32Array(48_000 * 8),
     copyToChannel: () => undefined,
   };
-  const param = () => ({ value: 0, setTargetAtTime: vi.fn() });
+  const levels: number[] = [];
+  const param = () => ({
+    value: 0,
+    setTargetAtTime: (level: number) => {
+      levels.push(level);
+    },
+  });
   class Piece {
     gain = param();
     connect<Next>(next: Next): Next {
@@ -67,6 +74,11 @@ describe("the sound", () => {
     currentTime = 5;
     sampleRate = 48_000;
     destination = new Piece();
+    listener = Object.fromEntries(
+      ["position", "forward", "up"].flatMap((name) =>
+        ["X", "Y", "Z"].map((axis) => [name + axis, param()]),
+      ),
+    );
     constructor() {
       contexts.push(this);
     }
@@ -147,6 +159,28 @@ describe("the sound", () => {
     expect(contexts[0]?.state).toBe("suspended");
     await touch("pointerdown");
     expect(contexts[0]?.state).toBe("suspended");
+  });
+
+  it("lets the rain be heard as hard as it falls, and thunder once per clap", async () => {
+    allowed = true;
+    const sound = await make(false);
+    await touch("pointerdown");
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 23, 15);
+    const heard = (rain: number, thunder: number) => {
+      levels.length = 0;
+      sound.listen(camera, { rain, thunder });
+      return [...levels];
+    };
+    const [day = 0, , none] = heard(0, 0);
+    const [hushed = 0, , pouring = 0] = heard(1, 0);
+    expect(none).toBe(0);
+    expect(pouring).toBeGreaterThan(0.1);
+    expect(hushed).toBeLessThan(day / 2);
+    expect(played).toBe(0);
+    heard(1, 0.7);
+    heard(1, 0);
+    expect(played).toBe(1);
   });
 
   it("rests while the page is hidden", async () => {

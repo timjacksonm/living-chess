@@ -27,6 +27,7 @@ export const NOISES = [
   "bite",
   "crack",
   "rustle",
+  "thunder",
 ] as const;
 export type Noise = (typeof NOISES)[number];
 

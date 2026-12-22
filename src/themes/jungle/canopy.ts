@@ -14,6 +14,7 @@ import {
 } from "three/tsl";
 import type { Sunlight } from "../../render/shafts.ts";
 import { type JungleAssets, shapeOf } from "./assets.ts";
+import type { Influence } from "./influence.ts";
 
 const EXTENT = 38;
 const SIZE = 1024;
@@ -47,7 +48,7 @@ export interface Canopy {
 export function createCanopy(
   renderer: THREE.WebGPURenderer,
   assets: JungleAssets,
-  toSun: THREE.Vector3,
+  { sun: toSun, sky }: Influence,
 ): Canopy {
   const across = new THREE.Vector3(0, 1, 0).cross(toSun).normalize();
   const upward = toSun.clone().cross(across).normalize();
@@ -68,7 +69,7 @@ export function createCanopy(
   const beams: Sunlight = (point) => {
     const plane = seenFromSun(point);
     const steady = texture(mask, plane.div(EXTENT).add(0.5).add(high)).level(float(0)).b;
-    return steady.max(opening(plane, GAP.haze, 0.1).mul(0.75));
+    return steady.max(opening(plane, GAP.haze, 0.1).mul(0.75)).mul(sky.sunshine);
   };
   const sunlight: Sunlight = (point) => {
     const plane = seenFromSun(point);

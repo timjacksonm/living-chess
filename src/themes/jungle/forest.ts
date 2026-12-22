@@ -26,6 +26,8 @@ import {
 import { leavesNoMotion, swaying } from "../../render/motion.ts";
 import { thinned } from "../../render/thin.ts";
 import { type JungleAssets, shapeOf } from "./assets.ts";
+import type { Influence } from "./influence.ts";
+import { seeded } from "./seeded.ts";
 
 const OPENING = 24;
 const GOLDEN = 2.399963;
@@ -54,14 +56,6 @@ interface Beam {
   strong: number;
 }
 
-function seeded(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state * 16807) % 2147483647;
-    return state / 2147483647;
-  };
-}
-
 const soft = (t: number) => t * t * (3 - 2 * t);
 const step = (from: number, to: number, value: number) =>
   soft(Math.min(1, Math.max(0, (value - from) / (to - from))));
@@ -80,7 +74,11 @@ function bedAt(x: number, z: number): number {
   return -23 + 9 * step(12, 34, far) + 20 * step(34, 100, far) + rolling;
 }
 
-function mistToward(ray: Color, toSun: THREE.Vector3): Color {
+function mistToward(
+  ray: Color,
+  toSun: THREE.Vector3,
+  { sunshine, flash, cloud }: Influence["sky"],
+): Color {
   const sun = vec3(toSun.x, toSun.y, toSun.z);
   const sunward = dot(ray, sun).max(0);
   const heading = ray.xz.div(ray.xz.length().max(0.001));
@@ -90,8 +88,10 @@ function mistToward(ray: Color, toSun: THREE.Vector3): Color {
   const high = mix(vec3(0.06, 0.12, 0.075), vec3(0.3, 0.34, 0.13), flat.pow(1.6));
   return mix(deep, level, smoothstep(-0.8, 0.05, ray.y))
     .add(high.sub(level).mul(smoothstep(0.03, 0.8, ray.y)))
-    .add(vec3(1.6, 1.3, 0.55).mul(sunward.pow(14)))
-    .add(vec3(0.16, 0.16, 0.06).mul(sunward.pow(3)));
+    .add(vec3(1.6, 1.3, 0.55).mul(sunward.pow(14)).mul(sunshine))
+    .add(vec3(0.16, 0.16, 0.06).mul(sunward.pow(3)).mul(sunshine))
+    .mul(mix(vec3(1), vec3(0.68, 0.76, 0.82), cloud))
+    .mul(flash.mul(2.2).add(1));
 }
 
 function castBeams(): Beam[] {
@@ -243,11 +243,7 @@ export interface Forest {
   face: (camera: THREE.Camera) => void;
 }
 
-export function createForest(
-  assets: JungleAssets,
-  toSun: THREE.Vector3,
-  time: THREE.Node<"float">,
-): Forest {
+export function createForest(assets: JungleAssets, { sun: toSun, time, sky }: Influence): Forest {
   const { maps } = assets;
   const group = new THREE.Group();
   const overhead = new THREE.Group();
@@ -269,11 +265,16 @@ export function createForest(
       .sin()
       .mul(at.z.mul(0.083).add(at.y.mul(0.11)).sin())
       .mul(0.6);
-    const thick = at.xz.length().sub(22).max(0).mul(0.0135).mul(drift.mul(0.6).add(1));
+    const thick = at.xz
+      .length()
+      .sub(22)
+      .max(0)
+      .mul(sky.mist.mul(0.016).add(sky.rain.mul(0.012)).add(0.0135))
+      .mul(drift.mul(0.6).add(1));
     const low = smoothstep(-10, DEEP, at.y).mul(1.7).mul(drift.mul(0.8).add(1).max(0.1));
     return exp(thick.add(low).negate()).oneMinus().toVertexStage();
   };
-  const haze = () => mistToward(at.sub(cameraPosition).normalize(), toSun).toVertexStage();
+  const haze = () => mistToward(at.sub(cameraPosition).normalize(), toSun, sky).toVertexStage();
   const open = () => {
     const well = exp(at.xz.length().div(40).pow(2).negate()).mul(0.5);
     return smoothstep(-26, CANOPY, at.y).max(well);
@@ -282,8 +283,9 @@ export function createForest(
     vec3(0.26, 0.42, 0.3)
       .mul(normal.y.mul(0.5).add(0.62))
       .mul(open().pow(1.4).mul(1.25).add(0.05))
+      .mul(sky.flash.mul(1.6).add(1))
       .toVertexStage();
-  const sunny = vec3(7.5, 5.7, 2.9);
+  const sunny = vec3(7.5, 5.7, 2.9).mul(sky.sunshine);
   const pool = () =>
     texture(pools, at.xz.sub(slope.mul(at.y)).div(LIT).add(0.5))
       .level(float(0))
@@ -370,7 +372,7 @@ export function createForest(
   const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
   dome.colorNode = Fn(() => {
     const ray = positionWorld.sub(cameraPosition).normalize();
-    const color = mistToward(ray, toSun).toVar();
+    const color = mistToward(ray, toSun, sky).toVar();
     If(ray.y.greaterThan(0.2), () => {
       const plane = ray.xz.div(ray.y).mul(2.2);
       const leafy = mx_noise_float(vec2(plane)).add(mx_noise_float(vec2(plane.mul(3.1))).mul(0.5));
@@ -379,12 +381,12 @@ export function createForest(
     });
     return color;
   })();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(190, 48, 32), dome);
-  sky.renderOrder = 1;
+  const vault = new THREE.Mesh(new THREE.SphereGeometry(190, 48, 32), dome);
+  vault.renderOrder = 1;
   const strength = uniform(1);
-  const beams = shine(rays, toSun, time, strength);
+  const beams = shine(rays, toSun, time, strength.mul(sky.sunshine).mul(sky.mist.mul(0.9).add(1)));
   overhead.add(beams);
-  group.add(sky, overhead);
+  group.add(vault, overhead);
   return {
     group,
     beams,

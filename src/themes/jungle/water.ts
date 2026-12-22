@@ -43,7 +43,8 @@ export function createWater(assets: JungleAssets, influence: Influence): THREE.M
   const here = lift(xz);
   const slope = vec2(lift(xz.add(vec2(step, 0))).sub(here), lift(xz.add(vec2(0, step))).sub(here))
     .mul(0.55)
-    .add(influence.ripple(xz).mul(0.7));
+    .add(influence.ripple(xz).mul(0.7))
+    .add(influence.patter(xz).mul(0.4));
   const facing = normalize(vec3(slope.x.negate(), 1, slope.y.negate()));
   const view = normalize(cameraPosition.sub(positionWorld));
   const bent = influence.fieldUv(xz.sub(view.xz.mul(0.05)).add(slope.mul(0.09)));

@@ -8,7 +8,9 @@ import { createInfluence } from "./influence.ts";
 import { createLife } from "./life.ts";
 import { createLight, createSurroundings } from "./light.ts";
 import { createThicket } from "./thicket.ts";
+import { createRain } from "./rain.ts";
 import { createWater, createWaterfall } from "./water.ts";
+import { createWeather, isSeason } from "./weather.ts";
 import type { BoardView } from "../../render/contracts.ts";
 
 function middleOf(shape: THREE.BufferGeometry): THREE.Vector3 {
@@ -20,19 +22,24 @@ export async function createJungle(
   renderer: THREE.WebGPURenderer,
   scene: THREE.Scene,
   onProgress: (share: number) => void,
+  season: string | null = null,
 ): Promise<BoardView> {
   const assets = await loadJungle(onProgress);
   const influence = createInfluence(new THREE.Vector3(-0.52, 0.8, -0.38).normalize());
-  const forest = createForest(assets, influence.sun, influence.time);
+  const forest = createForest(assets, influence);
   scene.environment = await createSurroundings(renderer, forest);
   scene.environmentIntensity = 0.55;
   scene.background = new THREE.Color(0x010202);
-  const canopy = createCanopy(renderer, assets, influence.sun);
-  const light = createLight(influence.sun, canopy);
+  const canopy = createCanopy(renderer, assets, influence);
+  const light = createLight(influence, canopy);
   const life = createLife(assets, influence, canopy.sunlight);
   const blooms = createBlooms(assets, influence);
   const foliage = createFoliage(assets, influence);
   const undergrowth = createThicket(assets, influence);
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const weather = createWeather(Math.random, calm ? 0 : 1);
+  if (isSeason(season)) weather.turn(season);
+  const rain = createRain(influence, assets.heightAt);
   let tick = 0;
   const root = new THREE.Group();
   root.add(
@@ -48,11 +55,14 @@ export async function createJungle(
     life.group,
     blooms,
     undergrowth.group,
+    rain,
   );
   scene.add(root);
   return {
     root,
+    weather,
     toSun: influence.sun,
+    wet: influence.sky.wet,
     waterfall: middleOf(shapeOf(assets, "cascade")),
     beams: canopy.beams,
     partCanopy: canopy.part,
@@ -73,7 +83,10 @@ export async function createJungle(
       forest.face(camera);
     },
     update: (dt) => {
+      weather.update(dt);
+      influence.setSky(weather.sky);
       influence.update(renderer, dt);
+      rain.visible = tick < 4 || weather.sky.rain > 0.004;
       canopy.update(influence.time.value, dt);
       light.sun.shadow.needsUpdate = tick % 2 === 0;
       tick += 1;

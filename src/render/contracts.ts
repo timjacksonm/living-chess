@@ -1,6 +1,11 @@
 import type * as THREE from "three/webgpu";
 import type { Sunlight } from "./shafts.ts";
 
+export interface Skies {
+  readonly rain: number;
+  readonly thunder: number;
+}
+
 export interface Thicket {
   raise: (square: number, withered: boolean) => void;
   risen: () => number;
@@ -12,6 +17,8 @@ export interface BoardView {
   toSun: THREE.Vector3;
   waterfall: THREE.Vector3;
   beams: Sunlight;
+  weather: { sky: Skies };
+  wet: THREE.Node<"float">;
   heightAt: (x: number, z: number) => number;
   setControl: (control: ArrayLike<number>) => void;
   setGlow: (squares: Iterable<number>, prey?: Iterable<number>) => void;

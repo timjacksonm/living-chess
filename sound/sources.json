@@ -65,5 +65,18 @@
   ],
   "jungle": ["SSE_Library_AMBIENCE", "TROPICAL/AMBTrop_Jungle background 2_CS_USC.wav"],
   "canopy": ["Red_Library_Ambience_3", "R25-01-Big Jungle Ambience.wav"],
-  "stream": ["SSE_Library_WATER", "FLOW/WATRFlow_Gentle river or stream flowing_CS_USC.wav"]
+  "stream": ["SSE_Library_WATER", "FLOW/WATRFlow_Gentle river or stream flowing_CS_USC.wav"],
+  "rain": [
+    "Designers-Choice-Collection-Rain",
+    "RAIN/GENERAL/RAIN-Samsung Galaxy Smartphone, CU_Raining_Nicholas Judy_TDC.wav"
+  ],
+  "thunder_ring": [
+    "SSE_Library_WEATHER",
+    "THUNDER/THUN_Thunder claps with long ring out; variation_CS_USC.wav"
+  ],
+  "thunder_roll": ["SSE_Library_WEATHER", "THUNDER/THUN_Rolling thunder rumble_CS_USC.wav"],
+  "thunder_long": [
+    "SSE_Library_WEATHER",
+    "THUNDER/THUN_Thunder; long distant rolling sound_CS_USC.wav"
+  ]
 }

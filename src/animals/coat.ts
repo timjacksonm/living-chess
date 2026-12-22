@@ -92,12 +92,13 @@ const HALO = [1, 0.6, 0.2] as const;
 export interface Surroundings {
   leaves: THREE.Texture;
   toSun: THREE.Vector3;
+  wet: THREE.Node<"float">;
 }
 
 export function createCoat(
   model: AnimalModel,
   species: Species,
-  { leaves, toSun }: Surroundings,
+  { leaves, toSun, wet: soaked }: Surroundings,
 ): Coat {
   const eye = ownVector((wear) => wear.eye);
   const wind = ownVector((wear) => wear.wind);
@@ -140,7 +141,7 @@ export function createCoat(
       bloody.mul(0.93),
     );
     const moss = vec3(0.055, 0.095, 0.014).mul(patchy.mul(0.7).add(1));
-    return mix(wet, moss, mossy);
+    return mix(wet, moss, mossy).mul(soaked.mul(-0.3).add(1));
   };
   const facingSun = normalWorld.dot(vec3(toSun.x, toSun.y, toSun.z));
   const furShade = Fn(([shadow]: [THREE.Node<"float">]) =>
@@ -163,7 +164,7 @@ export function createCoat(
     mix(float(0.95), float(0.52 + 0.3 * species.hide), bare),
     float(0.42 + 0.2 * species.hide),
     bloody,
-  );
+  ).mul(soaked.mul(-0.3).add(1));
   skin.specularIntensityNode = mix(float(0.4), float(1), bare);
   skin.clearcoatNode = smoothstep(0.55, 0.95, bare).mul(0.08 * (1 - species.hide));
   skin.clearcoatRoughnessNode = float(0.35);
@@ -222,9 +223,9 @@ export function createCoat(
       .mul(varying(rough).mul(0.14).add(1))
       .mul(lie.mul(0.8).add(1)),
   );
-  fur.roughnessNode = mix(float(0.72), float(0.5), bloody);
+  fur.roughnessNode = mix(float(0.72), float(0.5), bloody.max(soaked.mul(0.85)));
   fur.specularIntensityNode = float(0.4);
-  fur.sheenNode = albedo.rgb.mul(0.35).mul(bloody.oneMinus());
+  fur.sheenNode = albedo.rgb.mul(0.35).mul(bloody.oneMinus()).mul(soaked.mul(-0.6).add(1));
   fur.sheenRoughnessNode = float(0.5);
   fur.emissiveNode = halo.mul(height);
   Object.assign(fur, { receivedShadowNode: furShade });

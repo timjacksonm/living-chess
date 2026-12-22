@@ -38,7 +38,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 export function createLife(assets: JungleAssets, influence: Influence, sunlight: Sunlight): Life {
   const group = new THREE.Group();
   const parts = [
-    createButterflies(assets),
+    createButterflies(assets, influence),
     createAnts(assets, influence),
     createFrog(assets, influence),
     createFallingLeaves(assets),
@@ -70,8 +70,11 @@ function split(source: THREE.BufferGeometry, keep: (x: number, y: number) => boo
 }
 
 const LEAN = 0.6;
+const GLOOM = 0.7;
+const SHELTERING = 9;
+const SHELTER = 30;
 
-function createButterflies(assets: JungleAssets): Life {
+function createButterflies(assets: JungleAssets, { sky }: Influence): Life {
   const count = 7;
   const group = new THREE.Group();
   const paint = attribute<"vec4">("color", "vec4").rgb;
@@ -125,9 +128,14 @@ function createButterflies(assets: JungleAssets): Life {
   const goal = new THREE.Quaternion();
   const scale = new THREE.Vector3();
   const ahead = new THREE.Euler(0, 0, 0, "YXZ");
+  let hidden = 0;
   return {
     group,
     update: (dt, time) => {
+      const flees = sky.cloud.value > GLOOM;
+      hidden = THREE.MathUtils.clamp(hidden + (flees ? dt : -dt) / SHELTERING, 0, 1);
+      group.visible = hidden < 1;
+      const away = hidden * hidden * SHELTER;
       flyers.forEach((flyer, i) => {
         const t = time * flyer.speed + flyer.phase;
         const gliding = Math.sin(time * 0.6 + flyer.phase * 3) > 0.6;
@@ -139,6 +147,9 @@ function createButterflies(assets: JungleAssets): Life {
             Math.sin(flyer.beat) * (gliding ? 0.01 : 0.045),
           4.2 + Math.cos(t * 1.13 + flyer.phase) * 6.2 + Math.sin(t * 3.1) * 1.2,
         );
+        spot.x += Math.cos(flyer.phase) * away;
+        spot.y += away * 0.3;
+        spot.z += Math.sin(flyer.phase) * away;
         travel.copy(spot).sub(flyer.past);
         flyer.past.copy(spot);
         if (travel.lengthSq() > 1e-9) {
@@ -386,7 +397,7 @@ function motes(count: number, material: THREE.SpriteNodeMaterial): THREE.Sprite 
 const chance = (salt: number) => hash(instanceIndex.add(salt * 977));
 
 function createFireflies(influence: Influence): THREE.Sprite {
-  const { time } = influence;
+  const { time, sky } = influence;
   const own = chance(1);
   const pace = time.mul(own.mul(0.1).add(0.07));
   const home = vec3(
@@ -408,13 +419,13 @@ function createFireflies(influence: Influence): THREE.Sprite {
   const core = smoothstep(0.22, 0, reach)
     .mul(5)
     .add(smoothstep(1, 0, reach).pow(3).mul(0.55));
-  material.colorNode = vec3(0.85, 1, 0.3).mul(core).mul(blink).mul(faint);
+  material.colorNode = vec3(0.85, 1, 0.3).mul(core).mul(blink).mul(faint).mul(sky.rain.oneMinus());
   material.scaleNode = vec2(0.15);
   return motes(70, material);
 }
 
 function createDust(influence: Influence, sunlight: Sunlight): THREE.Sprite {
-  const { time, sun } = influence;
+  const { time, sun, sky } = influence;
   const own = chance(11);
   const rise = chance(12)
     .add(time.mul(0.006).mul(own.add(0.5)))
@@ -445,20 +456,22 @@ function createDust(influence: Influence, sunlight: Sunlight): THREE.Sprite {
     .mul(twinkle)
     .mul(ends)
     .mul(lit.mul(lit))
+    .mul(sky.sunshine)
+    .mul(sky.rain.oneMinus())
     .mul(0.7);
   material.scaleNode = vec2(own.mul(0.022).add(0.016));
   return motes(300, material);
 }
 
 function createMist(influence: Influence): THREE.Group {
-  const { time } = influence;
+  const { time, sky } = influence;
   const group = new THREE.Group();
   const cloud = (
     count: number,
     salt: number,
     place: (life: THREE.Node<"float">) => THREE.Node<"vec3">,
     size: number,
-    strength: number,
+    strength: THREE.Node<"float">,
   ) => {
     const life = chance(salt).add(time.mul(0.05)).fract();
     const material = new THREE.SpriteNodeMaterial();
@@ -503,7 +516,7 @@ function createMist(influence: Influence): THREE.Group {
       );
     },
     2.3,
-    0.021,
+    float(0.021),
   );
   cloud(
     34,
@@ -511,7 +524,7 @@ function createMist(influence: Influence): THREE.Group {
     (life) =>
       vec3(scattered(48, 20).add(life.mul(1.2)), life.mul(0.35).add(0.15), scattered(49, 18)),
     2.6,
-    0.022,
+    sky.mist.mul(0.06).add(0.022),
   );
   return group;
 }

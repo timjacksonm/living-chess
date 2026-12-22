@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createMood } from "../animals/act.ts";
 import { type Kind, DT, SPECIES, beastOn } from "../animals/testing.ts";
 import type { PieceKind } from "../chess/rules.ts";
-import { PRIDE, compose, habitsOf } from "./gestures.ts";
+import { DRYING, PRIDE, compose, habitsOf } from "./gestures.ts";
 
 const CAST: Record<PieceKind, Kind> = {
   king: "lion",
@@ -25,7 +25,8 @@ describe("the idle habits", () => {
   });
 
   it.each(PIECES)("of the %s move smoothly and keep its paws above the ground", (piece) => {
-    for (const habit of [...habitsOf(piece, "white"), PRIDE[SPECIES[CAST[piece]].style]])
+    const { style } = SPECIES[CAST[piece]];
+    for (const habit of [...habitsOf(piece, "white"), PRIDE[style], DRYING[style]])
       for (const way of [-1, 1] as const) {
         const { beast } = beastOn(() => 0, { kind: CAST[piece] });
         beast.put(0, 0, 0, true);

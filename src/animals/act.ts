@@ -29,6 +29,7 @@ export interface Act {
   lean: number;
   trunk: number;
   ears: number;
+  shiver: number;
   paws: Record<FootName, PawHold>;
 }
 
@@ -52,6 +53,7 @@ const CALM = {
   lean: 0,
   trunk: 0,
   ears: 0,
+  shiver: 0,
 };
 
 export const createAct = (): Act => ({
@@ -86,6 +88,7 @@ export const FEELINGS = [
   "lean",
   "trunk",
   "ears",
+  "shiver",
 ] as const;
 export type Mood = Record<(typeof FEELINGS)[number], number>;
 export const createMood = (): Mood => Object.fromEntries(FEELINGS.map((name) => [name, 0])) as Mood;

@@ -8,7 +8,10 @@ export const thickets: { square: number; withered: boolean; parted: boolean }[] 
 
 export const chosen = new Set<number>();
 
+export const skies = { rain: 0, thunder: 0 };
+
 export const board = {
+  weather: { sky: skies },
   toSun: new THREE.Vector3(-0.52, 0.8, -0.38),
   heightAt: bumpy,
   step: () => undefined,

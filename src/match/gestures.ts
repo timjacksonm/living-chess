@@ -426,6 +426,26 @@ export const PRIDE: Record<Style, Gesture> = {
   dart: CROW,
 };
 
+const shakeOff = (seconds: number, wide: number) =>
+  gesture(
+    seconds,
+    (t, into) => {
+      const strong = between(0.1, 0.3, t) * (1 - between(0.55, 0.95, t));
+      into.shiver += wide * strong;
+      into.nod -= 0.16 * strong;
+      into.low += 0.1 * strong;
+      into.ears += 0.3 * Math.sin(t * seconds * 23) * strong;
+    },
+    { upright: true },
+  );
+export const DRYING: Record<Style, Gesture> = {
+  cat: shakeOff(2.1, 1),
+  ape: shakeOff(1.7, 0.75),
+  tusker: FLAP,
+  hoof: shakeOff(1.8, 0.6),
+  dart: shakeOff(1.3, 1),
+};
+
 export function relax({ act }: Beast, keep: number) {
   act.reach *= keep;
   act.dive *= keep;

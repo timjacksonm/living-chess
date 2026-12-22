@@ -236,7 +236,17 @@ export function createField(assets: JungleAssets, influence: Influence): THREE.M
       .add(0.25)
       .min(1.3);
     const red = vec3(0.07, 0.0022, 0.0016).mul(blood.min(1.4).mul(-0.4).add(1.05)).mul(texel);
-    return mix(painted, red, pooled.mul(0.95));
+    const soak = float(1).toVar();
+    If(influence.sky.wet.greaterThan(0.01), () => {
+      const low = mx_noise_float(xz.mul(1.4)).add(mx_noise_float(xz.mul(4.3)).mul(0.45));
+      const puddle = smoothstep(0.02, 0.3, low).mul(steep.oneMinus()).mul(grown.oneMinus());
+      const film = puddle.mul(influence.sky.wet).toVar();
+      surface.roughness.mulAssign(mix(1, mix(0.62, 0.16, puddle), influence.sky.wet));
+      const patter = influence.patter(xz).mul(0.5);
+      surface.slope.assign(mix(surface.slope, vec3(patter.x, 1, patter.y), film.mul(0.8)));
+      soak.assign(mix(1, mix(0.74, 0.55, puddle), influence.sky.wet));
+    });
+    return mix(painted, red, pooled.mul(0.95)).mul(soak);
   })();
   material.normalNode = transformNormalToView(normalize(surface.slope));
   material.aoNode = surface.occlusion;
@@ -415,7 +425,7 @@ export function createIsland(assets: JungleAssets, influence: Influence): THREE.
   material.emissiveNode = light;
   material.normalNode = transformNormalToView(normalize(surface.slope));
   material.aoNode = surface.occlusion;
-  material.roughnessNode = surface.roughness;
+  material.roughnessNode = surface.roughness.mul(influence.sky.wet.mul(-0.4).add(1));
   material.metalnessNode = float(0);
   const part = (name: string) =>
     new THREE.Mesh(withGlow(shapeOf(assets, name), assets.glowSpots), material);
@@ -472,7 +482,8 @@ export function createWood(assets: JungleAssets, influence: Influence): THREE.Gr
     light.assign(bleached.mul(glow));
     return mix(bleached, moss.color.mul(vec3(0.85, 0.8, 0.65)), cover)
       .mul(layer.z.clamp(0.1, 1.1))
-      .mul(deep);
+      .mul(deep)
+      .mul(influence.sky.wet.mul(-0.28).add(1));
   })();
   const across = relief.xy.mul(2).sub(1);
   const grain = normalMap(
@@ -483,7 +494,7 @@ export function createWood(assets: JungleAssets, influence: Influence): THREE.Gr
     mix(grain, transformNormalToView(normalize(surface.slope)), covered),
   );
   material.aoNode = surface.occlusion;
-  material.roughnessNode = surface.roughness;
+  material.roughnessNode = surface.roughness.mul(influence.sky.wet.mul(-0.4).add(1));
   material.metalnessNode = float(0);
   material.emissiveNode = light;
   const sway = influence.time.mul(0.7).add(layer.w.mul(6.28)).sin().mul(layer.x).mul(0.12);

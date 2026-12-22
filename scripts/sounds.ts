@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { Noise } from "../src/sound/noises.ts";
 
-type Cut = [source: string, from: number, to: number, rate?: number];
+type Fades = [rise: number, fall: number];
+type Cut = [source: string, from: number, to: number, rate?: number, fades?: Fades];
 
 const run = promisify(execFile);
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,6 +23,7 @@ const RATE = 44_100;
 const GAP = 0.08;
 const PEAK = 0.86;
 const LOUD = 0.17;
+const ATTACK = 0.006;
 const RUMBLING = "bush";
 const cleaned = (source: string) =>
   `highpass=f=${source === RUMBLING ? "240:p=2,highpass=f=240" : "45"},afftdn=nr=12:nf=-42,lowpass=f=13000`;
@@ -48,7 +50,7 @@ async function samples(source: string, from: number, to: number, filter: string)
   return new Float32Array(new Uint8Array(stdout).buffer);
 }
 
-function level(pcm: Float32Array, fadeOut: number): Float32Array {
+function level(pcm: Float32Array, [rise, fall]: Fades): Float32Array {
   let peak = 0;
   let power = 0;
   for (const value of pcm) {
@@ -56,17 +58,17 @@ function level(pcm: Float32Array, fadeOut: number): Float32Array {
     power += value * value;
   }
   const gain = Math.min(PEAK / peak, LOUD / Math.sqrt(power / pcm.length));
-  const start = 0.006 * RATE;
-  const end = fadeOut * RATE;
+  const start = rise * RATE;
+  const end = fall * RATE;
   return pcm.map(
     (value, i) => value * gain * Math.min(1, i / start) * Math.min(1, (pcm.length - i) / end),
   );
 }
 
-async function cut([source, from, to, rate = 1]: Cut) {
+async function cut([source, from, to, rate = 1, fades]: Cut) {
   const pitched = `${cleaned(source)},asetrate=${String(Math.round(RATE * rate))},aresample=${String(RATE)}`;
   const pcm = await samples(source, from, to, pitched);
-  return level(pcm, Math.min(0.25, (0.3 * pcm.length) / RATE));
+  return level(pcm, fades ?? [ATTACK, Math.min(0.25, (0.3 * pcm.length) / RATE)]);
 }
 
 async function encode(pcm: Float32Array, name: string, bitrate: string) {
@@ -79,7 +81,7 @@ async function encode(pcm: Float32Array, name: string, bitrate: string) {
 }
 
 const bed = async (source: string, from: number, to: number) =>
-  encode(level(await samples(source, from, to, cleaned(source)), 0.001), source, "64k");
+  encode(level(await samples(source, from, to, cleaned(source)), [ATTACK, 0.001]), source, "64k");
 
 const names = Object.keys(cuts) as Noise[];
 const clips = await Promise.all(
@@ -99,6 +101,7 @@ await Promise.all([
   bed("jungle", 1, 60),
   bed("canopy", 4, 64),
   bed("stream", 2, 34),
+  bed("rain", 4, 64),
 ]);
 writeFileSync(join(out, "voices.json"), `${JSON.stringify(index)}\n`);
 const items = [...new Set(Object.values(sources).map(([item]) => item))].sort();

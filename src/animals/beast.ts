@@ -132,6 +132,7 @@ export function createBeast(
 ): Beast {
   const { scale, size, gait, rest: resting, agility } = species;
   const unit = scale * size;
+  const shivering = 27 / size ** 0.75;
   const pace = gait.pace * unit;
   const stride = gait.stride * unit;
   const rig = createRig([...animal.bones.values()]);
@@ -805,27 +806,31 @@ export function createBeast(
     rig.place("hips", hips);
     const chestDrop = crouch * 0.1 + shown.low * 0.3;
     const wag = shown.wiggle * Math.sin(clock * 15) * 0.09;
+    const shed = (lag: number, wide: number) =>
+      shown.shiver * wide * Math.sin(clock * shivering - lag);
     rig.bend(
       "hips",
       s * trunk[0] - chestDrop * 0.3 + gallop * 0.5 + shown.pitch + shown.arch * 0.5,
       Math.sin(beat) * 0.07 * walk + wag,
-      Math.sin(beat) * 0.04 * gait.sway * walk * (1 - running) + shown.lean,
+      Math.sin(beat) * 0.04 * gait.sway * walk * (1 - running) + shown.lean + shed(2.6, 0.12),
     );
     rig.bend(
       "spine1",
       s * trunk[1] - chestDrop * 0.2 + dip * 0.6 - gallop,
       -Math.sin(beat) * 0.05 * walk + sway * 0.12 - wag,
+      shed(2, 0.1),
     );
     rig.bend(
       "spine2",
       s * trunk[2] + inhale * 0.05 - gallop - shown.arch * 0.75,
       -Math.sin(beat) * 0.05 * walk + sway * 0.12,
+      shed(1.5, 0.1),
     );
     rig.bend(
       "chest",
       s * trunk[3] + inhale * 0.08 - bellow * 0.06 + gallop * 0.5 - shown.arch * 0.45,
       -Math.sin(beat - 0.4) * 0.04 * walk,
-      -Math.sin(beat) * 0.04 * walk,
+      -Math.sin(beat) * 0.04 * walk + shed(1, 0.14),
     );
     const swell = 1 + breath * 0.014 + inhale * 0.06 - bellow * 0.03;
     rig.stretch("ribs", 1, 1 + (swell - 1) * 0.6, swell);
@@ -866,6 +871,7 @@ export function createBeast(
       "neck2",
       s * neck[1] + lift * 0.45 + nod + shown.nod * 0.3,
       lookYaw * 0.32 + shown.turn * 0.35,
+      shed(0.5, 0.2),
     );
     const level = 0.2;
     rig.bend(
@@ -880,7 +886,7 @@ export function createBeast(
         shown.nod * 0.4 +
         shake,
       lookYaw * 0.38 + shown.turn * 0.3,
-      shake * 2 + lookYaw * 0.08,
+      shake * 2 + lookYaw * 0.08 + shed(0, 0.42),
     );
 
     if (act.reach > 0) bite();

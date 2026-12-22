@@ -8,7 +8,7 @@ import { type Opponent, SearchCancelled } from "../chess/opponent.ts";
 import type { Habits } from "../keepsake.ts";
 import type { Farewell } from "./farewell.ts";
 import { type Save, createMatch } from "./match.ts";
-import { board, casting, chosen, thickets } from "./testing.ts";
+import { board, casting, chosen, skies, thickets } from "./testing.ts";
 
 const NOWHERE = new THREE.Ray(new THREE.Vector3(0, 60, 0), new THREE.Vector3(0, 1, 0));
 const camera = new THREE.PerspectiveCamera();
@@ -498,6 +498,36 @@ describe("moods", () => {
     }
     stage.run(8);
     expect(distance(beast, squareOf("d4"))).toBeLessThan(0.2);
+  });
+
+  it("shakes the animals dry after a shower, each at its own moment", () => {
+    const stage = theatre("4k3/pp6/8/8/8/8/6PP/3QKB2 w - - 0 1");
+    const began = new Map<Beast, number>();
+    skies.rain = 0.9;
+    stage.run(20);
+    expect(stage.onStage().some((beast) => beast.mood.shiver !== 0)).toBe(false);
+    skies.rain = 0.1;
+    for (let past = 0; past < 40; past += DT) {
+      stage.run(DT / 2);
+      for (const beast of stage.onStage())
+        if (beast.mood.shiver > 0.02 && !began.has(beast)) began.set(beast, past);
+    }
+    skies.rain = 0;
+    expect(began.size).toBe(stage.onStage().length);
+    const moments = [...began.values()].map((past) => past.toFixed(1));
+    expect(new Set(moments).size).toBeGreaterThan(moments.length / 2);
+  });
+
+  it("looks up at thunder without leaving its square", () => {
+    const stage = theatre("4k3/pp6/8/8/8/8/6PP/3QKB2 w - - 0 1");
+    const perked = stage.onStage().map((beast) => vi.spyOn(beast, "perk"));
+    skies.thunder = 0.8;
+    stage.run(DT / 2);
+    skies.thunder = 0;
+    stage.run(2);
+    for (const perk of perked) expect(perk).toHaveBeenCalledOnce();
+    for (const { beast, square } of stage.match.actors())
+      expect(distance(beast, square)).toBeLessThan(0.1);
   });
 
   it("keeps the hunters near their squares", () => {

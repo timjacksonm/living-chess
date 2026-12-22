@@ -2,7 +2,9 @@ import * as THREE from "three/webgpu";
 import { positionWorld, smoothstep, uniform } from "three/tsl";
 import type { Canopy } from "./canopy.ts";
 import type { Forest } from "./forest.ts";
+import type { Influence } from "./influence.ts";
 
+const FILL = 0.62;
 const MIDDLE = new THREE.Vector3(0, 3, 0);
 
 export interface JungleLight {
@@ -10,11 +12,14 @@ export interface JungleLight {
   sun: THREE.DirectionalLight;
 }
 
-export function createLight(toSun: THREE.Vector3, canopy: Canopy): JungleLight {
+export function createLight({ sun: toSun, sky }: Influence, canopy: Canopy): JungleLight {
   const group = new THREE.Group();
   const sun = new THREE.DirectionalLight(0xffd9a0, 11);
   Object.assign(sun, {
-    colorNode: uniform(sun.color).mul(sun.intensity).mul(canopy.sunlight(positionWorld)),
+    colorNode: uniform(sun.color)
+      .mul(sun.intensity)
+      .mul(canopy.sunlight(positionWorld))
+      .mul(sky.sunshine),
   });
   sun.position.copy(toSun).multiplyScalar(30);
   sun.castShadow = true;
@@ -38,7 +43,10 @@ export function createLight(toSun: THREE.Vector3, canopy: Canopy): JungleLight {
   });
   const under = new THREE.DirectionalLight(0x5f8f63, 1.15);
   under.position.set(8, -10, 14);
-  const fill = new THREE.HemisphereLight(0x9cc0ae, 0x2a2016, 0.62);
+  const fill = new THREE.HemisphereLight(0x9cc0ae, 0x2a2016, FILL);
+  Object.assign(fill, {
+    colorNode: uniform(fill.color).mul(sky.cloud.mul(0.95).add(sky.flash.mul(1.8)).add(FILL)),
+  });
   group.add(rim, under, fill);
   return { group, sun };
 }

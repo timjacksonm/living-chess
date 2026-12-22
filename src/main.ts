@@ -16,14 +16,20 @@ const veil = document.querySelector<HTMLElement>("#veil");
 if (!canvas || !veil) throw new Error("index.html is missing the canvas or the veil");
 
 const habits = loadHabits();
+const query = new URLSearchParams(window.location.search);
 const load = async () => {
   const stage = await createStage(canvas);
   const progress = (share: number) => {
     veil.style.setProperty("--share", String(share));
   };
-  const board = await createJungle(stage.renderer, stage.scene, (share) => {
-    progress(share * 0.85);
-  });
+  const board = await createJungle(
+    stage.renderer,
+    stage.scene,
+    (share) => {
+      progress(share * 0.85);
+    },
+    query.get("weather"),
+  );
   const sound = createSound(
     `${import.meta.env.BASE_URL}assets/sound/`,
     board.waterfall,
@@ -46,7 +52,6 @@ const { stage, board, sound, cast } = await load().catch((reason: unknown) => {
 });
 stage.compose(board.toSun, board.beams);
 
-const query = new URLSearchParams(window.location.search);
 const vector = (name: string) => {
   const parts = query.get(name)?.split(",").map(Number);
   return parts?.length === 3 ? new THREE.Vector3(...parts) : null;
@@ -206,7 +211,7 @@ await stage.renderer.setAnimationLoop((now) => {
   pacer.frame(now);
   const dt = Math.min(timer.getDelta(), 0.1);
   view.update(dt);
-  sound.listen(stage.camera);
+  sound.listen(stage.camera, board.weather.sky);
   board.face(stage.camera);
   board.update(dt);
   match.update(dt, stage.camera, stage.renderer.domElement.height * stage.detail());

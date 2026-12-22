@@ -92,6 +92,7 @@ export function createMatch(
   const moods = createMoods(
     troupe,
     (actor) => players.includes(actor) || actor.square === playing?.to,
+    board.weather.sky,
   );
   let asides: Script[] = [];
   let greeting: { king: Actor; wait: number } | null = null;
