@@ -1,9 +1,10 @@
 import * as THREE from "three/webgpu";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { knightReach, squareAt } from "./board/squares.ts";
+import { squareAt } from "./board/squares.ts";
 import { createPacer } from "./render/pacer.ts";
 import { createStage } from "./render/stage.ts";
+import { createStandoff } from "./standoff.ts";
 import { createJungle } from "./themes/jungle/index.ts";
+import { createView } from "./view.ts";
 
 const canvas = document.querySelector("canvas");
 const veil = document.querySelector<HTMLElement>("#veil");
@@ -11,12 +12,18 @@ if (!canvas || !veil) throw new Error("index.html is missing the canvas or the v
 
 const load = async () => {
   const stage = await createStage(canvas);
-  const board = await createJungle(stage.renderer, stage.scene, (share) => {
+  const progress = (share: number) => {
     veil.style.setProperty("--share", String(share));
+  };
+  const board = await createJungle(stage.renderer, stage.scene, (share) => {
+    progress(share * 0.85);
   });
-  return { stage, board };
+  const standoff = await createStandoff(stage.scene, board, (share) => {
+    progress(0.85 + share * 0.15);
+  });
+  return { stage, board, standoff };
 };
-const { stage, board } = await load().catch((reason: unknown) => {
+const { stage, board, standoff } = await load().catch((reason: unknown) => {
   veil.classList.add("failed");
   throw reason;
 });
@@ -29,23 +36,14 @@ const vector = (name: string, fallback: [number, number, number]) => {
   return new THREE.Vector3(x, y, z);
 };
 
-const controls = new OrbitControls(stage.camera, canvas);
-stage.camera.position.copy(vector("cam", [0, 18.4, 29]));
-controls.target.copy(vector("at", [0, -1.7, 0.7]));
-controls.enableDamping = true;
-controls.dampingFactor = 0.06;
-controls.enablePan = false;
-controls.minDistance = 2.5;
-controls.maxDistance = 48;
-controls.maxPolarAngle = Math.PI * 0.7;
-controls.update();
+const view = createView(stage.camera, canvas, board);
+view.look(vector("cam", [7.4, 4.1, 9.2]), vector("at", [0.9, 0.7, 0.9]));
 
 const ray = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.08);
 const touched = new THREE.Vector3();
 const pressed = new THREE.Vector2();
-let chosen: number | null = null;
 
 const touch = (event: PointerEvent): number | null => {
   pointer.set(
@@ -63,8 +61,7 @@ canvas.addEventListener("pointerup", (event) => {
   if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6) return;
   const square = touch(event);
   if (square !== null) board.step(touched.x, touched.z, 0.2, 1);
-  chosen = square === chosen ? null : square;
-  board.setGlow(chosen === null ? [] : knightReach(chosen));
+  standoff.press(ray.ray, square);
 });
 
 const resize = () => {
@@ -82,8 +79,9 @@ await stage.renderer.setAnimationLoop((now) => {
   timer.update(now);
   pacer.frame(now);
   const dt = Math.min(timer.getDelta(), 0.1);
-  controls.update();
+  view.update();
   board.update(dt);
+  standoff.update(dt, stage.camera, stage.renderer.domElement.height);
   stage.render(timer.getElapsed());
   drawn += 1;
   frames += 1;
@@ -106,9 +104,8 @@ await stage.renderer.setAnimationLoop((now) => {
 Object.assign(globalThis, {
   __board: board,
   __stage: stage,
+  __standoff: standoff,
   __look: (cam: [number, number, number], at: [number, number, number]) => {
-    stage.camera.position.set(...cam);
-    controls.target.set(...at);
-    controls.update();
+    view.look(new THREE.Vector3(...cam), new THREE.Vector3(...at));
   },
 });

@@ -71,10 +71,11 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `scripts/assets.ts` lists the steps. They need Blender, and `cwebp` on the PATH. Their raw output stays in
   the temp folder (`ASSET_CACHE` moves it), and a single step needs the earlier steps' output there:
   `board` reads `field`, `moss` and `litter` read `leaves`, and `carpet` reads both of those, so rerun it
-  after either. `scripts/pack.ts` compresses it all into `public/assets/jungle/`.
+  after either. The `*_lion` steps stand
+  alone, and `QUICK=1` builds them at half detail in a third of the time. `scripts/pack.ts` compresses it all into `public/assets/jungle/`.
 - `scripts/shot.ts` starts the game, takes screenshots in a headless browser and shuts both down. It
   uses Microsoft Edge, or `BROWSER_BIN`. `--eval` runs JavaScript in the page first, where `__board`,
-  `__stage` and `__look(cam, at)` are available. Its fps is capped by the headless browser, so to time a
+  `__stage`, `__standoff` and `__look(cam, at)` are available. Its fps is capped by the headless browser, so to time a
   frame, render by hand and wait on the GPU queue, calling `renderer._nodes.nodeFrame.update()` before
   each frame, or the scene pass is skipped.
 - Look at every visual change in a screenshot before calling it done.
@@ -115,3 +116,34 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   first and instanced plants near the second.
 - Plants pack data in vertex colors: red is how far a vertex sways, green a tint, blue baked shade and
   alpha a phase. Creatures keep real color there and pack motion weights in the UVs.
+
+## Animals
+
+```
+blender/jungle/flesh.py    sculpting with distance fields: balls, cords, muscles, lofts, etching
+blender/jungle/lion.py     the lion's anatomy, in metres: +x forward, +y its left, z up
+blender/jungle/animal.py   what every animal shares: skin, weights, hair, texture atlas, GLB writer
+blender/jungle/lions.py    the two lions' looks, bones, coat, mane and dressing
+src/animals/coat.ts        materials: skin, fur shells, hair ribbons, eyes
+src/animals/animal.ts      puts a model together and thins it with distance
+src/animals/rig.ts         bones in model axes, and two-bone limbs
+src/animals/lion.ts        how a lion moves
+```
+
+- A body is one distance field of half an animal, mirrored. `sculpt(voxel, lean)` builds it, so the
+  Outcast is the same animal with less flesh, never a second sculpt. To change a surface gently (ribs,
+  hollows), add to the field with `etch`: carving with `cord` cuts holes.
+- In the game an animal faces +x with its left side at -z. Bones rest without rotation, so every turn is
+  in model axes and a turn about +z lifts the front.
+- All movement is worked out at runtime. A paw on the ground never moves until it's lifted, and the tests
+  in `lion.test.ts` hold that from sitting to walking and back. Legs reach for paws, never the other way round.
+- `SkinnedMesh.count` draws the fur as shells of the same skin. A material that offsets a vertex adds the
+  same offset to `positionPrevious` (`shifted` in `coat.ts`), or the fur smears as the animal moves.
+- `face(camera, pixels)` picks the number of shells, the share of hair strands and the skin's detail from
+  the animal's size on screen. Strands are shuffled at export, so any first part of them covers the
+  whole mane. Nothing may assume a full mane.
+- The coat map's red is fur length, green bare skin and blue hair streaks (0.5 is neutral). Hair ribbons
+  keep their width in the color's alpha, and the color's square root in rgb.
+- Files with `lion` in the name are packed with one scale for the whole scene, because every part shares
+  one skeleton.
+- `hull.ts` measures how far the slab reaches in every direction, and `view.ts` keeps the camera outside it.

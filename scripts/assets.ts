@@ -55,11 +55,13 @@ const steps: Record<string, () => Promise<void>> = {
   litter: () => blender("tiles", "litter", maps),
   board: () => blender("board", maps, geometry),
   carpet: () => blender("carpet", maps),
+  pride_lion: () => blender("lions", maps, geometry, "pride"),
+  outcast_lion: () => blender("lions", maps, geometry, "outcast"),
 };
 const stages = [
   ["leaves", "field", "grounds", "creatures"],
   ["moss", "litter", "board"],
-  ["carpet"],
+  ["carpet", "pride_lion", "outcast_lion"],
 ];
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!steps[name]) throw new Error(`no asset step called ${name}`);

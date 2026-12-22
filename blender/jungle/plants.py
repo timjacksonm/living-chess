@@ -122,9 +122,9 @@ def broadleaf(rng, cell="glossy", outline="drip", leaves=7, length=0.42, width=0
     return shape
 
 
-def orchid(rng, blooms=6, height=0.42):
+def orchid(rng, blooms=6, height=0.42, leaves=5):
     shape = Shape()
-    for i in range(5):
+    for i in range(leaves):
         angle = i * GOLDEN
         shape.leaf(
             np.zeros(3), around(angle, 0.65), 0.2 * rng.uniform(0.8, 1.15), 0.055, "blade", "lance",

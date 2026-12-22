@@ -45,6 +45,7 @@ export async function packAssets(maps: string, geometry: string, out: string): P
         level: "medium",
         quantizePosition: 16,
         quantizeTexcoord: 14,
+        quantizationVolume: file.includes("lion") ? "scene" : "mesh",
       }),
     );
     const packed = join(out, file.replace("_raw", ""));

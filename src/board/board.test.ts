@@ -1,0 +1,50 @@
+import * as THREE from "three/webgpu";
+import { describe, expect, it } from "vitest";
+import { pathsApart } from "./paths.ts";
+import { type Body, pickBody } from "./pick.ts";
+
+const lion = (x: number, z: number, heading = 0): Body => ({
+  x,
+  z,
+  heading,
+  tall: 1.7,
+  reach: 1,
+  girth: 0.6,
+});
+
+const looking = (from: [number, number, number], at: [number, number, number]) => {
+  const origin = new THREE.Vector3(...from);
+  return new THREE.Ray(origin, new THREE.Vector3(...at).sub(origin).normalize());
+};
+
+describe("picking an animal", () => {
+  it("takes the one in front when two overlap on screen", () => {
+    const ray = looking([0, 1, 10], [0, 1, 0]);
+    expect(pickBody(ray, [lion(0, -4), lion(0, 3)])).toBe(1);
+    expect(pickBody(ray, [lion(0, 3), lion(0, -4)])).toBe(0);
+  });
+
+  it("feels the head and the rump, not only the middle", () => {
+    for (const x of [-1, 0, 1]) {
+      expect(pickBody(looking([x, 3, 8], [x, 1, 0]), [lion(0, 0)])).toBe(0);
+      expect(pickBody(looking([8, 3, x], [0, 1, x]), [lion(0, 0, Math.PI / 2)])).toBe(0);
+    }
+  });
+
+  it("misses the ground beside it", () => {
+    expect(pickBody(looking([4, 5, 8], [3, 0, 1]), [lion(0, 0)])).toBeNull();
+  });
+});
+
+describe("two paths", () => {
+  it("are zero apart when they cross", () => {
+    expect(pathsApart({ x: -3, z: 0 }, { x: 3, z: 0 }, { x: 0, z: -3 }, { x: 0, z: 3 })).toBe(0);
+  });
+
+  it("measure the nearest pass by someone standing still", () => {
+    const rival = { x: 1, z: -1 };
+    expect(pathsApart({ x: 1, z: 3 }, { x: 1, z: -5 }, rival, rival)).toBe(0);
+    expect(pathsApart({ x: 3, z: 3 }, { x: 3, z: -5 }, rival, rival)).toBeCloseTo(2);
+    expect(pathsApart({ x: 1, z: 3 }, { x: 1, z: 1 }, rival, rival)).toBeCloseTo(2);
+  });
+});

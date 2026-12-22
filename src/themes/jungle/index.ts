@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { loadJungle } from "./assets.ts";
+import { loadJungle, shapeOf } from "./assets.ts";
 import { createCanopy } from "./canopy.ts";
 import { createBones, createField, createIsland, createWood } from "./ground.ts";
 import { createBlooms, createFoliage } from "./foliage.ts";
@@ -43,6 +43,8 @@ export async function createJungle(
     toSun: influence.sun,
     sunlight: canopy.sunlight,
     heightAt: assets.heightAt,
+    leaves: assets.maps.leaf_albedo,
+    hull: ["field", "island", "underside"].map((name) => shapeOf(assets, name)),
     setControl: influence.setControl,
     setGlow: influence.setGlow,
     step: (x, z, radius, weight) => {
