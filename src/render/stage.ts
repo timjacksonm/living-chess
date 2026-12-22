@@ -1,0 +1,119 @@
+import * as THREE from "three/webgpu";
+import {
+  dot,
+  float,
+  interleavedGradientNoise,
+  length,
+  mix,
+  mrt,
+  output,
+  pass,
+  renderOutput,
+  rtt,
+  screenCoordinate,
+  screenSize,
+  screenUV,
+  smoothstep,
+  vec2,
+  vec3,
+  vec4,
+  velocity,
+} from "three/tsl";
+import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { ao } from "three/addons/tsl/display/GTAONode.js";
+import { taau } from "three/addons/tsl/display/TAAUNode.js";
+import { crispen } from "./crispen.ts";
+import { type Shafts, type Sunlight, createShafts } from "./shafts.ts";
+
+const normalsFromDepth = null as unknown as THREE.Node;
+
+export interface Stage {
+  renderer: THREE.WebGPURenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  compose: (toSun: THREE.Vector3, sunlight: Sunlight) => void;
+  setPixelRatio: (ratio: number) => void;
+  resize: (width: number, height: number) => void;
+  render: (time: number) => void;
+}
+
+export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
+  const renderer = new THREE.WebGPURenderer({
+    canvas,
+    antialias: false,
+    powerPreference: "high-performance",
+  });
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  await renderer.init();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 120);
+  const pipeline = new THREE.RenderPipeline(renderer);
+  pipeline.outputColorTransform = false;
+  let shafts: Shafts | null = null;
+
+  return {
+    renderer,
+    scene,
+    camera,
+    compose: (toSun, sunlight) => {
+      const scenePass = pass(scene, camera);
+      const buffers = mrt({ output, velocity });
+      buffers.setBlendMode("velocity", new THREE.BlendMode(THREE.NormalBlending));
+      scenePass.setMRT(buffers);
+      const color = scenePass.getTextureNode("output");
+      const depth = scenePass.getTextureNode("depth");
+      const motion = scenePass.getTextureNode("velocity");
+
+      const occlusion = ao(depth, normalsFromDepth, camera);
+      occlusion.resolutionScale = 0.36;
+      occlusion.radius.value = 0.7;
+      occlusion.thickness.value = 1;
+      occlusion.samples.value = 10;
+      occlusion.useTemporalFiltering = true;
+      const contact = mix(float(1), occlusion.getTextureNode().r, 0.9);
+
+      shafts = createShafts(depth, camera, toSun, sunlight, 0.3);
+      const haze = vec3(1, 0.84, 0.58).mul(shafts.glow).mul(0.034);
+      const lit = color.rgb.mul(contact).add(haze);
+
+      const small = rtt(vec4(lit, 1));
+      const steady = taau(small, depth, motion, camera);
+      const inner = screenUV.clamp(vec2(2).div(screenSize), vec2(1).sub(vec2(2).div(screenSize)));
+      const picture = steady.getTextureNode();
+      const glow = bloom(picture.sample(inner), 0.22, 0.4, 1);
+      glow.setResolutionScale(0.25);
+      const mapped = renderOutput(vec4(crispen(picture, 0.2).add(glow.rgb), 1)).rgb;
+
+      const luma = dot(mapped, vec3(0.2126, 0.7152, 0.0722));
+      const split = mix(
+        vec3(0.42, 0.52, 0.56),
+        vec3(0.56, 0.51, 0.42),
+        smoothstep(0.05, 0.75, luma),
+      );
+      const toned = mix(mapped, mapped.mul(split.mul(2)), 0.35);
+      const rich = mix(vec3(luma), toned, 1.16);
+      const contrasted = mix(rich, rich.mul(rich).mul(float(3).sub(rich.mul(2))), 0.35).max(0);
+      const centered = screenUV.sub(0.5).mul(vec2(1.25, 1));
+      const vignette = smoothstep(0.95, 0.3, length(centered)).mul(0.4).add(0.6);
+      const grain = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.012);
+      pipeline.outputNode = vec4(contrasted.mul(vignette).add(grain), 1);
+      pipeline.needsUpdate = true;
+    },
+    setPixelRatio: (ratio) => {
+      renderer.setPixelRatio(ratio);
+    },
+    resize: (width, height) => {
+      renderer.setSize(width, height, false);
+      camera.aspect = width / Math.max(1, height);
+      camera.updateProjectionMatrix();
+    },
+    render: (time) => {
+      shafts?.update(time);
+      pipeline.render();
+    },
+  };
+}

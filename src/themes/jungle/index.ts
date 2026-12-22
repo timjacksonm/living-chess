@@ -1,0 +1,61 @@
+import * as THREE from "three/webgpu";
+import { loadJungle } from "./assets.ts";
+import { createCanopy } from "./canopy.ts";
+import { createBones, createField, createIsland, createWood } from "./ground.ts";
+import { createBlooms, createFoliage } from "./foliage.ts";
+import { createInfluence } from "./influence.ts";
+import { createLife } from "./life.ts";
+import { createLight, createSurroundings } from "./light.ts";
+import { createWater, createWaterfall } from "./water.ts";
+import type { BoardView } from "../../render/contracts.ts";
+
+export async function createJungle(
+  renderer: THREE.WebGPURenderer,
+  scene: THREE.Scene,
+  onProgress: (share: number) => void,
+): Promise<BoardView> {
+  const assets = await loadJungle(onProgress);
+  const influence = createInfluence(new THREE.Vector3(-0.52, 0.8, -0.38).normalize());
+  scene.environment = await createSurroundings(renderer, influence.sun);
+  scene.environmentIntensity = 0.75;
+  scene.background = new THREE.Color(0x010202);
+  const canopy = createCanopy(renderer, assets, influence.sun);
+  const light = createLight(influence.sun, canopy);
+  const life = createLife(assets, influence, canopy.sunlight);
+  const blooms = createBlooms(assets, influence);
+  let tick = 0;
+  const root = new THREE.Group();
+  root.add(
+    createField(assets, influence),
+    createIsland(assets, influence),
+    createWood(assets, influence),
+    createBones(assets),
+    createWater(assets, influence),
+    createWaterfall(assets, influence),
+    createFoliage(assets, influence),
+    light.group,
+    life.group,
+    blooms,
+  );
+  scene.add(root);
+  return {
+    root,
+    toSun: influence.sun,
+    sunlight: canopy.sunlight,
+    heightAt: assets.heightAt,
+    setControl: influence.setControl,
+    setGlow: influence.setGlow,
+    step: (x, z, radius, weight) => {
+      influence.stamp(x, z, radius, Math.min(1, 0.45 + weight * 0.5));
+      influence.splash(x, z, weight);
+    },
+    update: (dt) => {
+      influence.update(renderer, dt);
+      canopy.update(influence.time.value);
+      light.sun.shadow.needsUpdate = tick % 2 === 0;
+      tick += 1;
+      blooms.visible = tick < 4 || influence.isGlowing();
+      life.update(dt, influence.time.value);
+    },
+  };
+}

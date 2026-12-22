@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chess-5.6</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #010202;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      #veil {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #010202;
+        transition: opacity 1.8s ease;
+        pointer-events: none;
+      }
+      #veil::after {
+        content: "";
+        width: min(240px, 50vw);
+        height: 2px;
+        background: linear-gradient(#d9b866, #d9b866) 0 / calc(var(--share, 0) * 100%) 100%
+          no-repeat #1b2015;
+      }
+      #veil.failed::after {
+        content: "The board couldn't load. Reload the page to try again.";
+        width: auto;
+        height: auto;
+        background: none;
+        color: #d9b866;
+        font:
+          16px/1.5 Georgia,
+          serif;
+      }
+      #veil.gone {
+        opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div id="veil"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

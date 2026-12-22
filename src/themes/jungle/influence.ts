@@ -1,0 +1,176 @@
+import * as THREE from "three/webgpu";
+import {
+  Fn,
+  Loop,
+  float,
+  ivec2,
+  length,
+  max,
+  mx_noise_float,
+  smoothstep,
+  texture,
+  textureLoad,
+  uniform,
+  uniformArray,
+  uv,
+  vec2,
+  vec4,
+} from "three/tsl";
+import { SPAN } from "./assets.ts";
+
+export const SQUARE = 2;
+const PRESS_SIZE = 512;
+const STAMPS = 12;
+const RIPPLES = 12;
+
+export interface Influence {
+  time: THREE.UniformNode<"float", number>;
+  sun: THREE.Vector3;
+  fieldUv: (xz: THREE.Node<"vec2">) => THREE.Node<"vec2">;
+  outcast: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
+  glow: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
+  glowSoft: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
+  press: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
+  ripple: (xz: THREE.Node<"vec2">) => THREE.Node<"vec2">;
+  setControl: (control: ArrayLike<number>) => void;
+  setGlow: (squares: Iterable<number>) => void;
+  isGlowing: () => boolean;
+  stamp: (x: number, z: number, radius: number, depth: number) => void;
+  splash: (x: number, z: number, strength: number) => void;
+  update: (renderer: THREE.WebGPURenderer, dt: number) => void;
+}
+
+export function createInfluence(sun: THREE.Vector3): Influence {
+  const time = uniform(0);
+  const squares = new Float32Array(64 * 4);
+  const control = new Float32Array(64);
+  const glowing = new Float32Array(64);
+  for (let i = 0; i < 64; i++) {
+    const row = Math.floor(i / 8);
+    control[i] = 1 - row / 3.5;
+    squares[i * 4] = control[i] ?? 0;
+  }
+  const squareMap = new THREE.DataTexture(squares, 8, 8, THREE.RGBAFormat, THREE.FloatType);
+  squareMap.magFilter = squareMap.minFilter = THREE.LinearFilter;
+  squareMap.needsUpdate = true;
+  const targets = [0, 1].map(() => {
+    const target = new THREE.RenderTarget(PRESS_SIZE, PRESS_SIZE, {
+      type: THREE.HalfFloatType,
+      format: THREE.RGBAFormat,
+      depthBuffer: false,
+    });
+    target.texture.minFilter = target.texture.magFilter = THREE.LinearFilter;
+    return target;
+  }) as [THREE.RenderTarget, THREE.RenderTarget];
+  const stamps = Array.from({ length: STAMPS }, () => new THREE.Vector4(0, 0, 1, 0));
+  const stampNodes = uniformArray<"vec4">(stamps);
+  const fade = uniform(1);
+  const previous = texture(targets[0].texture);
+  const current = texture(targets[1].texture);
+  const pressMaterial = new THREE.NodeMaterial();
+  pressMaterial.fragmentNode = Fn(() => {
+    const at = uv();
+    const world = at.sub(0.5).mul(SPAN);
+    const value = previous.sample(at).r.mul(fade).toVar();
+    Loop(STAMPS, ({ i }) => {
+      const stamp = stampNodes.element(i);
+      const reach = length(world.sub(stamp.xy)).div(stamp.z);
+      const dent = smoothstep(1.05, 0.55, reach).mul(stamp.w);
+      value.assign(max(value, dent));
+    });
+    return vec4(value, 0, 0, 1);
+  })();
+  const quad = new THREE.QuadMesh(pressMaterial);
+  let brightest = 0;
+  let stampCount = 0;
+  let writeIndex = 1;
+
+  const ripples = Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -100, 0));
+  const rippleNodes = uniformArray<"vec4">(ripples);
+  let nextRipple = 0;
+
+  const fieldUv = (xz: THREE.Node<"vec2">) => xz.div(SPAN).add(0.5);
+  const squareUv = (xz: THREE.Node<"vec2">) => xz.div(SQUARE * 8).add(0.5);
+
+  return {
+    time,
+    sun,
+    fieldUv,
+    outcast: (xz) => {
+      const value = texture(squareMap, squareUv(xz)).r;
+      const ragged = mx_noise_float(xz.mul(0.9))
+        .mul(0.55)
+        .add(mx_noise_float(xz.mul(3.1)).mul(0.25));
+      return smoothstep(-0.35, 0.45, value.add(ragged));
+    },
+    glow: (xz) => {
+      const inside = smoothstep(8.02, 7.98, max(xz.x.abs(), xz.y.abs()));
+      const cell = ivec2(squareUv(xz).mul(8).floor().clamp(0, 7));
+      return textureLoad(squareMap, cell).g.mul(inside);
+    },
+    glowSoft: (xz) => texture(squareMap, squareUv(xz)).g,
+    press: (xz) => {
+      const spot = fieldUv(xz);
+      return current.sample(vec2(spot.x, spot.y)).level(float(0)).r;
+    },
+    ripple: Fn(([xz]: [THREE.Node<"vec2">]) => {
+      const push = vec2(0).toVar();
+      Loop(RIPPLES, ({ i }) => {
+        const drop = rippleNodes.element(i);
+        const age = time.sub(drop.z);
+        const away = xz.sub(drop.xy);
+        const reach = length(away).max(0.001);
+        const front = reach.sub(age.mul(1.5));
+        const wave = front.mul(26).sin().mul(front.mul(front).mul(-28).exp());
+        const alive = smoothstep(float(3.2), float(0), age).mul(
+          age.greaterThan(0).select(float(1), float(0)),
+        );
+        push.addAssign(away.div(reach).mul(wave).mul(alive).mul(drop.w));
+      });
+      return push;
+    }),
+    setControl: (values) => {
+      for (let i = 0; i < 64; i++) control[i] = values[i] ?? 0;
+    },
+    setGlow: (chosen) => {
+      glowing.fill(0);
+      for (const square of chosen) glowing[square] = 1;
+    },
+    isGlowing: () => brightest > 0.01,
+    stamp: (x, z, radius, depth) => {
+      if (stampCount >= STAMPS) return;
+      stamps[stampCount]?.set(x, z, radius, depth);
+      stampCount += 1;
+    },
+    splash: (x, z, strength) => {
+      ripples[nextRipple]?.set(x, z, time.value, strength);
+      nextRipple = (nextRipple + 1) % RIPPLES;
+    },
+    update: (renderer, dt) => {
+      time.value += dt;
+      const settle = 1 - Math.exp(-dt * 0.35);
+      const flare = 1 - Math.exp(-dt * 6);
+      brightest = 0;
+      for (let i = 0; i < 64; i++) {
+        const base = i * 4;
+        squares[base] = (squares[base] ?? 0) + ((control[i] ?? 0) - (squares[base] ?? 0)) * settle;
+        squares[base + 1] =
+          (squares[base + 1] ?? 0) + ((glowing[i] ?? 0) - (squares[base + 1] ?? 0)) * flare;
+        brightest = Math.max(brightest, squares[base + 1] ?? 0);
+      }
+      squareMap.needsUpdate = true;
+      const read = targets[1 - writeIndex] ?? targets[0];
+      const write = targets[writeIndex] ?? targets[1];
+      previous.value = read.texture;
+      fade.value = Math.exp(-dt * 0.16);
+      const bound = renderer.getRenderTarget();
+      renderer.setRenderTarget(write);
+      quad.render(renderer);
+      renderer.setRenderTarget(bound);
+      current.value = write.texture;
+      writeIndex = 1 - writeIndex;
+      for (const stamp of stamps) stamp.w = 0;
+      stampCount = 0;
+    },
+  };
+}

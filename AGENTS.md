@@ -1,0 +1,117 @@
+# chess-5.6
+
+Chess against the computer, fought by living, realistic animals on a floating piece of jungle. The
+design, the order of work and the quality bar are in [DESIGN.md](DESIGN.md). Everything is made from
+nothing: no bought, downloaded or generated models or textures. The one exception is sound, which may be
+free CC0 recordings credited in `public/assets/CREDITS.md`.
+
+This file replaces Omni's workflow for this game: no tickets, plan approvals, tab sessions, signed
+comments or merge gate. Underkeep's sections in the repo's `AGENTS.md` don't apply here either. The
+repo's commands, CI and general rules (no code comments, pinned versions, `.ts` imports) do.
+
+## Agents
+
+Tim works with one main agent, which does most of the work itself: design, code, Blender and git. It
+starts the others as subagents when they help, and decides what to do with their feedback.
+
+| Agent        | Model and effort | Use it for                                                    |
+| ------------ | ---------------- | ------------------------------------------------------------- |
+| Main         | Opus 5.6, high   | Everything, with Tim                                          |
+| `builder`    | Opus 5.6, low    | A well-defined part: engine, menus, tests, animation variants |
+| `reviewer`   | Opus 5.6, medium | Reviewing a finished piece of work before its PR              |
+| `playtester` | Opus 5.6, low    | Playing the game in Chrome after a visible change             |
+| `researcher` | Opus 5.5, low    | A question that would take more than a few reads to answer    |
+
+They're defined in `.claude/agents/`. Tim has approved starting them without asking. Only the main agent
+and `builder` change files. The main agent keeps the art direction, the models and the main animations. A
+`builder` gets a brief that names the files it owns, never commits, and only uses background Blender.
+Only the main agent uses the Blender that Tim has open.
+
+## A piece of work
+
+1. Agree with Tim in chat on what to build. Small changes need no plan.
+2. Branch from the latest `main`: `git fetch origin && git switch -c <slug> origin/main`. This game has
+   one long-lived worktree, still named `.claude/worktrees/next-game`, so the main clone stays on `main`.
+3. Build it, committing as you go. Run the repo's checks.
+4. Start `reviewer` with what the change should do, and `playtester` too if it can be seen. Fix the
+   must-fixes, and fix or decline the rest with a reason. After large fixes, have it reviewed again,
+   two rounds at most.
+5. Push and open a PR that says what changed, what the review found and what was left. Get CI green.
+6. The main agent squash-merges the PR once it's reviewed and CI is green. Tim has approved this for every
+   PR of this game. Never push to `main` or force-push: a hook blocks both.
+
+Tim runs the dev server: `npm run dev -w chess-5.6`.
+
+## Blender
+
+The `blender` MCP server runs Python in the Blender that Tim has open. Call `get_addon_status` first. If
+it can't connect, ask Tim to open Blender.
+
+The server needs the community add-on, **MCP for Blender**. Blender Lab's official add-on, **MCP**, is
+installed too and uses the same port (9876) with a different message format. If calls connect but hang,
+the official one is probably on: ask Tim to untick it, tick MCP for Blender and restart Blender.
+
+- Most work needs no open Blender: `npm run assets` runs the scripts in background Blender.
+- Keep each model's Python in `blender/<theme>/`, so it can be rebuilt from an empty scene, and export it
+  to `public/assets/<theme>/`. Commit both.
+- Work in a new collection. Never delete or overwrite objects or files that Tim made.
+- Model in metres, with the origin where the object meets the ground. The glTF exporter turns Blender's
+  Z up into three.js's Y up.
+- Anything that spends money or credits (`generate_*`, `rig_model`, `render_cloud`) needs Tim's yes each
+  time. Record the source and license of any imported asset in `public/assets/CREDITS.md`.
+
+## Assets
+
+```bash
+npm run assets -w chess-5.6                  # rebuild everything, about a minute
+npm run assets -w chess-5.6 -- board         # rebuild only the named steps, then pack
+npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
+```
+
+- `scripts/assets.ts` lists the steps. They need Blender, and `cwebp` on the PATH. Their raw output stays in
+  the temp folder (`ASSET_CACHE` moves it), and a single step needs the earlier steps' output there:
+  `board` reads `field`, `moss` and `litter` read `leaves`, and `carpet` reads both of those, so rerun it
+  after either. `scripts/pack.ts` compresses it all into `public/assets/jungle/`.
+- `scripts/shot.ts` starts the game, takes screenshots in a headless browser and shuts both down. It
+  uses Microsoft Edge, or `BROWSER_BIN`. `--eval` runs JavaScript in the page first, where `__board`,
+  `__stage` and `__look(cam, at)` are available. Its fps is capped by the headless browser, so to time a
+  frame, render by hand and wait on the GPU queue, calling `renderer._nodes.nodeFrame.update()` before
+  each frame, or the scene pass is skipped.
+- Look at every visual change in a screenshot before calling it done.
+
+## Rendering
+
+- `src/render/` knows nothing about jungles. A theme lives in `src/themes/<theme>/` and returns a
+  `BoardView` (`src/render/contracts.ts`), which is all the game may use.
+- One square is 2 units, the board spans -8 to 8, `x` runs from file a to h and `z` from rank 8 to rank 1.
+  Square indexes count from a8: `row * 8 + file`. The Pride (White) sits at +z, and a1 is a moss square.
+- The board's height, colors and masks come from one 18-unit map (`blender/jungle/field.py`).
+  `heightAt(x, z)` reads it, for feet and anything else that stands on the ground.
+- `influence.ts` holds what the board reacts to: who controls each square (-1 Pride to 1 Outcasts), the
+  glow of legal squares, footprints and ripples. Shaders read it by world position.
+- Frames are smoothed over time (`TAAUNode`), which needs true motion for every pixel. A rooted thing with
+  its own `positionNode`, such as a plant, wraps it in `swaying` (`src/render/motion.ts`). That throws
+  away instance and skinning motion, so never use it on anything that travels, animals included. Sprites
+  and other transparent things set `mrtNode` to `leavesNoMotion`.
+- A ground pixel samples only the materials that show there: `carpet` and `wrapped` in `ground.ts` skip the
+  rest inside `If`, reading textures with `detailWithin` and gradients taken outside the branch. Sampling
+  every layer everywhere made the frame twice as slow.
+- The glow of the plants below is baked into the rock's `glow` attribute when it loads (`glow.ts`).
+- `pacer.ts` starts at the screen's full sharpness, steps down only when frames run slow, and tries
+  stepping back up after a calm spell. Fix a slow
+  frame before lowering the sharpness: the picture has to stay crisp.
+- The canopy is never drawn. `canopy.ts` bakes it once into a soft light mask, and `sunlight(point)` reads
+  it for both the ground's light and the visible shafts (`src/render/shafts.ts`).
+- Build a closed rock in any winding: `outward` in `board.py` turns every piece's faces out. Only front
+  faces are drawn, so an inside-out rock looks like torn paper.
+- `spire` lifts its top edge into the slab wherever `roof` finds a gap, then carves the caves into the neck.
+  A rock that only touches a root looks like it hangs from it.
+- `field` is an open sheet, so it needs `shadowSide` set to cast a shadow on the rock below.
+- Blender's exporter stores `1 - v` for texture coordinates, so a clock kept in `v` runs backwards unless
+  the shader flips it (`createWaterfall`).
+- The waterfall's shape comes from rays cast at the finished rock (`cascade` in `board.py`), so it follows
+  any change to the cliff.
+- WebGPU's portable limits are 16 textures and 8 vertex buffers per material. The ground is near the
+  first and instanced plants near the second.
+- Plants pack data in vertex colors: red is how far a vertex sways, green a tint, blue baked shade and
+  alpha a phase. Creatures keep real color there and pack motion weights in the UVs.

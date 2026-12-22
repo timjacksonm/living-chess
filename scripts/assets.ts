@@ -1,0 +1,71 @@
+import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { packAssets } from "./pack.ts";
+
+const BLENDER = process.env["BLENDER"] ?? "/Applications/Blender.app/Contents/MacOS/Blender";
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const work = process.env["ASSET_CACHE"] ?? join(tmpdir(), "chess-assets", "jungle");
+const maps = join(work, "maps");
+const geometry = join(work, "geometry");
+mkdirSync(maps, { recursive: true });
+mkdirSync(geometry, { recursive: true });
+
+function blender(script: string, ...args: string[]): Promise<void> {
+  const started = performance.now();
+  const child = spawn(
+    BLENDER,
+    [
+      "--background",
+      "--factory-startup",
+      "--python-exit-code",
+      "1",
+      "--python",
+      join(root, "blender", "jungle", `${script}.py`),
+      "--",
+      ...args,
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let log = "";
+  child.stdout.on("data", (chunk: Buffer) => (log += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => (log += chunk.toString()));
+  return new Promise((done, fail) => {
+    child.on("error", fail);
+    child.on("exit", (code) => {
+      const seconds = ((performance.now() - started) / 1000).toFixed(1);
+      if (code !== 0) {
+        fail(new Error(`${script} ${args[0] ?? ""} failed:\n${log}`));
+        return;
+      }
+      console.log(`${script} ${seconds}s`);
+      done();
+    });
+  });
+}
+
+const steps: Record<string, () => Promise<void>> = {
+  leaves: () => blender("leaves", maps),
+  field: () => blender("field", maps, "4096"),
+  grounds: () => blender("grounds", maps),
+  creatures: () => blender("creatures", geometry),
+  moss: () => blender("tiles", "moss", maps),
+  litter: () => blender("tiles", "litter", maps),
+  board: () => blender("board", maps, geometry),
+  carpet: () => blender("carpet", maps),
+};
+const stages = [
+  ["leaves", "field", "grounds", "creatures"],
+  ["moss", "litter", "board"],
+  ["carpet"],
+];
+const wanted = process.argv.slice(2);
+for (const name of wanted) if (!steps[name]) throw new Error(`no asset step called ${name}`);
+
+for (const stage of stages) {
+  const chosen = stage.filter((name) => wanted.length === 0 || wanted.includes(name));
+  await Promise.all(chosen.map((name) => steps[name]?.() ?? Promise.resolve()));
+}
+await packAssets(maps, geometry, join(root, "public", "assets", "jungle"));
