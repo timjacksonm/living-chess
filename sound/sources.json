@@ -1,0 +1,94 @@
+{
+  "two_lions": [
+    "SSE_Library_ANIMALS",
+    "CAT WILD/ANMLWcat_Two lions roaring; medium distance_CS_USC.wav"
+  ],
+  "short_roars": ["SSE_Library_ANIMALS", "CAT WILD/ANMLWcat_Short lion roars_CS_USC.wav"],
+  "roars_1": ["SSE_Library_ANIMALS", "CAT WILD/ANMLWcat_Lion roars & snarls 1_CS_USC.wav"],
+  "roars_2": ["SSE_Library_ANIMALS", "CAT WILD/ANMLWcat_Lion snarls & roars 2_CS_USC.wav"],
+  "roars_3": ["SSE_Library_ANIMALS", "CAT WILD/ANMLWcat_Lion snarls & roars 3_CS_USC.wav"],
+  "growl_snarl": ["SSE_Library_ANIMALS", "CAT WILD/ANMLWcat_Lion growl & snarl_CS_USC.wav"],
+  "close_growls": ["SSE_Library_ANIMALS", "CAT WILD/ANMLWcat_Lion growls close up_CS_USC.wav"],
+  "eating": ["SSE_Library_ANIMALS", "CAT WILD/ANMLWcat_Lion eating with a low growl_CS_USC.wav"],
+  "trumpeting": ["GOLD_TAPE_12_Animals", "G12-17-Elephant Trumpeting.wav"],
+  "elephant_roars": ["GOLD_TAPE_12_Animals", "G12-18-Elephant Roars.wav"],
+  "elephant_snort": ["Red_Library_Animals_Misc", "R01-33-Elephant Snort.wav"],
+  "elephant_running": [
+    "SSE_Library_ANIMALS",
+    "WILD/ANMLWild_Elephant running by in dirt_CS_USC.wav"
+  ],
+  "baboons": [
+    "SSE_Library_ANIMALS",
+    "PRIMATE/ANMLPrim_Group of baboons talking and screaming_CS_USC.wav"
+  ],
+  "chimpanzee": [
+    "SSE_Library_ANIMALS",
+    "PRIMATE/ANMLPrim_Chimpanzee whimper and scream_CS_USC.wav"
+  ],
+  "horse_breath": [
+    "SSE_Library_ANIMALS",
+    "HORSE/ANMLHors_One horse fast in on dirt & mill; breathing_CS_USC.wav"
+  ],
+  "horse_squeal": [
+    "SSE_Library_ANIMALS",
+    "HORSE/ANMLHors_Excited horse whinny; strange squealing;_CS_USC.wav"
+  ],
+  "horse_trot": [
+    "SSE_Library_ANIMALS",
+    "HORSE/ANMLHors_Horse trots in on hard dirt; stops; trotting_CS_USC.wav"
+  ],
+  "camel": ["SSE_Library_ANIMALS", "WILD/ANMLWild_Camels grunt and call; birds in bg_CS_USC.wav"],
+  "fall_grass": [
+    "Designers-Choice-Collection-Fight",
+    "FIGHT/BODYFALL/FGHTBf-Samsung Galaxy Smartphone, CU_Bodyfall, On Grass_Nicholas Judy_TDC.wav"
+  ],
+  "fall_dirt": ["GOLD_TAPE_24_Body_Falls", "G24-02-Body Fall on Dirt.wav"],
+  "splat": [
+    "Designers-Choice-Collection-Gore",
+    "GORE/BLOOD/GOREBlood_Water Bottle Spilling Hard, Bloody, Splash, Splat_Nicholas Judy_TDC.wav"
+  ],
+  "crunch": [
+    "Designers-Choice-Collection-Gore",
+    "GORE/BONE/GOREBone-Samsung Galaxy Smartphone, CU_Breaking Bones, Flesh Crunching_Nicholas Judy_TDC.wav"
+  ],
+  "snap": [
+    "Designers-Choice-Collection-Gore",
+    "GORE/BONE/GOREBone_Snap, Crackle, Simulated, Water Bottle Snap, Crush_Nicholas Judy_TDC.wav"
+  ],
+  "bush": [
+    "Designers-Choice-Collection-Vegetation",
+    "VEGETATION/MISC/VEGEMisc-Samsung Galaxy Smartphone, CU_Bush, Rustle_The Designer's Choice_GNRL3.wav"
+  ],
+  "jungle": ["SSE_Library_AMBIENCE", "TROPICAL/AMBTrop_Jungle background 2_CS_USC.wav"],
+  "canopy": ["Red_Library_Ambience_3", "R25-01-Big Jungle Ambience.wav"],
+  "stream": ["SSE_Library_WATER", "FLOW/WATRFlow_Gentle river or stream flowing_CS_USC.wav"],
+  "rain": [
+    "Designers-Choice-Collection-Rain",
+    "RAIN/GENERAL/RAIN-Samsung Galaxy Smartphone, CU_Raining_Nicholas Judy_TDC.wav"
+  ],
+  "thunder_ring": [
+    "SSE_Library_WEATHER",
+    "THUNDER/THUN_Thunder claps with long ring out; variation_CS_USC.wav"
+  ],
+  "thunder_roll": ["SSE_Library_WEATHER", "THUNDER/THUN_Rolling thunder rumble_CS_USC.wav"],
+  "thunder_long": [
+    "SSE_Library_WEATHER",
+    "THUNDER/THUN_Thunder; long distant rolling sound_CS_USC.wav"
+  ],
+  "mongooses": [
+    "freesound/784607",
+    "784/784607_15895934-hq.mp3",
+    "Small Mammals - Kusimanse Mongoose; Two Mongooses Snarling by TheKingOfGeeks360"
+  ],
+  "grey_squirrel": [
+    "freesound/744596",
+    "744/744596_205108-hq.mp3",
+    "Squirrel, Grey alarm calls by genghisattenborough"
+  ],
+  "guinea_pig": [
+    "freesound/840081",
+    "840/840081_15895934-hq.mp3",
+    "Rodents - Guinea Pig, Coronet, Bubble by TheKingOfGeeks360"
+  ],
+  "african_otter": ["freesound/59825", "59/59825_599669-hq.mp3", "african_otter by stamperadam"]
+}

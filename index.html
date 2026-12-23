@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Living Chess</title>
+    <meta
+      name="description"
+      content="Chess against the computer, fought by living animals on a floating piece of jungle. Play a side, or sit back and watch two computers fight it out."
+    />
+    <meta name="theme-color" content="#010202" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Living Chess" />
+    <meta
+      property="og:description"
+      content="Chess fought by living animals on a floating piece of jungle."
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #010202;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      #veil {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #010202;
+        transition: opacity 1.8s ease;
+        z-index: 2;
+      }
+      #veil p {
+        margin: 0;
+        color: #d9b866;
+        font:
+          16px/1.5 Georgia,
+          serif;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
+      #veil .count {
+        margin-bottom: 14px;
+        font-size: 26px;
+      }
+      #veil .bar {
+        position: relative;
+        width: min(260px, 56vw);
+        height: 2px;
+        overflow: hidden;
+        background: #1b2015;
+      }
+      #veil .vine,
+      #veil .glint {
+        position: absolute;
+        inset: 0;
+      }
+      #veil .vine {
+        background: #d9b866;
+        transform: scaleX(0);
+        transform-origin: left;
+      }
+      #veil .glint {
+        background: linear-gradient(90deg, #fff0, #fff6e0aa, #fff0) 0 / 30% 100% no-repeat;
+        animation: glint 1.9s linear infinite;
+      }
+      @keyframes glint {
+        from {
+          transform: translateX(-30%);
+        }
+        to {
+          transform: translateX(100%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #veil .glint {
+          display: none;
+        }
+      }
+      #veil.gone {
+        opacity: 0;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div id="veil"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
