@@ -28,6 +28,8 @@ npm run play             # build a copy, serve it and open it
 
 Tests never depend on chance: `vitest.setup.ts` gives every test the same sequence from `Math.random`.
 `LUCK=2 npm test` runs them with another one, which is worth doing after a change to anything random.
+A test may take 30 seconds (`vitest.config.ts`): many play out whole scenes, and GitHub's machine needs
+twice as long as Tim's.
 
 CI (`.github/workflows/ci.yml`) runs all but `play` on every pull request. Prettier and ESLint skip
 `public/assets/`, which holds generated glTF, pictures and JSON.
