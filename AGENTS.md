@@ -193,9 +193,10 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   same move at once: `offer` in `moods.ts` gives out only free ones, and an animal that finds none waits. Gestures that look
   alike share a `kin`. A gesture may use the head's `aim` and the forepaws, below the weight that lifts a foot, and `compose`
   hands them back. When a script takes the animal, `relax` lets go over a moment.
-- The taunt (`taunt` in `moods.ts`) is the one time a move may be shared: every animal of the player's side goes through
-  `tauntOf`, all its kind's moves with the loud ones first, but never the move of an animal within `BESIDE`. It spreads
-  out from the king, costs no turn, and an animal that has to go and fight drops out. Pressing again stops it.
+- The taunt (`taunt` in `moods.ts`) is the one time a move may be shared: every animal of the player's side makes one of its
+  kind's `SHOWS`, but never the move of an animal within `BESIDE`. It spreads out from the king, costs no turn, and an
+  animal that has to go and fight drops out. The button switches itself off after that one round, and the next press opens
+  with other moves. Pressing it during a round stops it.
 - A checkmate ends in `execute` (`moves.ts`): the attacker kills the king, who stays lying while moss grows, and only then
   does the phase become `over`. The winner stands watch on `vigilOf`, an empty square beside the king, near where it
   came from and out of his sun if it can, and `board.partCanopy` opens a beam of sun over him until `settle`.

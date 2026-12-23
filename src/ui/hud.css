@@ -1,5 +1,7 @@
 .hud {
   --gold: #d9b866;
+  --glow: #cdf7a6;
+  --halo: #8fe04a;
   --ivory: #f3ecdc;
   --sand: #d5ccb8;
   --night: 1 2 2;
@@ -381,8 +383,7 @@
 }
 
 .hud .corner:hover,
-.hud .corner:focus-visible,
-.hud .taunt[aria-pressed="true"] {
+.hud .corner:focus-visible {
   color: var(--gold);
 }
 
@@ -392,6 +393,18 @@
     color 0.25s ease,
     opacity 0.25s ease,
     visibility 0.25s;
+}
+.hud .taunt[aria-pressed="true"] {
+  color: var(--glow);
+}
+.hud .taunt[aria-pressed="true"] .icon {
+  filter: drop-shadow(0 0 0.15em var(--halo)) drop-shadow(0 0 0.5em var(--halo));
+  animation: glowing 3s ease-in-out infinite;
+}
+@keyframes glowing {
+  50% {
+    opacity: 0.82;
+  }
 }
 .hud .parading .taunt,
 .hud .open .taunt {

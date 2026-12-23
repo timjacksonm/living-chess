@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Beast } from "../animals/beast.ts";
 import { DT, SPECIES } from "../animals/testing.ts";
 import { squareCenter } from "../board/squares.ts";
@@ -126,47 +126,49 @@ const eager = (from: string, to: string): Opponent => ({
 const OPENING = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 describe("a taunt", () => {
-  it("has every animal of yours show all its moves, neighbours never in step", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("has every animal of yours taunt once, neighbours never in step, and switches itself off", () => {
     const stage = theatre(OPENING);
-    const shown = new Map<Beast, Set<unknown>>();
-    const now = new Map<unknown, Beast[]>();
-    const mine = stage
-      .pieces()
-      .filter(({ side }) => side === "white")
-      .map(({ square, kind }) => {
-        const beast = stage.onStage().find((one) => distance(one, square) < 0.4)!;
-        return { beast, all: tauntOf(kind, "white", beast.species.style, 0) };
-      });
-    expect(mine).toHaveLength(16);
-    for (const move of new Set<Gesture>(mine.flatMap(({ all }) => all))) {
+    const mine = stage.onStage().filter(({ animal }) => animal.group.position.z > 0);
+    const shows = new Set(mine.flatMap(({ species }) => tauntOf(species.style, 0)));
+    const shown = new Map<Beast, Set<Gesture>>();
+    const now = new Map<Gesture, Beast[]>();
+    for (const move of shows) {
       const { show } = move;
       vi.spyOn(move, "show").mockImplementation((share, into, beast, way) => {
-        shown.set(beast, (shown.get(beast) ?? new Set()).add(moveOf(move)));
-        now.set(moveOf(move), [...(now.get(moveOf(move)) ?? []), beast]);
+        shown.set(beast, (shown.get(beast) ?? new Set()).add(move));
+        now.set(move, [...(now.get(move) ?? []), beast]);
         show(share, into, beast, way);
       });
     }
-    stage.match.taunt();
-    stage.run(DT / 2);
-    expect(stage.told.at(-1)).toMatchObject({ taunting: true });
-    let lasted = 0;
-    for (; stage.match.state().taunting && lasted < 80; lasted += DT) {
-      now.clear();
+    vi.spyOn(Math, "random").mockReturnValue(0.9);
+    const openings: (Gesture | undefined)[] = [];
+    for (let round = 0; round < 2; round++) {
+      shown.clear();
+      stage.match.taunt();
       stage.run(DT / 2);
-      for (const together of now.values())
-        for (const one of together)
-          for (const other of together)
-            if (one !== other)
-              expect(
-                one.animal.group.position.distanceTo(other.animal.group.position),
-              ).toBeGreaterThan(4);
+      expect(stage.told.at(-1)).toMatchObject({ taunting: true });
+      let lasted = 0;
+      for (; stage.match.state().taunting && lasted < 30; lasted += DT) {
+        now.clear();
+        stage.run(DT / 2);
+        for (const together of now.values())
+          for (const [i, one] of together.entries())
+            for (const other of together.slice(i + 1)) {
+              const [here, there] = [one, other].map(({ animal }) => animal.group.position);
+              expect(here!.distanceTo(there!)).toBeGreaterThan(4);
+            }
+      }
+      expect(lasted).toBeLessThan(12);
+      expect(stage.told.at(-1)).toMatchObject({ taunting: false });
+      for (const beast of mine) expect(shown.get(beast)?.size).toBe(1);
+      const king = mine.find(({ species }) => species === SPECIES.lion)!;
+      openings.push([...shown.get(king)!][0]);
     }
-    vi.restoreAllMocks();
-    expect(lasted).toBeLessThan(60);
-    expect(stage.told.at(-1)).toMatchObject({ taunting: false });
-    for (const { beast, all } of mine)
-      expect([...(shown.get(beast) ?? [])]).toEqual(expect.arrayContaining(all.map(moveOf)));
-    expect(shown.size).toBeGreaterThanOrEqual(16);
+    expect(openings[0]).not.toBe(openings[1]);
   });
 
   it("stops at a second press, and when the game is left", () => {
@@ -181,7 +183,7 @@ describe("a taunt", () => {
     }
   });
 
-  it("falls quiet when it is stopped, without a rush of small moves", () => {
+  it("falls quiet when it is stopped, and sets off no rush of small moves after many presses", () => {
     const stage = theatre(OPENING);
     const king = stage.onStage().find(({ species }) => species === SPECIES.lion)!;
     stage.match.taunt();
@@ -189,31 +191,24 @@ describe("a taunt", () => {
     stage.match.taunt();
     stage.run(0.6);
     expect(king.isBusy()).toBe(false);
-    let most = 0;
-    for (let i = 0; i < 2; i++) {
+    for (let presses = 0; presses < 9; presses++) {
       stage.match.taunt();
-      stage.run(18, 1 / 20);
+      stage.run(1.8);
       stage.match.taunt();
-      const begun = new Set<unknown>();
-      const moves = new Set<Gesture>(
-        stage
-          .pieces()
-          .filter(({ side }) => side === "white")
-          .flatMap(({ kind }) => habitsOf(kind, "white")),
-      );
-      for (const move of moves)
-        vi.spyOn(move, "show").mockImplementation((_, __, beast) => {
-          if (beast.animal.group.position.z > 0) begun.add(beast);
-        });
-      stage.run(1);
-      vi.restoreAllMocks();
-      most = Math.max(most, begun.size);
     }
-    expect(most).toBeLessThan(5);
+    const begun = new Set<unknown>();
+    const kinds = stage.pieces().filter(({ side }) => side === "white");
+    for (const move of new Set(kinds.flatMap(({ kind }) => habitsOf(kind, "white"))))
+      vi.spyOn(move, "show").mockImplementation((_, __, beast) => {
+        if (beast.animal.group.position.z > 0) begun.add(beast);
+      });
+    stage.run(1);
+    vi.restoreAllMocks();
+    expect(begun.size).toBeLessThan(3);
   });
 
-  it("never has two neighbours roaring over each other", () => {
-    const stage = theatre(OPENING);
+  it("never has two neighbours in a crowd roaring over each other", () => {
+    const stage = theatre("4k3/8/8/8/8/8/RR6/RR5K w - - 0 1");
     const until = new Map<Beast, number>();
     let clock = 0;
     let worst = 0;
@@ -227,8 +222,10 @@ describe("a taunt", () => {
         roar();
       });
     }
-    stage.match.taunt();
-    for (; clock < 30; clock += DT) stage.run(DT / 2);
+    for (; clock < 60; clock += 1 / 20) {
+      if (!stage.match.state().taunting) stage.match.taunt();
+      stage.run(1 / 40, 1 / 20);
+    }
     expect(until.size).toBeGreaterThan(3);
     expect(worst).toBeLessThan(0.1);
   });

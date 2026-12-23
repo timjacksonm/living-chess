@@ -97,6 +97,7 @@ export function createMoods(
   let hush = 0;
   let chorus = 0;
   let soaked = false;
+  let round = 0;
   let flinch: { side: Side; wait: number } | null = null;
 
   const mindOf = (actor: Actor): Mind => {
@@ -241,10 +242,12 @@ export function createMoods(
       turns.set(kind, turn + 1);
       const mind = mindOf(actor);
       stop(mind);
-      mind.taunt = tauntOf(kind, side, beast.species.style, turn);
+      mind.taunt = tauntOf(beast.species.style, round + turn);
       mind.lag = king ? SPREAD * placeOf(king).distanceTo(placeOf(actor)) : 0;
     }
-    if (turns.size > 0) flinch = { side, wait: FLINCH };
+    if (turns.size === 0) return;
+    round += 1;
+    flinch = { side, wait: FLINCH };
   };
   const endTaunt = ({ beast }: Actor, mind: Mind) => {
     if (!mind.taunt) return;
@@ -274,18 +277,19 @@ export function createMoods(
       if (other === actor || !busy || moveOf(busy) !== moveOf(move)) return false;
       return placeOf(other).distanceTo(placeOf(actor)) < BESIDE;
     });
-  const perform = (actor: Actor, mind: Mind, left: Gesture[]) => {
-    if (left.length === 0) {
+  const perform = (actor: Actor, mind: Mind, choices: Gesture[]) => {
+    if (choices.length === 0) {
       endTaunt(actor, mind);
       return;
     }
     mind.lag = 0.1 + Math.random() * 0.3;
-    const next = left.find((move) => !isEchoed(actor, move));
+    const next = choices.find((move) => !isEchoed(actor, move));
     if (!next) return;
-    mind.taunt = left.filter((move) => move !== next);
+    mind.taunt = [];
     make(mind, next);
-    mind.tempo = next === ROAR ? 1 : 1.1 + Math.random() * 0.3;
-    if (next === ROAR) actor.beast.roar();
+    if (next !== ROAR) return;
+    mind.tempo = 1;
+    actor.beast.roar();
   };
 
   const voice = (actor: Actor, { gesture: shown, feeling, taunt: taunting }: Mind) => {

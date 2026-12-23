@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createMood } from "../animals/act.ts";
 import { type Kind, DT, SPECIES, beastOn, run } from "../animals/testing.ts";
 import type { PieceKind } from "../chess/rules.ts";
-import { compose, habitsOf, moveOf, tauntOf } from "./gestures.ts";
+import { CROSS, DRYING, compose, habitsOf, tauntOf } from "./gestures.ts";
 
 const CAST: Record<PieceKind, Kind> = {
   king: "lion",
@@ -17,17 +17,13 @@ const PIECES = Object.keys(CAST) as PieceKind[];
 const TIPS = ["fingers_L", "fingers_R", "toes_L", "toes_R"];
 
 describe("the taunt", () => {
-  it.each(PIECES)("of the %s has every habit once, whoever's turn it is", (piece) => {
+  it.each(PIECES)("of the %s opens with another move each round, and offers them all", (piece) => {
     const { style } = SPECIES[CAST[piece]];
-    const first = tauntOf(piece, "white", style, 0);
-    expect(new Set(first.map(moveOf)).size).toBe(first.length);
-    for (const habit of habitsOf(piece, "white"))
-      expect(first.map(moveOf)).toContain(moveOf(habit));
-    for (const turn of [1, 2, 9]) {
-      const later = tauntOf(piece, "white", style, turn);
-      expect(new Set(later)).toEqual(new Set(first));
-    }
-    expect(tauntOf(piece, "white", style, 1)[0]).not.toBe(first[0]);
+    const first = tauntOf(style, 0);
+    expect(first.length).toBeGreaterThan(1);
+    const openings = first.map((_, turn) => tauntOf(style, turn)[0]);
+    expect(new Set(openings)).toEqual(new Set(first));
+    expect(new Set(tauntOf(style, 7))).toEqual(new Set(first));
   });
 });
 
@@ -43,7 +39,9 @@ describe("the idle habits", () => {
     const { style } = SPECIES[CAST[piece]];
     for (const habit of new Set([
       ...habitsOf(piece, "white"),
-      ...tauntOf(piece, "white", style, 0),
+      ...tauntOf(style, 0),
+      ...CROSS[style],
+      ...DRYING[style],
     ]))
       for (const way of [-1, 1] as const) {
         const { beast } = beastOn(() => 0, { kind: CAST[piece] });

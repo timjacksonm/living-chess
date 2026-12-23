@@ -491,21 +491,12 @@ const SHOWS: Record<Style, readonly Gesture[]> = {
   ape: [REAR_UP, BOB],
   tusker: [ROAR, FLAP],
   hoof: [PRANCE, TOSS, STAMP],
-  dart: [CROW, HISS, WRIGGLE],
+  dart: [CROW, HISS, DIG],
 };
-const turned = (moves: readonly Gesture[], by: number) => {
-  const first = by % Math.max(1, moves.length);
-  return [...moves.slice(first), ...moves.slice(0, first)];
-};
-export const tauntOf = (kind: PieceKind, side: Side, style: Style, turn: number): Gesture[] => {
+export const tauntOf = (style: Style, turn: number): Gesture[] => {
   const shows = SHOWS[style];
-  const seen = new Set(shows.map(moveOf));
-  const rest = [...habitsOf(kind, side), ...CROSS[style], ...DRYING[style]].filter((move) => {
-    const known = seen.has(moveOf(move));
-    seen.add(moveOf(move));
-    return !known;
-  });
-  return [...turned(shows, turn), ...turned(rest, turn)];
+  const first = turn % shows.length;
+  return [...shows.slice(first), ...shows.slice(0, first)];
 };
 
 export function relax({ act }: Beast, keep: number) {
