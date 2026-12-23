@@ -74,8 +74,27 @@ const GLOOM = 0.7;
 const SHELTERING = 9;
 const SHELTER = 30;
 
+const HAUNTS = [
+  { x: -10.6, z: 5.2, along: 0.9, out: 3.1 },
+  { x: 10.6, z: 4.4, along: 0.9, out: 3.4 },
+  { x: -4.4, z: 10.6, along: 3.2, out: 0.9 },
+  { x: 5.2, z: 10.6, along: 3.0, out: 0.9 },
+];
+const CROSSING = 0.8;
+
+function drift(t: number, wanders: { x: number; z: number; along: number; out: number } | null) {
+  if (wanders)
+    return {
+      x: wanders.x + (Math.sin(t) + 0.25 * Math.sin(t * 2.7 + 1)) * wanders.along * 0.8,
+      z: wanders.z + (Math.cos(t * 1.13) + 0.25 * Math.sin(t * 3.1)) * wanders.out * 0.8,
+    };
+  const across = THREE.MathUtils.smoothstep(Math.sin(t * 0.41), CROSSING, 1);
+  const out = 12.4 - 9.5 * across + 0.5 * Math.sin(t * 2.7);
+  return { x: Math.sin(t) * out, z: Math.cos(t) * out };
+}
+
 function createButterflies(assets: JungleAssets, { sky }: Influence): Life {
-  const count = 7;
+  const count = HAUNTS.length + 1;
   const group = new THREE.Group();
   const paint = attribute<"vec4">("color", "vec4").rgb;
   const facing = positionViewDirection.dot(normalView).abs();
@@ -113,7 +132,8 @@ function createButterflies(assets: JungleAssets, { sky }: Influence): Life {
 
   const flyers = Array.from({ length: count }, (_, i) => ({
     phase: i * 2.399,
-    speed: 0.16 + 0.05 * Math.sin(i * 5.1),
+    haunt: HAUNTS[i] ?? null,
+    speed: HAUNTS[i] ? 0.34 + 0.08 * Math.sin(i * 5.1) : 0.13,
     size: 2.1 + 0.5 * Math.sin(i * 3.3),
     beat: i,
     bank: 0,
@@ -139,13 +159,14 @@ function createButterflies(assets: JungleAssets, { sky }: Influence): Life {
       flyers.forEach((flyer, i) => {
         const t = time * flyer.speed + flyer.phase;
         const gliding = Math.sin(time * 0.6 + flyer.phase * 3) > 0.6;
+        const { x, z } = drift(t, flyer.haunt);
         spot.set(
-          Math.sin(t) * 9.5 + Math.sin(t * 2.7 + 1) * 2.1,
-          1.5 +
-            Math.sin(t * 1.9) * 0.55 +
+          x,
+          (flyer.haunt ? 1.6 : 2.7) +
+            Math.sin(t * 1.9) * 0.45 +
             Math.sin(time * 3.1 + flyer.phase) * 0.1 -
             Math.sin(flyer.beat) * (gliding ? 0.01 : 0.045),
-          4.2 + Math.cos(t * 1.13 + flyer.phase) * 6.2 + Math.sin(t * 3.1) * 1.2,
+          z,
         );
         spot.x += Math.cos(flyer.phase) * away;
         spot.y += away * 0.3;
