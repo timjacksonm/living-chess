@@ -116,7 +116,7 @@ npm run shot -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `scripts/assets.ts` lists the steps. They need Blender, and `cwebp` on the PATH. Their raw output stays in
   the temp folder (`ASSET_CACHE` moves it), and a single step needs the earlier steps' output there:
   `board` reads `field`, `moss` and `litter` read `leaves`, and `carpet` reads both of those, so rerun it
-  after either. The animal steps stand
+  after either. The animal steps and `birds` stand
   alone, and `QUICK=1` builds them at half detail in a third of the time. `scripts/pack.ts` compresses it all into `public/assets/jungle/`.
 - `scripts/shot.ts` starts the game, takes screenshots in a headless browser and shuts both down. It
   uses Microsoft Edge, or `BROWSER_BIN`. `--eval` runs JavaScript in the page first, where `__board`,
@@ -211,6 +211,15 @@ npm run shot -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   over. `gully(x)` is the middle of the channel for the rock and the water alike.
 - WebGPU's portable limits are 16 textures and 8 vertex buffers per material. The ground is near the
   first and instanced plants near the second.
+- The birds are plain pieces. `flock.ts` decides where each bird is and what its wings do, `route.ts` works out
+  the way there as arcs and straights that never turn tighter than `TIGHTEST`, and `perching.ts` holds the habits of a
+  sitting bird. None of them draws anything: they fill in a `Pose`, and `birds.ts` puts it on a skeleton.
+- A flight stays above `ROOF` over the board, so no bird passes through a piece. A flight that can't is tried again with
+  other turns and the best one wins. `flock.test.ts` checks heights, turns and landings over ten minutes of flying.
+- A bird's feet stay on its perch whatever the body does: `standOn` works the body's place out from the feet. The perches
+  come from rays cast at the finished board (`PERCHES` in `board.py`), so run `board` after moving a stump or a rock.
+- In `birds.py` every flight feather has its own bone. A vertex carries its place along the chain of bones, as a number in
+  the second UV layer that `modelOf` turns into skinning (a whole number is one bone, anything between blends two), and `birds.json` holds how each wing bone lies when the wing is folded.
 - Plants pack data in vertex colors: red is how far a vertex sways, green a tint, blue baked shade and
   alpha a phase. Creatures keep real color there and pack motion weights in the UVs.
 
@@ -406,3 +415,7 @@ src/render/blood.ts        flying drops, which stain the board where they land
 - The browser allows sound only after a click or a key, so `sound.ts` builds its `AudioContext` then. A hidden tab
   and the mute button suspend it. Loops are crossfaded after decoding, since MP3 adds silence at both ends.
 - Every clip is cut to the same loudness. How loud a thing is in the game is set where it's played.
+- `src/themes/jungle/chorus.ts` decides when a bird calls: one call every few minutes for all of them together, now and then
+  an answer from its mate, and nothing in a storm. The beak opens with the sound, so a silent bird keeps it shut. Tim wants
+  the calls noticed but never loud: from the chair they stay about level with the forest's own bed, 3 dB above it in the
+  band they live in, and softer than any animal on the board.

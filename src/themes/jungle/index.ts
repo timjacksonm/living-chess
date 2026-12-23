@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { loadJungle, shapeOf } from "./assets.ts";
+import { createBirds } from "./birds.ts";
 import { createCanopy } from "./canopy.ts";
 import { createBones, createField, createIsland, createWood } from "./ground.ts";
 import { createBlooms, createFoliage } from "./foliage.ts";
@@ -34,6 +35,7 @@ export async function createJungle(
   scene.background = new THREE.Color(0x010202);
   const canopy = createCanopy(renderer, assets, influence);
   const light = createLight(influence, canopy);
+  const birds = createBirds(assets, influence);
   const life = createLife(assets, influence, canopy.sunlight);
   const blooms = createBlooms(assets, influence);
   const foliage = createFoliage(assets, influence);
@@ -55,6 +57,7 @@ export async function createJungle(
     light.group,
     forest.group,
     life.group,
+    birds.group,
     blooms,
     undergrowth.group,
     rain,
@@ -78,8 +81,10 @@ export async function createJungle(
     step: (x, z, radius, weight) => {
       influence.stamp(x, z, radius, Math.min(1, 0.45 + weight * 0.5));
       influence.splash(x, z, weight);
+      birds.startle(x, z, weight);
     },
     bleed: current.bleed,
+    heardBy: birds.heardBy,
     waterNear: current.waterNear,
     face: (camera) => {
       foliage.face(camera);
@@ -97,6 +102,7 @@ export async function createJungle(
       blooms.visible = tick < 4 || influence.isGlowing();
       undergrowth.update(dt);
       life.update(dt, influence.time.value);
+      birds.update(dt, influence.time.value);
     },
   };
 }

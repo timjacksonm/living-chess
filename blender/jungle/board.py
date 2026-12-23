@@ -14,6 +14,7 @@ from shapes import UP, Shape, build_mesh, curve, grid_faces, unit
 
 SPAN = 18.0
 AROUND = 1100
+PERCHES = ((10.75, -8.75), (-10.72, -2.5), (-10.6, -1.5), (-10.1, 3.6), (-10.25, -9.0), (-11.0, 6.25), (10.0, 7.75), (10.75, 1.5), (-11.0, -4.5), (11.0, -3.0))
 SPIRES = (
     (0.8, 0.6, -3.2, 10.6, 4.1),
     (-4.6, -2.6, -3.9, 6.6, 2.4),
@@ -598,10 +599,12 @@ def main():
                 else:
                     points.append([x, y, float(surface(x, y)) + 0.10 * (1 - k)])
             plants.root(timber, rng, points, rng.uniform(0.13, 0.2), 0.12, 44, 11)
+    perches = []
     for angle, height, reach in ((0.4, 1.75, 1.2), (2.4, 2.0, 0.9), (4.0, 1.5, 0.7)):
         out = np.array([np.cos(angle), np.sin(angle), 0.0])
         start = snag_at + UP * height + out * 0.18
         path, radii = plants.root(timber, rng, [start, start + out * reach * 0.5 + UP * 0.3, start + out * reach + UP * 0.45], 0.10, 0.2, 18, 8)
+        perches.append((path[14] + UP * radii[14] * 0.9, out, 0))
         for j, turn_by in ((8, 0.7), (12, -0.8)):
             fork = np.array([np.cos(angle + turn_by), np.sin(angle + turn_by), 0.6])
             plants.root(timber, rng, [path[j], path[j] + fork * reach * 0.25, path[j] + fork * reach * 0.42 + UP * 0.1], radii[j] * 0.7, 0.15, 10, 6)
@@ -858,6 +861,12 @@ def main():
     for k in range(1, 9):
         px, py = x + 0.12 * k + 0.12 * np.sin(k * 1.3), y - 0.62 * k
         trail.append(np.array([px, py, float(surface(px, py)) + 0.03]))
+    solid = [BVHTree.FromPolygons(np.concatenate(part.vertices).tolist(), np.concatenate(part.faces).tolist()) for part in timber_parts]
+    solid += [BVHTree.FromPolygons(piece[0].tolist(), piece[1].tolist()) for piece in pieces[:crust]]
+    for x, y in PERCHES:
+        tops = [spot for spot in (tree.ray_cast((x, y, 9.0), (0.0, 0.0, -1.0))[0] for tree in solid) if spot is not None]
+        perches.append((max(tops, key=lambda spot: spot[2]), unit([x, y, 0.0]), 1))
+    placed["perch_spots"] = [[round(float(v), 4) for v in (at[0], at[2], -at[1], away[0], -away[1], level)] for at, away, level in perches]
     placed["ant_trail"] = [[round(float(v), 4) for v in (p[0], p[2], -p[1])] for p in trail]
     frog_spots = [log_path[27] + UP * log_radius[27] * 1.0 + np.array([0.1, 0, 0]), log_path[21] + UP * log_radius[21] * 1.0 + np.array([0.12, 0, 0]), np.array([-9.35, 0.3, float(surface(-9.35, 0.3)) + 0.03])]
     placed["bone_spots"] = [[bones_at[0], round(float(surface(*bones_at)), 4), -bones_at[1]]]

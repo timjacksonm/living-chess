@@ -1,4 +1,5 @@
 import type * as THREE from "three/webgpu";
+import type { Ears } from "../sound/noises.ts";
 import type { Sunlight } from "./shafts.ts";
 
 export interface Skies {
@@ -31,5 +32,6 @@ export interface BoardView {
   leaves: THREE.Texture;
   hull: readonly THREE.BufferGeometry[];
   face: (camera: THREE.Camera) => void;
+  heardBy: (ears: Ears) => void;
   update: (dt: number) => void;
 }

@@ -51,6 +51,7 @@ const steps = {
   field: () => blender("field", maps, "4096"),
   grounds: () => blender("grounds", maps),
   creatures: () => blender("creatures", geometry),
+  birds: () => blender("birds", geometry),
   forest: () => blender("forest", geometry),
   moss: () => blender("tiles", "moss", maps),
   litter: () => blender("tiles", "litter", maps),
@@ -71,7 +72,7 @@ const steps = {
 };
 type Step = keyof typeof steps;
 const early: Step[][] = [
-  ["leaves", "field", "grounds", "creatures", "forest"],
+  ["leaves", "field", "grounds", "creatures", "birds", "forest"],
   ["moss", "litter", "board"],
 ];
 const names = Object.keys(steps) as Step[];

@@ -43,8 +43,29 @@ export type Placement = [
 ];
 
 export type Point = [x: number, y: number, z: number];
+export type PerchSpot = [
+  x: number,
+  y: number,
+  z: number,
+  awayX: number,
+  awayZ: number,
+  level: number,
+];
 
-interface PlacementFile extends Record<string, Placement[] | Point[]> {
+export interface BirdFrame {
+  neck: Point;
+  head: Point;
+  jaw: Point;
+  crest: Point;
+  hip: Point;
+  ankle: Point;
+  sole: number;
+  tail: Point;
+  wing: { at: Point; fold: Point; turn: [x: number, y: number, z: number, w: number] }[];
+}
+
+interface PlacementFile extends Record<string, Placement[] | Point[] | PerchSpot[]> {
+  perch_spots: PerchSpot[];
   ant_trail: Point[];
   frog_spots: Point[];
   bone_spots: Point[];
@@ -64,6 +85,8 @@ export interface JungleAssets {
   splashSpots: Point[];
   dripSpots: Point[];
   glowSpots: Point[];
+  perchSpots: PerchSpot[];
+  birds: Record<string, BirdFrame>;
 }
 
 const LEVELS = 512;
@@ -85,7 +108,7 @@ function readHeights(map: THREE.Texture): (x: number, z: number) => number {
 }
 
 export async function loadJungle(onProgress: (share: number) => void): Promise<JungleAssets> {
-  const total = COLOR_MAPS.length + DATA_MAPS.length + 4;
+  const total = COLOR_MAPS.length + DATA_MAPS.length + 6;
   let done = 0;
   const track = async <T>(work: Promise<T>): Promise<T> => {
     const result = await work;
@@ -115,7 +138,7 @@ export async function loadJungle(onProgress: (share: number) => void): Promise<J
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [maps, model, creatures, forest, file] = await Promise.all([
+  const [maps, model, creatures, forest, flock, birds, file] = await Promise.all([
     Promise.all([
       ...COLOR_MAPS.map((name) => track(loadMap(name, THREE.SRGBColorSpace))),
       ...DATA_MAPS.map((name) => track(loadMap(name, THREE.NoColorSpace))),
@@ -123,6 +146,12 @@ export async function loadJungle(onProgress: (share: number) => void): Promise<J
     track(loader.loadAsync(`${BASE}board.glb`)),
     track(loader.loadAsync(`${BASE}creatures.glb`)),
     track(loader.loadAsync(`${BASE}forest.glb`)),
+    track(loader.loadAsync(`${BASE}birds.glb`)),
+    track(
+      fetch(`${BASE}birds.json`).then(
+        (response) => response.json() as Promise<Record<string, BirdFrame>>,
+      ),
+    ),
     track(
       fetch(`${BASE}placements.json`).then((response) => response.json() as Promise<PlacementFile>),
     ),
@@ -130,7 +159,7 @@ export async function loadJungle(onProgress: (share: number) => void): Promise<J
   ]);
 
   const shapes = new Map<string, THREE.Mesh>();
-  for (const { scene } of [model, creatures, forest]) {
+  for (const { scene } of [model, creatures, forest, flock]) {
     scene.updateMatrixWorld(true);
     scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
@@ -148,6 +177,7 @@ export async function loadJungle(onProgress: (share: number) => void): Promise<J
     splash_spots: splashSpots,
     drip_spots: dripSpots,
     glow_spots: glowSpots,
+    perch_spots: perchSpots,
     ...placements
   } = file;
   const named = Object.fromEntries(maps) as Record<MapName, THREE.Texture>;
@@ -162,6 +192,8 @@ export async function loadJungle(onProgress: (share: number) => void): Promise<J
     splashSpots,
     dripSpots,
     glowSpots,
+    perchSpots,
+    birds,
   };
 }
 

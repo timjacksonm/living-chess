@@ -18,7 +18,7 @@ sounds are free recordings, credited in [CREDITS.md](public/assets/CREDITS.md).
 
 ## Play it on your own computer
 
-You need [Node 24](https://nodejs.org) and a fairly strong graphics card.
+You need [Node 24](https://nodejs.org).
 
 ```bash
 npm ci
@@ -26,3 +26,8 @@ npm run play
 ```
 
 Add `?weather=shower` to the end of the address to start in the rain.
+
+## License
+
+Copyright (c) 2026 Northland Software LLC. Free to view, fork, modify and share for noncommercial
+purposes, under the PolyForm Noncommercial License 1.0.0. See [LICENSE.md](LICENSE.md).

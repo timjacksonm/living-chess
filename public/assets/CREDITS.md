@@ -42,17 +42,27 @@ Internet Archive and Freesound. Most come from the USC Cinema and Sunset Editori
   - ANMLHors_Excited horse whinny; strange squealing;_CS_USC.wav
   - ANMLHors_Horse trots in on hard dirt; stops; trotting_CS_USC.wav
   - ANMLWild_Camels grunt and call; birds in bg_CS_USC.wav
+- [SSE_Library_BIRDS](https://archive.org/details/SSE_Library_BIRDS)
+  - BIRDMisc-WINGS_Birds lightly flying and chirping_CS_USC.wav
 - [SSE_Library_WATER](https://archive.org/details/SSE_Library_WATER)
   - WATRFlow_Gentle river or stream flowing_CS_USC.wav
 - [SSE_Library_WEATHER](https://archive.org/details/SSE_Library_WEATHER)
   - THUN_Thunder claps with long ring out; variation_CS_USC.wav
   - THUN_Rolling thunder rumble_CS_USC.wav
   - THUN_Thunder; long distant rolling sound_CS_USC.wav
+- [freesound/113120](https://freesound.org/s/113120/)
+  - Hornbill flyby by Laklop
 - [freesound/59825](https://freesound.org/s/59825/)
   - african_otter by stamperadam
 - [freesound/744596](https://freesound.org/s/744596/)
   - Squirrel, Grey alarm calls by genghisattenborough
+- [freesound/777593](https://freesound.org/s/777593/)
+  - Parrots - African Gray; Whistle by TheKingOfGeeks360
 - [freesound/784607](https://freesound.org/s/784607/)
   - Small Mammals - Kusimanse Mongoose; Two Mongooses Snarling by TheKingOfGeeks360
 - [freesound/840081](https://freesound.org/s/840081/)
   - Rodents - Guinea Pig, Coronet, Bubble by TheKingOfGeeks360
+- [freesound/870781](https://freesound.org/s/870781/)
+  - Miscellaneous Birds - Fischer's Turaco by TheKingOfGeeks360
+- [freesound/870782](https://freesound.org/s/870782/)
+  - Miscellaneous Birds - Livingstone's Turaco, Take 2 by TheKingOfGeeks360
