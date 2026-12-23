@@ -1,5 +1,9 @@
 # Living Chess
 
+**Play it here: [timjacksonm.com/living-chess](https://timjacksonm.com/living-chess)**
+
+Best played on a computer, in Chrome or another Chromium browser. The first visit downloads about 80 MB.
+
 Chess against the computer, fought by living animals on a floating piece of jungle.
 
 ![A lion wreathed in marigolds, with a mandrill and a meerkat beside him, on mossy stones in a dim rainforest](public/share.jpg)

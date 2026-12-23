@@ -1,4 +1,4 @@
-import { make, setAttribute, setText } from "./dom.ts";
+import { make, makeButton, setAttribute, setText } from "./dom.ts";
 
 const HASTE = 5;
 const FASTEST = 0.9;
@@ -30,6 +30,25 @@ export function createGrowth(): Growth {
       return shown;
     },
   };
+}
+
+const HANDHELD = "(hover: none) and (pointer: coarse)";
+
+export function askHandheld(element: HTMLElement): Promise<void> {
+  if (!window.matchMedia(HANDHELD).matches) return Promise.resolve();
+  return new Promise((resolve) => {
+    const anyway = makeButton("anyway", resolve, "Try it here anyway");
+    element.replaceChildren(
+      make(
+        "div",
+        "notice",
+        make("p", "title", "Living Chess"),
+        make("p", "", "This jungle is made for a computer. Open it in Chrome on a PC or Mac."),
+        make("p", "aside", "It needs a strong graphics card, and it's a download of about 80 MB."),
+        anyway,
+      ),
+    );
+  });
 }
 
 export interface Veil {

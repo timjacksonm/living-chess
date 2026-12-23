@@ -10,7 +10,7 @@ import { createMatch } from "./match/match.ts";
 import { createJungle } from "./themes/jungle/index.ts";
 import { type Contest, createHud } from "./ui/hud.ts";
 import { createSound } from "./sound/sound.ts";
-import { createVeil } from "./ui/veil.ts";
+import { askHandheld, createVeil } from "./ui/veil.ts";
 import { SEATS, createView } from "./view.ts";
 
 const canvas = document.querySelector("canvas");
@@ -19,6 +19,7 @@ if (!canvas || !curtain) throw new Error("index.html is missing the canvas or th
 const FETCHED = 0.35;
 const PREPARED = 0.8;
 const REHEARSED = 0.97;
+await askHandheld(curtain);
 const veil = createVeil(curtain);
 const stumble = () => {
   keepSeated(false);
