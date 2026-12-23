@@ -42,7 +42,6 @@ export function turnAwayHandhelds(element: HTMLElement): Promise<void> {
       "notice",
       make("p", "title", "Living Chess"),
       make("p", "", "This jungle is too big for a phone or tablet. Visit on a computer to play."),
-      make("p", "address", window.location.host),
       make("p", "aside", "Best in Chrome or another Chromium browser."),
     ),
   );
