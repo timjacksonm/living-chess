@@ -47,9 +47,8 @@ any folder of any host.
 
 - **GitHub Pages:** `.github/workflows/pages.yml` publishes every push to `main`, but only once Pages is
   switched on for the repo with GitHub Actions as its source. Until then it skips itself.
-- **Netlify:** `netlify.toml` holds the build command and the folder.
-- Link previews need the site's full address for their picture. The build reads it from `SITE_URL` (the
-  Pages workflow sets it) or `URL` (Netlify sets it), and leaves the picture out when neither is there.
+- Link previews need the site's full address for their picture. The build reads it from `SITE_URL`, which
+  the Pages workflow sets, and leaves the picture out without it.
 - Where there's no WebGPU, three.js falls back to WebGL 2 by itself, and the game still plays.
 
 ## Agents

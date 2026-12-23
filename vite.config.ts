@@ -1,6 +1,6 @@
 import { type Plugin, defineConfig } from "vite";
 
-const site = process.env["SITE_URL"] ?? process.env["URL"];
+const site = process.env["SITE_URL"];
 
 const sharing = (home: string): Plugin => ({
   name: "sharing",

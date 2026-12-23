@@ -21,17 +21,3 @@ npm run play
 ```
 
 Add `?weather=shower` to the end of the address to start in the rain.
-
-## Put it online
-
-It's a plain static site, and it works from any folder of any host. It's big: a first visit downloads
-about 100 MB.
-
-**GitHub Pages.** In the repo's settings, open Pages and set the source to **GitHub Actions**. Then open
-the Actions tab, pick **Pages** and press **Run workflow**. After that, every change to `main` goes live
-by itself.
-
-**Netlify.** Add a new project from this repo and press deploy. `netlify.toml` already has the settings.
-
-**Anywhere else.** Run `npm run build` and upload the `dist` folder. For a picture in link previews, build
-with the site's address: `SITE_URL=https://example.com/chess/ npm run build`.
