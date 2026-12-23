@@ -32,7 +32,7 @@ export function createGrowth(): Growth {
   };
 }
 
-const HANDHELD = "(hover: none) and (pointer: coarse)";
+const HANDHELD = "(pointer: coarse)";
 
 export function turnAwayHandhelds(element: HTMLElement): Promise<void> {
   if (!window.matchMedia(HANDHELD).matches) return Promise.resolve();
@@ -41,7 +41,8 @@ export function turnAwayHandhelds(element: HTMLElement): Promise<void> {
       "div",
       "notice",
       make("p", "title", "Living Chess"),
-      make("p", "", "This jungle is too big for a phone or tablet. Visit on a computer to play."),
+      make("p", "", "The game was not built to run on a phone or tablet."),
+      make("p", "", "Visit on a computer to play."),
       make("p", "aside", "Best in Chrome or another Chromium browser."),
     ),
   );

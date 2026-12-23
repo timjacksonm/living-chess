@@ -36,8 +36,7 @@ type Flow = (offset: THREE.Node<"vec2">) => THREE.Node<"float">;
 interface Reach {
   depth: (bent: THREE.Node<"vec2">) => THREE.Node<"float">;
   dye: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
-  haste?: THREE.Node<"float">;
-  flow?: Flow;
+  rush?: { flow: Flow; haste: THREE.Node<"float"> };
 }
 
 const pull = (flow: Flow) => {
@@ -105,8 +104,7 @@ function createBrook(assets: JungleAssets, influence: Influence, current: Curren
     depth: (bent) =>
       mix(float(WATER_LEVEL).sub(levelAt(assets, bent)).max(0), state.x.mul(0.25), away),
     dye: (xz) => mix(current.dye(xz), cloud, away),
-    haste,
-    flow,
+    rush: { flow, haste },
   });
   const strands = smoothstep(-0.5, 0.4, flow(vec2(0)));
   material.transparent = true;
@@ -122,7 +120,7 @@ function createBrook(assets: JungleAssets, influence: Influence, current: Curren
 function streamMaterial(
   assets: JungleAssets,
   influence: Influence,
-  { depth: depthOf, dye: dyeAt, haste, flow }: Reach,
+  { depth: depthOf, dye: dyeAt, rush }: Reach,
 ): THREE.MeshPhysicalNodeMaterial {
   const { maps } = assets;
   const xz = positionLocal.xz;
@@ -135,13 +133,13 @@ function streamMaterial(
         mx_noise_float(vec3(p.x.mul(13).sub(drift.mul(7)), p.y.mul(13), time.mul(0.9))).mul(0.3),
       );
   const step = 0.03;
-  const rush = flow && haste ? pull(flow).yx.mul(haste.mul(0.5)) : vec2(0);
+  const tumble = rush ? pull(rush.flow).yx.mul(rush.haste.mul(0.5)) : vec2(0);
   const here = lift(xz);
   const slope = vec2(lift(xz.add(vec2(step, 0))).sub(here), lift(xz.add(vec2(0, step))).sub(here))
     .mul(0.55)
     .add(influence.ripple(xz).mul(0.7))
     .add(influence.patter(xz).mul(0.4))
-    .add(rush);
+    .add(tumble);
   const facing = normalize(normalLocal.sub(vec3(slope.x, 0, slope.y)));
   const view = normalize(cameraPosition.sub(positionWorld));
   const bent = influence.fieldUv(xz.sub(view.xz.mul(0.05)).add(slope.mul(0.09)));
@@ -179,10 +177,9 @@ function streamMaterial(
     .mul(seen)
     .add(cloud);
 
-  const foam =
-    flow && haste
-      ? smoothstep(0.25, 0.95, flow(vec2(0)).add(haste.mul(0.35))).mul(haste)
-      : float(0);
+  const foam = rush
+    ? smoothstep(0.25, 0.95, rush.flow(vec2(0)).add(rush.haste.mul(0.35))).mul(rush.haste)
+    : float(0);
 
   const material = new THREE.MeshPhysicalNodeMaterial();
   material.colorNode = mix(tint, vec3(0.5, 0.6, 0.6).mul(seen).add(cloud), foam.mul(0.55));
