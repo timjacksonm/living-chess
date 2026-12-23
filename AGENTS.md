@@ -131,7 +131,8 @@ npm run shot -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - Nothing may compile a shader while the game runs: one built on the spot freezes the whole picture. Behind the
   loading screen `stage.prepare` compiles every material in the background, hidden and out of view ones
   included, and `rehearse` draws one frame in which the shadows and effects that aren't ready are skipped and
-  compiled. `veil.ts` turns that into the count.
+  compiled. `veil.ts` turns that into the count. Phones and tablets run out of memory, so
+  `turnAwayHandhelds` stops them before any model, texture or sound is downloaded and sends them to a computer.
 - A number that differs per species or plant goes into a shader through `dial` or `dye`
   (`src/render/dial.ts`), never as a plain number: a plain one makes a new shader for every value. That was
   266 shaders and 40 seconds on a first start, now 163 and 7.
@@ -205,7 +206,9 @@ npm run shot -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `board.bleed` decides by itself: a drop in a channel becomes parcels, a drop on stone stains it, seeps if it lies near
   the water and washes in when it rains. `blood.trickle` lets a body bleed out to the nearest channel.
 - The waterfall's shape comes from rays cast at the finished rock (`cascade` in `board.py`), so it follows
-  any change to the cliff.
+  any change to the cliff. The flat water ends at the board's edge (`EDGE` in `water.ts`). From there `brook`, made in
+  the same function, carries the stream's own look along the gully and over the lip, and thins out as the fall takes
+  over. `gully(x)` is the middle of the channel for the rock and the water alike.
 - WebGPU's portable limits are 16 textures and 8 vertex buffers per material. The ground is near the
   first and instanced plants near the second.
 - Plants pack data in vertex colors: red is how far a vertex sways, green a tint, blue baked shade and

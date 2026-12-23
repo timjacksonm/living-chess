@@ -9,6 +9,7 @@ import {
   length,
   mix,
   mx_noise_float,
+  normalLocal,
   normalView,
   normalize,
   positionLocal,
@@ -28,11 +29,99 @@ import { type JungleAssets, LOWEST, RELIEF, shapeOf } from "./assets.ts";
 import { type Current, WATER_LEVEL } from "./current.ts";
 import type { Influence } from "./influence.ts";
 
+const EDGE = 8.9;
+
+type Flow = (offset: THREE.Node<"vec2">) => THREE.Node<"float">;
+
+interface Reach {
+  depth: (bent: THREE.Node<"vec2">) => THREE.Node<"float">;
+  dye: (xz: THREE.Node<"vec2">) => THREE.Node<"float">;
+  rush?: { flow: Flow; haste: THREE.Node<"float"> };
+}
+
+const pull = (flow: Flow) => {
+  const here = flow(vec2(0));
+  return vec2(flow(vec2(0.012, 0)).sub(here), flow(vec2(0, 0.02)).sub(here)).mul(1.5);
+};
+
+function flowing(
+  time: THREE.Node<"float">,
+  across: THREE.Node<"float">,
+  clock: THREE.Node<"float">,
+  loose: THREE.Node<"float">,
+): Flow {
+  return (offset) => {
+    const t = clock.sub(time).add(offset.y);
+    const u = across
+      .add(offset.x)
+      .add(mx_noise_float(vec3(across.mul(2.2), t.mul(1.4), 6.6)).mul(loose.mul(0.22).add(0.05)));
+    return mx_noise_float(vec3(u.mul(6), t.mul(3.1), 1.7))
+      .mul(0.75)
+      .add(mx_noise_float(vec3(u.mul(17), t.mul(6.5), 4.1)).mul(0.5))
+      .add(mx_noise_float(vec3(u.mul(41), t.mul(17), 9.3)).mul(0.3));
+  };
+}
+
+const levelAt = (assets: JungleAssets, bent: THREE.Node<"vec2">) =>
+  texture(assets.maps.field_level, bent).r.mul(RELIEF).add(LOWEST);
+
 export function createWater(
   assets: JungleAssets,
   influence: Influence,
   current: Current,
 ): THREE.Mesh {
+  const material = streamMaterial(assets, influence, {
+    depth: (bent) => float(WATER_LEVEL).sub(levelAt(assets, bent)).max(0),
+    dye: current.dye,
+  });
+  const geometry = new THREE.PlaneGeometry(EDGE * 2, EDGE * 2, 1, 1).rotateX(-Math.PI / 2);
+  geometry.translate(0, WATER_LEVEL, 0);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function createBrook(assets: JungleAssets, influence: Influence, current: Current): THREE.Mesh {
+  const state = attribute<"vec4">("color", "vec4");
+  const across = uv().x;
+  const clock = uv().y.oneMinus();
+  const haste = state.y;
+  const away = smoothstep(EDGE - 0.05, EDGE + 0.1, positionLocal.x);
+  const flow = flowing(influence.time, across, clock, float(0));
+  const spread = smoothstep(0, 3.2, clock);
+  const wander = mx_noise_float(vec3(clock.sub(influence.time).mul(0.8), 3.1, 0)).mul(0.13);
+  const aside = across.sub(wander.add(0.5)).div(mix(float(0.12), float(0.3), spread));
+  const cloud = current
+    .fallen(clock.sub(0.13).max(0))
+    .add(current.fallen(clock))
+    .add(current.fallen(clock.add(0.13)))
+    .mul(-0.6)
+    .exp()
+    .oneMinus()
+    .mul(aside.mul(aside).negate().exp())
+    .mul(mix(float(1.3), float(0.75), spread));
+  const material = streamMaterial(assets, influence, {
+    depth: (bent) =>
+      mix(float(WATER_LEVEL).sub(levelAt(assets, bent)).max(0), state.x.mul(0.25), away),
+    dye: (xz) => mix(current.dye(xz), cloud, away),
+    rush: { flow, haste },
+  });
+  const strands = smoothstep(-0.5, 0.4, flow(vec2(0)));
+  material.transparent = true;
+  material.depthWrite = false;
+  material.opacityNode = smoothstep(strands.mul(0.6), strands.mul(0.6).add(0.4), state.w);
+  material.mrtNode = leavesNoMotion;
+  const mesh = new THREE.Mesh(shapeOf(assets, "brook"), material);
+  mesh.receiveShadow = true;
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
+function streamMaterial(
+  assets: JungleAssets,
+  influence: Influence,
+  { depth: depthOf, dye: dyeAt, rush }: Reach,
+): THREE.MeshPhysicalNodeMaterial {
   const { maps } = assets;
   const xz = positionLocal.xz;
   const { time } = influence;
@@ -44,16 +133,17 @@ export function createWater(
         mx_noise_float(vec3(p.x.mul(13).sub(drift.mul(7)), p.y.mul(13), time.mul(0.9))).mul(0.3),
       );
   const step = 0.03;
+  const tumble = rush ? pull(rush.flow).yx.mul(rush.haste.mul(0.5)) : vec2(0);
   const here = lift(xz);
   const slope = vec2(lift(xz.add(vec2(step, 0))).sub(here), lift(xz.add(vec2(0, step))).sub(here))
     .mul(0.55)
     .add(influence.ripple(xz).mul(0.7))
-    .add(influence.patter(xz).mul(0.4));
-  const facing = normalize(vec3(slope.x.negate(), 1, slope.y.negate()));
+    .add(influence.patter(xz).mul(0.4))
+    .add(tumble);
+  const facing = normalize(normalLocal.sub(vec3(slope.x, 0, slope.y)));
   const view = normalize(cameraPosition.sub(positionWorld));
   const bent = influence.fieldUv(xz.sub(view.xz.mul(0.05)).add(slope.mul(0.09)));
-  const level = texture(maps.field_level, bent).r.mul(RELIEF).add(LOWEST);
-  const depth = float(WATER_LEVEL).sub(level).max(0);
+  const depth = depthOf(bent);
   const below = xz.sub(view.xz.mul(0.16)).add(slope.mul(0.12));
   const pebbles = detail(maps.clay_albedo, below.div(1.15)).rgb;
   const silt = detail(maps.rock_albedo, below.div(0.8).add(0.3)).r;
@@ -74,7 +164,7 @@ export function createWater(
   const threads = mx_noise_float(vec3(swirl.mul(9), time.mul(0.4)))
     .add(mx_noise_float(vec3(swirl.mul(23), time.mul(0.7))).mul(0.6))
     .add(0.55);
-  const dye = current.dye(xz.add(slope.mul(0.05)));
+  const dye = dyeAt(xz.add(slope.mul(0.05)));
   const thick = dye.mul(threads.clamp(0.12, 1.3)).add(dye.mul(dye).mul(0.12)).min(1.6);
   const seen = thick
     .mul(depth.mul(5).add(0.5))
@@ -87,8 +177,12 @@ export function createWater(
     .mul(seen)
     .add(cloud);
 
+  const foam = rush
+    ? smoothstep(0.25, 0.95, rush.flow(vec2(0)).add(rush.haste.mul(0.35))).mul(rush.haste)
+    : float(0);
+
   const material = new THREE.MeshPhysicalNodeMaterial();
-  material.colorNode = tint;
+  material.colorNode = mix(tint, vec3(0.5, 0.6, 0.6).mul(seen).add(cloud), foam.mul(0.55));
   material.normalNode = transformNormalToView(facing);
   material.roughnessNode = float(0.06);
   material.metalnessNode = float(0);
@@ -97,11 +191,7 @@ export function createWater(
   material.clearcoat = 0;
   const glow = influence.glowSoft(xz).pow(1.5);
   material.emissiveNode = vec3(0.3, 0.75, 0.3).mul(glow).mul(0.05);
-  const geometry = new THREE.PlaneGeometry(17.8, 17.8, 1, 1).rotateX(-Math.PI / 2);
-  geometry.translate(0, WATER_LEVEL, 0);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  return mesh;
+  return material;
 }
 
 function createDrips(assets: JungleAssets, influence: Influence): THREE.Sprite {
@@ -136,18 +226,9 @@ export function createWaterfall(
   const state = attribute<"vec4">("color", "vec4");
   const across = uv().x;
   const clock = uv().y.oneMinus();
-  const flow = (offset: THREE.Node<"vec2">) => {
-    const t = clock.sub(time).add(offset.y);
-    const u = across
-      .add(offset.x)
-      .add(mx_noise_float(vec3(across.mul(2.2), t.mul(1.4), 6.6)).mul(state.y.mul(0.22).add(0.05)));
-    return mx_noise_float(vec3(u.mul(6), t.mul(3.1), 1.7))
-      .mul(0.75)
-      .add(mx_noise_float(vec3(u.mul(17), t.mul(6.5), 4.1)).mul(0.5))
-      .add(mx_noise_float(vec3(u.mul(41), t.mul(17), 9.3)).mul(0.3));
-  };
+  const flow = flowing(time, across, clock, state.y);
   const here = flow(vec2(0));
-  const slope = vec2(flow(vec2(0.012, 0)).sub(here), flow(vec2(0, 0.02)).sub(here)).mul(1.5);
+  const slope = pull(flow);
   const hit = state.x;
   const loose = state.y;
   const channel = state.z;
@@ -162,11 +243,11 @@ export function createWaterfall(
     spent.oneMinus(),
   );
   const wobble = here.mul(0.1);
-  const sides = smoothstep(0, 0.16, across.add(wobble)).mul(
-    smoothstep(1, 0.84, across.add(wobble)),
+  const shoulder = mix(float(0.16), float(0.42), channel.mul(4).min(1));
+  const sides = smoothstep(0, shoulder, across.add(wobble)).mul(
+    smoothstep(0, shoulder, across.add(wobble).oneMinus()),
   );
   const white = churn.mul(churn).mul(channel.oneMinus());
-  const begin = smoothstep(8.8, 9.6, positionLocal.x);
 
   const material = new THREE.MeshPhysicalNodeMaterial({
     transparent: true,
@@ -189,7 +270,7 @@ export function createWaterfall(
   material.opacityNode = mix(float(0.5), mix(float(0.42), float(0.93), white), channel.oneMinus())
     .mul(mix(cover, float(1), channel))
     .mul(sides)
-    .mul(begin)
+    .mul(state.w)
     .mul(whole);
   material.roughnessNode = mix(float(0.07), float(0.5), white);
   material.metalnessNode = float(0);
@@ -198,7 +279,12 @@ export function createWaterfall(
   const sheet = new THREE.Mesh(shapeOf(assets, "cascade"), material);
   sheet.receiveShadow = true;
   const group = new THREE.Group();
-  group.add(sheet, createSplashes(assets, influence), createDrips(assets, influence));
+  group.add(
+    createBrook(assets, influence, current),
+    sheet,
+    createSplashes(assets, influence),
+    createDrips(assets, influence),
+  );
   return group;
 }
 

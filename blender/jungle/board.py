@@ -8,6 +8,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import plants
+from field import WATER
 from fields import mix, smooth
 from shapes import UP, Shape, build_mesh, curve, grid_faces, unit
 
@@ -134,9 +135,12 @@ def rim_height(x, y):
     return hills + 0.05 * other.fractal(q, 4)
 
 
+def gully(x):
+    return -2.0 + 0.10 * np.sin(x * 2.1) + 0.05 * np.sin(x * 5.3)
+
+
 def stream(x, y, z):
-    middle = -2.0 + 0.10 * np.sin(x * 2.1) + 0.05 * np.sin(x * 5.3)
-    away = np.abs(y - middle) + 0.04 * other(np.stack([x * 5, y * 5, np.zeros_like(x)], -1))
+    away = np.abs(y - gully(x)) + 0.04 * other(np.stack([x * 5, y * 5, np.zeros_like(x)], -1))
     bank = smooth(0.52, 0.15, away) * smooth(8.6, 9.0, x)
     return mix(z, np.minimum(z, -0.15 - 0.03 * np.maximum(x - 9, 0)), bank)
 
@@ -375,20 +379,20 @@ def log(rng, surface):
 
 def cascade(trees, surface):
     across = np.linspace(-1, 1, 25)
-    bed_y = lambda x: -2.0 - 0.1 * np.sin(x * 2.1)
     line = np.linspace(8.75, 14.0, 400)
-    edge = line[np.hypot(line, bed_y(line)) < outline(np.arctan2(bed_y(line), line))][-1]
-    start = np.linspace(8.75, edge, 30)
+    edge = line[np.hypot(line, gully(line)) < outline(np.arctan2(gully(line), line))][-1]
+    start = np.linspace(8.8, edge, 48)
+    level = WATER - 0.002 * smooth(8.95, 8.8, start) - 0.035 * smooth(9.0, edge, start)
+    level = mix(level, surface(edge, gully(edge)) + 0.045, smooth(edge - 1.1, edge + 0.15, start))
     theta = np.arctan2(-2.0, 12.3) % (2 * np.pi)
     out = np.array([np.cos(theta), np.sin(theta), 0.0])
     side = np.array([-out[1], out[0], 0.0])
     drops = np.linspace(0, 8.4, 170)
     walls = np.full((len(drops), len(across)), -1e3)
-    lip = min(float(surface(x, bed_y(x))) for x in start) + 0.075
-    center = np.array([edge, bed_y(edge), 0.0]) @ side
+    center = np.array([edge, gully(edge), 0.0]) @ side
     for i, d in enumerate(drops):
         for j, s in enumerate(across):
-            origin = out * 18 + side * (center + s * 0.42) + UP * (lip - d)
+            origin = out * 18 + side * (center + s * 0.42) + UP * (level[-1] - d)
             for tree in trees:
                 spot, _, _, _ = tree.ray_cast(origin.tolist(), (-out).tolist(), 9.0)
                 if spot is not None:
@@ -397,21 +401,25 @@ def cascade(trees, surface):
     for j in range(len(across)):
         near = slice(max(0, j - 1), j + 2)
         smooth_walls[:, j] = walls[:, near].max(1)
-    rows, uvs, colors, spots = [], [], [], []
-    clock = 0.0
-    level = 9.0
-    for x in start:
-        y = bed_y(x)
-        level = min(level, float(surface(x, y)) + 0.075)
-        half = 0.40
-        rows.append(np.stack([np.full(25, x), y + across * half, np.full(25, level)], 1))
-        uvs.append(np.stack([(across + 1) / 2, np.full(25, clock)], 1))
-        colors.append(np.stack([np.zeros(25), np.zeros(25), np.full(25, 1 - 0.75 * smooth(edge - 1.4, edge, x)), np.ones(25)], 1))
-        clock += 0.13 / 0.8
-    top = float(rows[-1][:, 2].mean())
-    reach = np.full(25, rows[-1][12] @ out)
+    shore = np.minimum(smooth_walls, smooth_walls[:, np.clip(np.arange(25), 5, 19)])
+    smooth_walls = mix(smooth_walls, shore, smooth(1.1, 0.5, drops)[:, None])
+    brook, rows, uvs, colors, spots = [], [], [], [], []
+    inward = smooth(1.0, 0.55, np.abs(across))
+    for x, height in zip(start, level):
+        half = mix(0.66, 0.40, smooth(edge - 0.7, edge, x))
+        points = np.stack([np.full(25, x), gully(x) + across * half, np.full(25, height)], 1)
+        clock = np.full(25, (x - 8.9) / 0.8)
+        haste = smooth(edge - 1.8, edge, x)
+        deep = np.clip((height - surface(points[:, 0], points[:, 1])) / 0.25, 0, 1)
+        brook.append((points, clock, np.stack([deep, np.full(25, haste), np.zeros(25), mix(1.0, inward, smooth(edge - 0.12, edge, x))], 1)))
+        if x > edge - 1.2:
+            rows.append(points + UP * 0.004)
+            uvs.append(np.stack([(across + 1) / 2, clock], 1))
+            colors.append(np.stack([np.zeros(25), np.zeros(25), np.full(25, 1 - 0.75 * haste), np.full(25, smooth(edge - 1.0, edge, x))], 1))
+    top = level[-1]
+    reach = np.full(25, brook[-1][0][12] @ out)
     speed = np.full(25, 0.8)
-    clocks = np.full(25, clock)
+    clocks = brook[-1][1]
     push = np.full(25, 0.35)
     for i, d in enumerate(drops):
         step = drops[1]
@@ -431,16 +439,22 @@ def cascade(trees, surface):
         uvs.append(np.stack([(across + 1) / 2, clocks], 1))
         loose = np.full(25, smooth(0.2, 7.5, d))
         colors.append(np.stack([hit, loose, np.full(25, 0.25 * smooth(0.9, 0.0, d)), np.ones(25)], 1))
+        if d < 0.7:
+            brook.append((points, clocks, np.stack([np.full(25, 0.18), np.ones(25), np.zeros(25), inward * smooth(0.6, 0.0, d)], 1)))
         for j in range(3, 22, 3):
             if hit[j] > 0.35 and d > 0.3:
                 spots.append([*points[j], float(hit[j])])
         if d > 3.2 and i % 3 == 0:
             spots.append([*points[(i * 7) % 25], 0.5])
     print("wall", np.round(smooth_walls[::12, 12], 2).tolist())
-    print("path", [round(float(r[12] @ out), 2) for r in rows[30::12]])
+    print("path", [round(float(r[12] @ out), 2) for r in rows[-170::12]])
+    run = Shape()
+    points, clocks, states = zip(*brook)
+    ends = np.stack([np.tile((across + 1) / 2, len(brook)), np.concatenate(clocks)], 1)
+    run.add(np.concatenate(points), ends, np.concatenate(states), grid_faces(len(brook), 25)[:, ::-1])
     shape = Shape()
     shape.add(np.concatenate(rows), np.concatenate(uvs), np.concatenate(colors), grid_faces(len(rows), 25))
-    return shape.mesh("cascade"), spots
+    return shape.mesh("cascade"), run.mesh("brook"), spots
 
 
 def main():
@@ -647,8 +661,9 @@ def main():
         z = np.maximum(ground(x, y), -0.12) + rng.uniform(0.005, 0.03)
         plants.root(creepers, rng, np.stack([x, y, z], 1), rng.uniform(0.014, 0.036), 0.25, 26, 6)
 
-    sheet, splashes = cascade(trees, surface)
+    sheet, brook, splashes = cascade(trees, surface)
     link(sheet)
+    link(brook)
     print("splashes", len(splashes))
 
     def merged(name, parts):

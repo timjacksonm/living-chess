@@ -32,6 +32,23 @@ export function createGrowth(): Growth {
   };
 }
 
+const HANDHELD = "(pointer: coarse)";
+
+export function turnAwayHandhelds(element: HTMLElement): Promise<void> {
+  if (!window.matchMedia(HANDHELD).matches) return Promise.resolve();
+  element.replaceChildren(
+    make(
+      "div",
+      "notice",
+      make("p", "title", "Living Chess"),
+      make("p", "", "The game was not built to run on a phone or tablet."),
+      make("p", "", "Visit on a computer to play."),
+      make("p", "aside", "Best in Chrome or another Chromium browser."),
+    ),
+  );
+  return new Promise(() => undefined);
+}
+
 export interface Veil {
   reach: (share: number) => void;
   lift: () => Promise<void>;
