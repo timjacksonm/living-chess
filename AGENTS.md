@@ -28,6 +28,8 @@ npm run play             # build a copy, serve it and open it
 
 Tests never depend on chance: `vitest.setup.ts` gives every test the same sequence from `Math.random`.
 `LUCK=2 npm test` runs them with another one, which is worth doing after a change to anything random.
+A test may take 30 seconds (`vitest.config.ts`): many play out whole scenes, and GitHub's machine needs
+twice as long as Tim's.
 
 CI (`.github/workflows/ci.yml`) runs all but `play` on every pull request. Prettier and ESLint skip
 `public/assets/`, which holds generated glTF, pictures and JSON.
@@ -47,9 +49,8 @@ any folder of any host.
 
 - **GitHub Pages:** `.github/workflows/pages.yml` publishes every push to `main`, but only once Pages is
   switched on for the repo with GitHub Actions as its source. Until then it skips itself.
-- **Netlify:** `netlify.toml` holds the build command and the folder.
-- Link previews need the site's full address for their picture. The build reads it from `SITE_URL` (the
-  Pages workflow sets it) or `URL` (Netlify sets it), and leaves the picture out when neither is there.
+- Link previews need the site's full address for their picture. The build reads it from `SITE_URL`, which
+  the Pages workflow sets, and leaves the picture out without it.
 - Where there's no WebGPU, three.js falls back to WebGL 2 by itself, and the game still plays.
 
 ## Agents

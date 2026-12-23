@@ -919,7 +919,7 @@ describe("moods", () => {
     }
     expect(shown).toBeGreaterThan(4);
     vi.restoreAllMocks();
-  }, 30_000);
+  });
 
   it("looks up at thunder without leaving its square", () => {
     const stage = theatre("4k3/pp6/8/8/8/8/6PP/3QKB2 w - - 0 1");
