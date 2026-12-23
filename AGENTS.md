@@ -193,6 +193,9 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   same move at once: `offer` in `moods.ts` gives out only free ones, and an animal that finds none waits. Gestures that look
   alike share a `kin`. A gesture may use the head's `aim` and the forepaws, below the weight that lifts a foot, and `compose`
   hands them back. When a script takes the animal, `relax` lets go over a moment.
+- The taunt (`taunt` in `moods.ts`) is the one time a move may be shared: every animal of the player's side goes through
+  `tauntOf`, all its kind's moves with the loud ones first, but never the move of an animal within `BESIDE`. It spreads
+  out from the king, costs no turn, and an animal that has to go and fight drops out. Pressing again stops it.
 - A checkmate ends in `execute` (`moves.ts`): the attacker kills the king, who stays lying while moss grows, and only then
   does the phase become `over`. The winner stands watch on `vigilOf`, an empty square beside the king, near where it
   came from and out of his sun if it can, and `board.partCanopy` opens a beam of sun over him until `settle`.
@@ -282,8 +285,8 @@ src/render/blood.ts        flying drops, which stain the board where they land
   and the animal through `wear.lit`. Nothing lights up that a click would ignore, and `press` uses the same
   `goalAt` and `ownAt`, so the two can't disagree.
 - The screen stays empty while you play. Whose turn it is, the controls, the losses and the moves are all in
-  the drawer behind the menu button in the top right corner (`createDrawer` in `ui/playing.ts`); check is the
-  one word that shows by itself.
+  the drawer behind the menu button in the top right corner (`createDrawer` in `ui/playing.ts`), with the taunt
+  button to its left; check is the one word that shows by itself.
 - Pieces of one breed share materials. Anything that differs per piece (blood, moss, fur layers, wind) lives
   in its `Wear` and reaches the shader with `onObjectUpdate`. The materials outlive every piece, so an
   animal that leaves the board needs `dispose()`, or the renderer keeps its bones and buffers.

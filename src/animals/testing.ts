@@ -76,7 +76,7 @@ export function beastOn(
   const hips = bones.get("hips");
   if (hips) group.add(hips);
   const steps: number[] = [];
-  const heard: { noise: Noise; loud: number }[] = [];
+  const heard: { noise: Noise; loud: number; cut: boolean }[] = [];
   const restOf = (name: string) => {
     const at = new THREE.Vector3();
     for (let bone = bones.get(name); bone; bone = bones.get(bone.parent?.name ?? ""))
@@ -97,7 +97,15 @@ export function beastOn(
     SPECIES[kind],
     { heightAt, step: (x) => steps.push(x) },
     { crouch, headDrop: crouch * 0.3, phase: 0.2, voice: 1 },
-    { hear: (noise, _at, loud) => heard.push({ noise, loud }) },
+    {
+      hear: (noise, _at, loud) => {
+        const sound = { noise, loud, cut: false };
+        heard.push(sound);
+        return () => {
+          sound.cut = true;
+        };
+      },
+    },
   );
   return { beast, bones, group, steps, heard };
 }

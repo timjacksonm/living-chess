@@ -12,6 +12,7 @@ import { type Call, DEAF, type Ears, FOOTFALLS, type Noise, VOICES } from "../so
 
 const ROAR = 4.6;
 const BELLOW = 0.7;
+const QUIETING = 0.4;
 const HARD = 1;
 const SETTLED = 0.3;
 const LYING = 0.32;
@@ -119,6 +120,7 @@ export interface Beast {
   touch: (part: Part, along: number, around: number, hold: Touch) => void;
   toWorld: (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3;
   roar: () => void;
+  quieten: () => void;
   say: (call: Call, loud?: number) => void;
   sound: (noise: Noise, loud: number, at?: THREE.Vector3) => void;
   perk: () => void;
@@ -183,6 +185,8 @@ export function createBeast(
   let rested = 0;
   let clock = temper.phase * 10;
   let roaring = -1;
+  let hushing = -1;
+  let silence: (() => void) | undefined;
   let height = 0;
   let falling = 0;
   let waited = 0;
@@ -262,7 +266,7 @@ export function createBeast(
   const say = (call: Call, loud = 1) => {
     if (limping) lips.copy(limp.point("skull"));
     else toWorld(lips.copy(rig.at("head")), lips);
-    ears.hear(VOICES[species.style][call], lips, loud, voice);
+    return ears.hear(VOICES[species.style][call], lips, loud, voice);
   };
   const thump = (dt: number) => {
     const mid = limp.point("mid");
@@ -831,8 +835,11 @@ export function createBeast(
     const walk = moving * stand;
     const breath = Math.sin(clock * (1.5 + walk * 1.4));
     const r = roaring;
-    const inhale = r < 0 ? 0 : between(0, 0.7, r) * (1 - between(0.75, 1.1, r));
-    const bellow = r < 0 ? 0 : between(0.7, 1.05, r) * (1 - between(ROAR - 1.3, ROAR - 0.25, r));
+    const breathed = between(0, 0.7, r) * (1 - between(0.75, 1.1, r));
+    const bellowed = between(0.7, 1.05, r) * (1 - between(ROAR - 1.3, ROAR - 0.25, r));
+    const throat = r < 0 ? 0 : 1 - ease(hushing / QUIETING);
+    const inhale = breathed * throat;
+    const bellow = bellowed * throat;
     const shake = bellow * Math.sin(clock * 47) * 0.006;
 
     const sloping = slope * walk * (1 - 0.65 * running);
@@ -1054,8 +1061,9 @@ export function createBeast(
     if (roaring >= 0) {
       const quiet = roaring < BELLOW;
       roaring += dt;
-      if (quiet && roaring >= BELLOW) say("boast");
-      if (roaring > ROAR) roaring = -1;
+      if (hushing >= 0) hushing += dt;
+      else if (quiet && roaring >= BELLOW) silence = say("boast");
+      if (roaring > ROAR || hushing > QUIETING) roaring = -1;
     }
     const spin = turnBetween(lastHeading, heading) / Math.max(dt, 1e-4);
     lastHeading = heading;
@@ -1172,7 +1180,15 @@ export function createBeast(
       ears.hear(noise, at, loud, 1);
     },
     roar: () => {
-      if (roaring < 0) roaring = 0;
+      if (roaring >= 0) return;
+      roaring = 0;
+      hushing = -1;
+      silence = undefined;
+    },
+    quieten: () => {
+      if (roaring < 0 || hushing >= 0) return;
+      hushing = 0;
+      silence?.();
     },
     perk: () => {
       alert = 1;

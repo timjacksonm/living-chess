@@ -122,6 +122,7 @@ const hud = createHud(document.body, {
     if (view.isMourning()) settle(seat);
   },
   hint: match.hint,
+  taunt: match.taunt,
   promote: match.promote,
   setPace: (pace) => {
     habits.pace = pace;

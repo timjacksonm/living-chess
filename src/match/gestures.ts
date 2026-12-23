@@ -485,6 +485,29 @@ export const DRYING: Record<Style, readonly Gesture[]> = {
   dart: [SHAKE, SKY, FLICK],
 };
 
+export const ROAR = gesture(4.6, () => undefined, { kin: "roar" });
+const SHOWS: Record<Style, readonly Gesture[]> = {
+  cat: [ROAR, LORDLY, GROWL, HISS],
+  ape: [REAR_UP, BOB],
+  tusker: [ROAR, FLAP],
+  hoof: [PRANCE, TOSS, STAMP],
+  dart: [CROW, HISS, WRIGGLE],
+};
+const turned = (moves: readonly Gesture[], by: number) => {
+  const first = by % Math.max(1, moves.length);
+  return [...moves.slice(first), ...moves.slice(0, first)];
+};
+export const tauntOf = (kind: PieceKind, side: Side, style: Style, turn: number): Gesture[] => {
+  const shows = SHOWS[style];
+  const seen = new Set(shows.map(moveOf));
+  const rest = [...habitsOf(kind, side), ...CROSS[style], ...DRYING[style]].filter((move) => {
+    const known = seen.has(moveOf(move));
+    seen.add(moveOf(move));
+    return !known;
+  });
+  return [...turned(shows, turn), ...turned(rest, turn)];
+};
+
 export function relax({ act }: Beast, keep: number) {
   act.reach *= keep;
   act.dive *= keep;

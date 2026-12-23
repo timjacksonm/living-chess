@@ -69,7 +69,24 @@ function createMoveList() {
   };
 }
 
-function createDrawer(playing: HTMLElement, onOpen: () => void, ...contents: HTMLElement[]) {
+function createTaunt(taunt: () => void) {
+  const button = makeButton("corner taunt", taunt, drawIcon("taunt"));
+  button.ariaLabel = "Taunt";
+  return {
+    button,
+    update({ taunting }: HudState) {
+      button.title = taunting ? "Stop the taunt" : "Taunt";
+      setAttribute(button, "aria-pressed", String(taunting));
+    },
+  };
+}
+
+function createDrawer(
+  playing: HTMLElement,
+  onOpen: () => void,
+  beside: HTMLElement,
+  ...contents: HTMLElement[]
+) {
   let open = false;
   const icon = drawIcon("menu");
   const drawer = make("div", "drawer", ...contents);
@@ -89,7 +106,7 @@ function createDrawer(playing: HTMLElement, onOpen: () => void, ...contents: HTM
     },
     icon,
   );
-  const element = make("div", "aside", button, drawer);
+  const element = make("div", "aside", beside, button, drawer);
   const close = () => {
     if (!open) return;
     if (drawer.contains(document.activeElement)) button.focus();
@@ -127,9 +144,13 @@ export function createPlaying(actions: HudActions, say: (text: string) => void):
     },
     say,
   );
+  const taunt = createTaunt(() => {
+    actions.taunt();
+  });
   const drawer = createDrawer(
     element,
     moveList.toEnd,
+    taunt.button,
     turn,
     controls.element,
     make("div", "losses", ...losses.map((loss) => loss.element)),
@@ -150,6 +171,7 @@ export function createPlaying(actions: HudActions, say: (text: string) => void):
       element.classList.toggle("parading", state.parading);
       for (const loss of losses) loss.update(state);
       moveList.update(state);
+      taunt.update(state);
       controls.update(state);
     },
   };

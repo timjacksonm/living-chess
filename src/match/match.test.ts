@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import { describe, expect, it, vi } from "vitest";
 import type { Beast } from "../animals/beast.ts";
-import { DT } from "../animals/testing.ts";
+import { DT, SPECIES } from "../animals/testing.ts";
 import { squareCenter } from "../board/squares.ts";
 import { createGame, restoreGame } from "../chess/game.ts";
 import { type Opponent, SearchCancelled } from "../chess/opponent.ts";
@@ -9,7 +9,7 @@ import type { Habits } from "../keepsake.ts";
 import type { HudState } from "../ui/state.ts";
 import type { Farewell } from "./farewell.ts";
 import { type Save, createMatch } from "./match.ts";
-import { habitsOf, moveOf } from "./gestures.ts";
+import { type Gesture, habitsOf, moveOf, tauntOf } from "./gestures.ts";
 import { board, casting, chosen, glowing, skies, thickets } from "./testing.ts";
 
 const NOWHERE = new THREE.Ray(new THREE.Vector3(0, 60, 0), new THREE.Vector3(0, 1, 0));
@@ -31,7 +31,7 @@ interface Setup {
 function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Setup> = {}) {
   const { cast, made } = casting();
   const mourned: Farewell[] = [];
-  const told: Pick<HudState, "parading" | "thinking">[] = [];
+  const told: Pick<HudState, "parading" | "taunting" | "thinking">[] = [];
   let save: Save = { team: "pride", level: 1, game: { start, moves: [] } };
   const kept: (Save | null)[] = [];
   const habits: Habits = { team: "pride", level: 1, pace, muted: false };
@@ -42,8 +42,8 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     habits,
     {
       changed: () => {
-        const { parading, thinking } = match.state();
-        told.push({ parading, thinking });
+        const { parading, taunting, thinking } = match.state();
+        told.push({ parading, taunting, thinking });
       },
       keep: (next) => {
         kept.push(next);
@@ -123,18 +123,171 @@ const eager = (from: string, to: string): Opponent => ({
   },
 });
 
+const OPENING = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+describe("a taunt", () => {
+  it("has every animal of yours show all its moves, neighbours never in step", () => {
+    const stage = theatre(OPENING);
+    const shown = new Map<Beast, Set<unknown>>();
+    const now = new Map<unknown, Beast[]>();
+    const mine = stage
+      .pieces()
+      .filter(({ side }) => side === "white")
+      .map(({ square, kind }) => {
+        const beast = stage.onStage().find((one) => distance(one, square) < 0.4)!;
+        return { beast, all: tauntOf(kind, "white", beast.species.style, 0) };
+      });
+    expect(mine).toHaveLength(16);
+    for (const move of new Set<Gesture>(mine.flatMap(({ all }) => all))) {
+      const { show } = move;
+      vi.spyOn(move, "show").mockImplementation((share, into, beast, way) => {
+        shown.set(beast, (shown.get(beast) ?? new Set()).add(moveOf(move)));
+        now.set(moveOf(move), [...(now.get(moveOf(move)) ?? []), beast]);
+        show(share, into, beast, way);
+      });
+    }
+    stage.match.taunt();
+    stage.run(DT / 2);
+    expect(stage.told.at(-1)).toMatchObject({ taunting: true });
+    let lasted = 0;
+    for (; stage.match.state().taunting && lasted < 80; lasted += DT) {
+      now.clear();
+      stage.run(DT / 2);
+      for (const together of now.values())
+        for (const one of together)
+          for (const other of together)
+            if (one !== other)
+              expect(
+                one.animal.group.position.distanceTo(other.animal.group.position),
+              ).toBeGreaterThan(4);
+    }
+    vi.restoreAllMocks();
+    expect(lasted).toBeLessThan(60);
+    expect(stage.told.at(-1)).toMatchObject({ taunting: false });
+    for (const { beast, all } of mine)
+      expect([...(shown.get(beast) ?? [])]).toEqual(expect.arrayContaining(all.map(moveOf)));
+    expect(shown.size).toBeGreaterThanOrEqual(16);
+  });
+
+  it("stops at a second press, and when the game is left", () => {
+    const stage = theatre(OPENING);
+    for (const stop of [stage.match.taunt, stage.match.quit]) {
+      stage.match.taunt();
+      stage.run(2);
+      expect(stage.match.state().taunting).toBe(true);
+      stop();
+      stage.run(DT);
+      expect(stage.match.state().taunting).toBe(false);
+    }
+  });
+
+  it("falls quiet when it is stopped, without a rush of small moves", () => {
+    const stage = theatre(OPENING);
+    const king = stage.onStage().find(({ species }) => species === SPECIES.lion)!;
+    stage.match.taunt();
+    stage.run(0.3);
+    stage.match.taunt();
+    stage.run(0.6);
+    expect(king.isBusy()).toBe(false);
+    let most = 0;
+    for (let i = 0; i < 2; i++) {
+      stage.match.taunt();
+      stage.run(18, 1 / 20);
+      stage.match.taunt();
+      const begun = new Set<unknown>();
+      const moves = new Set<Gesture>(
+        stage
+          .pieces()
+          .filter(({ side }) => side === "white")
+          .flatMap(({ kind }) => habitsOf(kind, "white")),
+      );
+      for (const move of moves)
+        vi.spyOn(move, "show").mockImplementation((_, __, beast) => {
+          if (beast.animal.group.position.z > 0) begun.add(beast);
+        });
+      stage.run(1);
+      vi.restoreAllMocks();
+      most = Math.max(most, begun.size);
+    }
+    expect(most).toBeLessThan(5);
+  });
+
+  it("never has two neighbours roaring over each other", () => {
+    const stage = theatre(OPENING);
+    const until = new Map<Beast, number>();
+    let clock = 0;
+    let worst = 0;
+    for (const beast of stage.onStage()) {
+      const { roar } = beast;
+      vi.spyOn(beast, "roar").mockImplementation(() => {
+        for (const [other, end] of until)
+          if (other.animal.group.position.distanceTo(beast.animal.group.position) < 4.5)
+            worst = Math.max(worst, end - clock);
+        until.set(beast, clock + 4.6);
+        roar();
+      });
+    }
+    stage.match.taunt();
+    for (; clock < 30; clock += DT) stage.run(DT / 2);
+    expect(until.size).toBeGreaterThan(3);
+    expect(worst).toBeLessThan(0.1);
+  });
+
+  it("is over before a mated king falls, and can't start again", () => {
+    const stage = theatre("6k1/5ppp/8/8/8/8/3Q1PPP/6K1 w - - 0 1");
+    stage.match.taunt();
+    stage.run(1);
+    stage.play("d2", "d8");
+    let past = 0;
+    for (; stage.mourned.length === 0 && past < 30; past += DT) stage.run(DT / 2);
+    expect(past).toBeLessThan(30);
+    stage.run(DT);
+    expect(stage.match.state().taunting).toBe(false);
+    stage.match.taunt();
+    stage.run(DT);
+    expect(stage.match.state().taunting).toBe(false);
+  });
+
+  it("lets a taunting animal go to its kill, and leaves the rest at it", () => {
+    const stage = theatre(QUEEN_TAKES);
+    stage.match.taunt();
+    stage.run(1.5);
+    stage.play("d1", "d5");
+    expect(stage.match.state().taunting).toBe(true);
+    stage.run(70);
+    expect(stage.match.state().taunting).toBe(false);
+    expectOrder(stage);
+  });
+
+  it("makes no move for the other side and waits for the flight to end", () => {
+    const stage = theatre(OPENING);
+    const roars = stage.onStage().map((beast) => vi.spyOn(beast, "roar"));
+    const before = stage.match.state().moves.length;
+    stage.match.taunt();
+    stage.run(3);
+    const loud = stage.onStage().filter((_, i) => roars[i]!.mock.calls.length > 0);
+    expect(loud.length).toBeGreaterThan(1);
+    for (const beast of loud) expect(beast.animal.group.position.z).toBeGreaterThan(0);
+    expect(stage.match.state().moves).toHaveLength(before);
+    stage.match.start({ team: "pride", level: 1 }, true);
+    stage.match.taunt();
+    stage.run(DT);
+    expect(stage.match.state().taunting).toBe(false);
+  });
+});
+
 describe("the parade before a match", () => {
   it("holds the rival's first move until it is over", async () => {
     const { match, run, told } = theatre(QUEEN_TAKES, { opponent: eager("e2", "e4") });
     told.length = 0;
     match.start({ team: "outcast", level: 1 }, true);
     expect(told.length).toBeGreaterThan(0);
-    for (const news of told) expect(news).toEqual({ parading: true, thinking: false });
+    for (const news of told) expect(news).toMatchObject({ parading: true, thinking: false });
     await Promise.resolve();
     run(5);
     expect(match.state()).toMatchObject({ parading: true, moves: [], canHint: false });
     match.begin();
-    expect(told.at(-1)).toEqual({ parading: false, thinking: true });
+    expect(told.at(-1)).toMatchObject({ parading: false, thinking: true });
     await Promise.resolve();
     run(3);
     expect(match.state()).toMatchObject({ parading: false, moves: ["e4"] });

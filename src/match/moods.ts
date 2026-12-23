@@ -6,12 +6,13 @@ import type { Style } from "../animals/species.ts";
 import { squareCenter } from "../board/squares.ts";
 import type { Skies } from "../render/contracts.ts";
 import { attackersOf, threats } from "../chess/attacks.ts";
-import type { Position, Side } from "../chess/rules.ts";
+import type { PieceKind, Position, Side } from "../chess/rules.ts";
 import { headingTo } from "../fights/scene.ts";
 import {
   CROSS,
   DRYING,
   PRIDE,
+  ROAR,
   compose,
   type Gesture,
   glance,
@@ -19,6 +20,7 @@ import {
   moveOf,
   nudge,
   relax,
+  tauntOf,
   type Way,
   WRIGGLE,
 } from "./gestures.ts";
@@ -40,6 +42,8 @@ interface Mind {
   jolt: number;
   creep: "out" | "held" | "back" | null;
   dripping: number;
+  taunt: Gesture[] | null;
+  lag: number;
 }
 
 export interface Moods {
@@ -47,6 +51,9 @@ export interface Moods {
   finish: (winner: Side) => void;
   startle: (x: number, z: number) => void;
   boast: (actor: Actor, great: boolean) => void;
+  taunt: (side: Side) => void;
+  isTaunting: () => boolean;
+  hush: () => void;
   focusOf: (actor: Actor) => Actor | undefined;
   feelingOf: (actor: Actor) => Feeling;
   update: (dt: number) => void;
@@ -71,6 +78,11 @@ const DRIZZLE = 0.2;
 const DRIPPING = 28;
 const WET = 0.6;
 const TAKEN = 1.5;
+const SPREAD = 0.14;
+const BESIDE = 4.5;
+const FLINCH = 1;
+const CHORUS = 0.3;
+const firstWait = () => 2 + Math.random() * 16;
 const pick = (from: readonly Gesture[]) => from[Math.floor(Math.random() * from.length)];
 
 export function createMoods(
@@ -83,7 +95,9 @@ export function createMoods(
   const extra = createMood();
   let clock = 0;
   let hush = 0;
+  let chorus = 0;
   let soaked = false;
+  let flinch: { side: Side; wait: number } | null = null;
 
   const mindOf = (actor: Actor): Mind => {
     const known = minds.get(actor);
@@ -98,10 +112,12 @@ export function createMoods(
       tempo: 1,
       letting: 0,
       past: 0,
-      wait: 2 + Math.random() * 16,
+      wait: firstWait(),
       jolt: 0,
       creep: null,
       dripping: Infinity,
+      taunt: null,
+      lag: 0,
     };
     minds.set(actor, mind);
     return mind;
@@ -143,7 +159,7 @@ export function createMoods(
     mind.wait = Math.min(mind.wait, 0.4 + Math.random() * 2);
   };
 
-  const wants = ({ feeling }: Mind, { fright, style }: Beast["species"]) => {
+  const wants = (feeling: Feeling, { fright, style }: Beast["species"]) => {
     for (const name of FEELINGS) wanted[name] = 0;
     if (feeling === "afraid" || feeling === "cornered") {
       Object.assign(wanted, COWER[style]);
@@ -214,8 +230,73 @@ export function createMoods(
     }
   };
 
-  const voice = (actor: Actor, { gesture: shown, feeling }: Mind) => {
-    if (!shown?.call || hush > 0) return;
+  const placeOf = ({ beast }: Actor) => beast.animal.group.position;
+  const taunt = (side: Side) => {
+    const turns = new Map<PieceKind, number>();
+    const king = troupe.kingOf(side);
+    for (const actor of troupe.actors()) {
+      if (actor.side !== side || onStage(actor)) continue;
+      const { kind, beast } = actor;
+      const turn = turns.get(kind) ?? 0;
+      turns.set(kind, turn + 1);
+      const mind = mindOf(actor);
+      stop(mind);
+      mind.taunt = tauntOf(kind, side, beast.species.style, turn);
+      mind.lag = king ? SPREAD * placeOf(king).distanceTo(placeOf(actor)) : 0;
+    }
+    if (turns.size > 0) flinch = { side, wait: FLINCH };
+  };
+  const endTaunt = ({ beast }: Actor, mind: Mind) => {
+    if (!mind.taunt) return;
+    stop(mind);
+    mind.taunt = null;
+    mind.wait = firstWait();
+    if (mind.dripping < Infinity) mind.dripping = 1 + Math.random() * DRIPPING;
+    beast.quieten();
+  };
+  const hushTaunt = () => {
+    flinch = null;
+    for (const [actor, mind] of minds) endTaunt(actor, mind);
+  };
+  const recoil = (dt: number) => {
+    if (!flinch || (flinch.wait -= dt) > 0) return;
+    for (const actor of troupe.actors()) {
+      if (actor.side === flinch.side || onStage(actor)) continue;
+      const mind = mindOf(actor);
+      mind.jolt = Math.max(mind.jolt, 0.35 + Math.random() * 0.35);
+      actor.beast.perk();
+    }
+    flinch = null;
+  };
+  const isEchoed = (actor: Actor, move: Gesture) =>
+    troupe.actors().some((other) => {
+      const { gesture: busy } = mindOf(other);
+      if (other === actor || !busy || moveOf(busy) !== moveOf(move)) return false;
+      return placeOf(other).distanceTo(placeOf(actor)) < BESIDE;
+    });
+  const perform = (actor: Actor, mind: Mind, left: Gesture[]) => {
+    if (left.length === 0) {
+      endTaunt(actor, mind);
+      return;
+    }
+    mind.lag = 0.1 + Math.random() * 0.3;
+    const next = left.find((move) => !isEchoed(actor, move));
+    if (!next) return;
+    mind.taunt = left.filter((move) => move !== next);
+    make(mind, next);
+    mind.tempo = next === ROAR ? 1 : 1.1 + Math.random() * 0.3;
+    if (next === ROAR) actor.beast.roar();
+  };
+
+  const voice = (actor: Actor, { gesture: shown, feeling, taunt: taunting }: Mind) => {
+    if (!shown?.call) return;
+    if (taunting) {
+      if (chorus > 0) return;
+      chorus = CHORUS;
+      actor.beast.say(shown.call, 0.8);
+      return;
+    }
+    if (hush > 0) return;
     const idle = feeling === "calm";
     hush = (idle ? 4 : 2) + Math.random() * 5;
     actor.beast.say(shown.call, idle ? 0.3 : 0.6);
@@ -303,6 +384,9 @@ export function createMoods(
       }
     },
     boast,
+    taunt,
+    isTaunting: () => [...minds.values()].some((mind) => mind.taunt !== null),
+    hush: hushTaunt,
     focusOf: (actor) => {
       const focus = minds.get(actor)?.focus ?? null;
       const other = focus === null ? undefined : troupe.at(focus);
@@ -312,12 +396,15 @@ export function createMoods(
     update: (dt) => {
       clock += dt;
       hush -= dt;
+      chorus -= dt;
+      recoil(dt);
       const actors = troupe.actors();
       weather(actors);
       for (const [actor, mind] of minds) {
         if (actors.includes(actor)) continue;
         for (const name of FEELINGS) actor.beast.mood[name] *= Math.exp(-dt * 6);
         stop(mind);
+        endTaunt(actor, mind);
         letGo(actor.beast, mind, dt);
         if (!actor.beast.animal.group.parent) minds.delete(actor);
       }
@@ -325,21 +412,26 @@ export function createMoods(
         const { beast } = actor;
         const mind = mindOf(actor);
         const away = onStage(actor);
+        const feeling = mind.taunt ? "proud" : mind.feeling;
         if (away) {
           stop(mind);
+          endTaunt(actor, mind);
           mind.creep = null;
           mind.jolt = 0;
           for (const name of FEELINGS) wanted[name] = 0;
         } else {
-          wants(mind, beast.species);
+          wants(feeling, beast.species);
           beast.stand(
-            (mind.feeling !== "calm" && mind.feeling !== "proud") || mind.gesture?.upright === true,
+            (feeling !== "calm" && feeling !== "proud") || mind.gesture?.upright === true,
           );
           mind.wait -= dt;
           mind.dripping -= dt;
           const idle = !beast.isWalking() && !mind.gesture;
           if (mind.creep) creep(actor, mind);
-          else if (idle && mind.dripping < 0) {
+          else if (mind.taunt) {
+            mind.lag -= dt;
+            if (idle && mind.lag < 0 && !beast.isBusy()) perform(actor, mind, mind.taunt);
+          } else if (idle && mind.dripping < 0) {
             const dried = offer(mind, DRYING[beast.species.style]);
             mind.dripping = dried ? Infinity : TAKEN * (1 + Math.random());
           } else if (idle && mind.wait < 0) begin(actor, mind);
@@ -359,7 +451,7 @@ export function createMoods(
         mind.jolt = Math.max(0, mind.jolt - dt * 1.1);
         extra.low += 0.6 * ease(mind.jolt);
         extra.nod += 0.25 * ease(mind.jolt);
-        if (!away && (mind.feeling === "afraid" || mind.feeling === "cornered"))
+        if (!away && (feeling === "afraid" || feeling === "cornered"))
           extra.lean += Math.sin(clock * 34) * 0.005;
         const follow = 1 - Math.exp(-dt * (away ? 9 : 3.2));
         for (const name of FEELINGS) {

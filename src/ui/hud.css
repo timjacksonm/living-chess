@@ -381,8 +381,22 @@
 }
 
 .hud .corner:hover,
-.hud .corner:focus-visible {
+.hud .corner:focus-visible,
+.hud .taunt[aria-pressed="true"] {
   color: var(--gold);
+}
+
+.hud .taunt {
+  right: calc(var(--side) + 3em);
+  transition:
+    color 0.25s ease,
+    opacity 0.25s ease,
+    visibility 0.25s;
+}
+.hud .parading .taunt,
+.hud .open .taunt {
+  opacity: 0;
+  visibility: hidden;
 }
 
 .hud .drawer {

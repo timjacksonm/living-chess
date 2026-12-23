@@ -6,6 +6,8 @@ const SILHOUETTES: Record<Animal, { width: number; body: string }> = outlines;
 const ICONS = {
   menu: "M4 7h16M4 12h16M4 17h16",
   close: "M6 6l12 12M18 6L6 18",
+  taunt:
+    "M4 6c5-2.5 11-2.5 16 0c1.2 8.5-3 14-8 14S2.8 14.5 4 6zM6.8 5l1.9 5.5l2-6.2M13.3 4.3l2 6.2l1.9-5.5M8.4 18.7l1.3-3.6l1.3 4.6M13 19.7l1.3-4.6l1.3 3.6",
   undo: "M8.5 5L4.5 9L8.5 13M4.5 9H14a5 5 0 0 1 0 10H9",
   hint: "M9 16.5c0-2-3-3.5-3-7a6 6 0 0 1 12 0c0 3.5-3 5-3 7zM9.5 19.5h5M10.5 22h3",
   view: "M12 4a8 8 0 1 0 8 8M12 1l3 3l-3 3M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0",

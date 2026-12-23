@@ -259,6 +259,28 @@ describe("a biting animal", () => {
     expect(beast.isBusy()).toBe(false);
   });
 
+  it("closes its mouth and cuts its voice when it is quietened", () => {
+    const { beast, heard } = beastOn(() => 0, { kind: "lion" });
+    beast.put(0, 0, 0, false);
+    const roars = () => heard.filter(({ noise }) => noise === VOICES.cat.boast);
+    beast.roar();
+    run(beast, 0.3);
+    beast.quieten();
+    run(beast, 0.6);
+    expect(beast.isBusy()).toBe(false);
+    expect(roars()).toHaveLength(0);
+    beast.roar();
+    run(beast, 2);
+    expect(roars()).toMatchObject([{ cut: false }]);
+    beast.quieten();
+    run(beast, 0.6);
+    expect(beast.isBusy()).toBe(false);
+    expect(roars()).toMatchObject([{ cut: true }]);
+    beast.roar();
+    run(beast, 5);
+    expect(roars()).toMatchObject([{ cut: true }, { cut: false }]);
+  });
+
   it("swallows its roar when it is sent home", () => {
     const { beast, heard } = beastOn(() => 0, { kind: "lion" });
     beast.put(0, 0, 0, false);

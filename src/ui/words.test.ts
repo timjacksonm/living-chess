@@ -6,6 +6,7 @@ import { captionText, countTaken, resultText, statusText, takenText, turnsOf } f
 const playing: HudState = {
   phase: "playing",
   parading: false,
+  taunting: false,
   team: "pride",
   level: 1,
   turn: "you",

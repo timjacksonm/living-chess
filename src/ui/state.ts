@@ -8,6 +8,7 @@ export type Promotion = "queen" | "rook" | "bishop" | "knight";
 export interface HudState {
   phase: "title" | "playing" | "over";
   parading: boolean;
+  taunting: boolean;
   team: Team;
   level: number;
   turn: Player;
@@ -33,6 +34,7 @@ export interface HudActions {
   quit(): void;
   undo(): void;
   hint(): void;
+  taunt(): void;
   promote(kind: Promotion | null): void;
   setPace(pace: Pace): void;
   setMuted(muted: boolean): void;

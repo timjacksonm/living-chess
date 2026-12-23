@@ -38,6 +38,7 @@ const NIGHT = 0.21;
 const STREAM = 0.5;
 const RAIN = 0.26;
 const HUSHED = 0.65;
+const FADING = 0.4;
 const THUNDER = { far: 30, high: 22, loud: 1.7 };
 const BLEND = 3;
 const NEAR = 9;
@@ -181,6 +182,10 @@ export function createSound(base: string, waterfall: Spot, startsMuted: boolean)
       spot.disconnect();
     };
     source.start(now, start, long);
+    return () => {
+      gain.gain.setTargetAtTime(0, here.currentTime, FADING / 4);
+      source.stop(here.currentTime + FADING);
+    };
   };
   return {
     setMuted: (next) => {

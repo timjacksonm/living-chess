@@ -39,7 +39,7 @@ export interface Spot {
 }
 
 export interface Ears {
-  hear: (noise: Noise, at: Spot, loud: number, pitch: number) => void;
+  hear: (noise: Noise, at: Spot, loud: number, pitch: number) => (() => void) | undefined;
 }
 
 export const DEAF: Ears = { hear: () => undefined };

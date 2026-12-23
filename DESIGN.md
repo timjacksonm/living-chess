@@ -44,6 +44,7 @@
 
 - **Always:** breathing, blinking, ears, tails, and heads that follow the cursor, the moving piece or a threat.
 - **Moods from the real position:** a threatened piece cowers, an attacker stalks, neighbors nudge each other, and rivals growl, bare teeth and bluff-charge.
+- **The taunt:** a button beside the menu sets your whole side off, roaring, rearing, crowing and digging, and the rivals flinch. It costs no turn.
 - **Moves:** each animal has its own gait, with feet that don't slide.
 - **Everything plays out on the board.** No cutscenes and no cuts: the camera stays yours. There are two exceptions, when there's nothing to play: a flight past both teams as a new match begins, which any click or key skips, and a slow drift toward the fallen king at checkmate.
 - **Captures are real kills:** stalk, strike, struggle, blood. No two need go the same way: the prey may bolt and be run down squares away, or strike the first blow and draw blood. The winner walks back and takes the square in pride. All six pieces kill their own way and the five that can be captured die their own way, with extra fights for the biggest pairings. Small killers win on speed, going for eyes, throat and tendons. Nobody ever holds, hugs or pins with its forelegs: paws strike and swing away again, and only a bite stays on. A pawn standing on its kill is the one exception.

@@ -38,6 +38,7 @@ export interface Match {
   quit: () => void;
   undo: () => void;
   hint: () => void;
+  taunt: () => void;
   promote: (kind: PromotionKind | null) => void;
   press: (ray: THREE.Ray, square: number | null) => void;
   notice: (point: THREE.Vector3 | null) => void;
@@ -100,6 +101,7 @@ export function createMatch(
   );
   let asides: Script[] = [];
   let parade: Actor[] | null = null;
+  let taunting = false;
   let greeting: { king: Actor; wait: number } | null = null;
 
   const craft: Stagecraft = {
@@ -145,6 +147,7 @@ export function createMatch(
   const over = () => {
     if (!game.isOver()) return;
     phase = "over";
+    moods.hush();
     keep(null);
     const status = game.status();
     if (status.kind === "checkmate") moods.finish(status.winner);
@@ -167,6 +170,7 @@ export function createMatch(
     const { kind } = game.status();
     const king = troupe.kingOf(game.turn);
     if (kind !== "checkmate" || !king) return;
+    moods.hush();
     const [from] = attackersOf(game.position, king.square);
     const hunter = from === undefined ? undefined : troupe.at(from);
     if (!hunter) return;
@@ -247,6 +251,7 @@ export function createMatch(
   const open = (next: Game, parading = false) => {
     opponent.cancel();
     game = next;
+    moods.hush();
     thinking = false;
     reply = null;
     settle();
@@ -395,6 +400,10 @@ export function createMatch(
     }
     blood.update(swift);
     moods.update(dt);
+    if (taunting !== moods.isTaunting()) {
+      taunting = !taunting;
+      changed();
+    }
     watch();
     for (const beast of troupe.bodies()) beast.update(onStage ? swift : dt);
   };
@@ -461,6 +470,11 @@ export function createMatch(
         () => undefined,
       );
     },
+    taunt: () => {
+      if (phase !== "playing" || parade || game.isOver()) return;
+      if (moods.isTaunting()) moods.hush();
+      else moods.taunt(mine());
+    },
     promote: (kind) => {
       if (!promoting) return;
       if (kind) play({ ...promoting, promotion: kind });
@@ -514,6 +528,7 @@ export function createMatch(
       return {
         phase,
         parading: parade !== null,
+        taunting,
         team,
         level,
         turn: game.turn === mine() ? "you" : "rival",
