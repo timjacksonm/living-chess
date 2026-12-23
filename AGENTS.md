@@ -131,8 +131,8 @@ npm run shot -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - Nothing may compile a shader while the game runs: one built on the spot freezes the whole picture. Behind the
   loading screen `stage.prepare` compiles every material in the background, hidden and out of view ones
   included, and `rehearse` draws one frame in which the shadows and effects that aren't ready are skipped and
-  compiled. `veil.ts` turns that into the count. On a phone or tablet `askHandheld` comes
-  first, and no models, textures or sounds are downloaded until they choose to go on.
+  compiled. `veil.ts` turns that into the count. Phones and tablets run out of memory, so
+  `turnAwayHandhelds` stops them before any model, texture or sound is downloaded and sends them to a computer.
 - A number that differs per species or plant goes into a shader through `dial` or `dye`
   (`src/render/dial.ts`), never as a plain number: a plain one makes a new shader for every value. That was
   266 shaders and 40 seconds on a first start, now 163 and 7.

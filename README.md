@@ -3,6 +3,7 @@
 **Play it here: [timjacksonm.com/living-chess](https://timjacksonm.com/living-chess)**
 
 Best played on a computer, in Chrome or another Chromium browser. The first visit downloads about 80 MB.
+It doesn't run on phones or tablets.
 
 Chess against the computer, fought by living animals on a floating piece of jungle.
 
