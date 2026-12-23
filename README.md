@@ -13,6 +13,15 @@ Lions, lionesses, forest elephants, mandrills and okapis lead meerkats against m
 or the Outcasts against six levels of computer, or play neither and watch two computers fight it out.
 The hunts are real, and so is the blood.
 
+<p>
+  <img src="stills/pride.jpg" width="32%" alt="The Pride's lion roaring, a garland of marigolds round his neck, beside a mandrill, a meerkat and a lioness" />
+  <img src="stills/outcasts.jpg" width="32%" alt="The Outcasts' dark lion roaring in the rain among thorns and bones, beside a mongoose and a mandrill" />
+  <img src="stills/island.jpg" width="32%" alt="The floating island in shafts of sunlight, with both teams on the board and flowers hanging below" />
+  <img src="stills/frog.jpg" width="32%" alt="A red-eyed tree frog on a mossy log, with leafcutter ants carrying leaves past its feet" />
+  <img src="stills/parrots.jpg" width="32%" alt="A grey parrot taking off from the ferns between two blue butterflies" />
+  <img src="stills/falls.jpg" width="32%" alt="The island seen from below, with its waterfall dropping off the edge" />
+</p>
+
 Every model, texture and animation is made from nothing, with Python in Blender and code in three.js. The
 sounds are free recordings, credited in [CREDITS.md](public/assets/CREDITS.md).
 
