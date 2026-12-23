@@ -63,26 +63,27 @@ export const rest = (): Pose => ({
 });
 
 export interface Habit {
+  call: (lasts: number) => void;
   update: (bird: Pose, dt: number, settled: boolean) => void;
 }
 
-type Act = "preen" | "rouse" | "stretch" | "call" | "flirt" | "turn" | "wipe" | "doze";
+type Whim = "preen" | "rouse" | "stretch" | "flirt" | "turn" | "wipe" | "doze";
+type Act = Whim | "call";
 
-const LASTS: Record<Act, readonly [number, number]> = {
+const LASTS: Record<Whim, readonly [number, number]> = {
   preen: [3.2, 6],
   rouse: [1.3, 1.6],
   stretch: [2.4, 3.2],
-  call: [1.6, 2.8],
   flirt: [0.7, 1.1],
   turn: [0.34, 0.42],
   wipe: [1.5, 2.1],
   doze: [4, 8],
 };
 
-const LIKES: Record<BirdName, Partial<Record<Act, number>>> = {
-  parrot: { preen: 3, rouse: 2, stretch: 1.5, call: 2, turn: 1.5, doze: 1 },
-  turaco: { preen: 1.5, rouse: 1, stretch: 1, call: 2, flirt: 3, turn: 2.5 },
-  hornbill: { preen: 2, rouse: 1.5, stretch: 1, call: 1.5, wipe: 3, turn: 1 },
+const LIKES: Record<BirdName, Partial<Record<Whim, number>>> = {
+  parrot: { preen: 3, rouse: 2, stretch: 1.5, turn: 1.5, doze: 1 },
+  turaco: { preen: 1.5, rouse: 1, stretch: 1, flirt: 3, turn: 2.5 },
+  hornbill: { preen: 2, rouse: 1.5, stretch: 1, wipe: 3, turn: 1 },
 };
 
 const ALERT: Record<BirdName, { every: readonly [number, number]; far: number; tilt: number }> = {
@@ -93,11 +94,12 @@ const ALERT: Record<BirdName, { every: readonly [number, number]; far: number; t
 
 const SNAP = 20;
 const BREATHS = 2.6;
+const NOTES = 15;
 
 export function habitOf(name: BirdName, random: () => number = Math.random): Habit {
   const range = ([least, most]: readonly [number, number]) => least + (most - least) * random();
   const alert = ALERT[name];
-  const likes = Object.entries(LIKES[name]) as [Act, number][];
+  const likes = Object.entries(LIKES[name]) as [Whim, number][];
   const choose = () => {
     let left = random() * likes.reduce((sum, [, weight]) => sum + weight, 0);
     for (const [act, weight] of likes) {
@@ -119,6 +121,9 @@ export function habitOf(name: BirdName, random: () => number = Math.random): Hab
   let breath = random() * 6;
 
   return {
+    call: (lasts) => {
+      doing = { act: "call", past: 0, lasts, side: 1, from: 0, by: 0 };
+    },
     update: (bird, dt, settled) => {
       breath += dt * BREATHS;
       gaze.left -= dt;
@@ -184,7 +189,7 @@ export function habitOf(name: BirdName, random: () => number = Math.random): Hab
             dip = 0.1;
             break;
           case "call":
-            gape = held * Math.max(0, Math.sin(past * (name === "hornbill" ? 7 : 11)));
+            gape = held * (name === "turaco" ? 0.5 + 0.5 * Math.sin(past * NOTES) : 1);
             crest = held;
             nod = (name === "hornbill" ? 0.22 : 0.1) * held + 0.05 * gape;
             dip = 0.28 * held;

@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import {
   attribute,
+  cameraPosition,
   dot,
   float,
   fwidth,
@@ -25,6 +26,8 @@ import { type Bird, type BirdName, type Build, type Perch, createFlock } from ".
 import type { Influence } from "./influence.ts";
 import type { Life } from "./life.ts";
 import type { Pose } from "./perching.ts";
+import { DEAF, type Ears } from "../../sound/noises.ts";
+import { createChorus } from "./chorus.ts";
 
 const NAMES: readonly BirdName[] = ["parrot", "parrot", "turaco", "turaco", "hornbill"];
 const JOINTS = 128;
@@ -37,6 +40,7 @@ const GLOOM = 0.7;
 const CLEARED = 0.45;
 const FIRST_DROPS = 0.1;
 const LAST_DROPS = 0.03;
+const REHEARSALS = 4;
 
 export interface Plumed {
   mesh: THREE.SkinnedMesh;
@@ -101,7 +105,8 @@ export function createPlumage({ sun, sky }: Influence): THREE.MeshPhysicalNodeMa
   material.colorNode = paint.rgb.mul(depth).mul(worn).mul(shaft.mul(feather).mul(-0.35).add(1));
   material.roughnessNode = mix(mix(float(0.74), float(0.5), horny), float(0.06), eye);
   material.specularIntensityNode = mix(float(0.45), float(1), horny);
-  const behind = max(dot(positionViewDirection.negate(), vec3(sun.x, sun.y, sun.z)), 0);
+  const looking = positionWorld.sub(cameraPosition).normalize();
+  const behind = max(dot(looking, vec3(sun.x, sun.y, sun.z)), 0);
   const edge = facing.oneMinus().pow(3);
   material.emissiveNode = paint.rgb
     .mul(feather)
@@ -273,6 +278,7 @@ export function createPlumed({ shape, frame }: BirdModel, material: THREE.Materi
 }
 
 export interface Birds extends Life {
+  heardBy: (ears: Ears) => void;
   startle: (x: number, z: number, weight: number) => void;
 }
 
@@ -291,16 +297,27 @@ export function createBirds(assets: JungleAssets, influence: Influence): Birds {
     group.add(plumed.mesh);
     return { bird, plumed };
   });
+  const chorus = createChorus(flock.birds);
+  let ears = DEAF;
   let stormy = false;
+  let rehearsing = REHEARSALS;
   return {
     group,
+    heardBy: (listener) => {
+      ears = listener;
+    },
     startle: flock.startle,
     update: (dt) => {
       const { cloud, rain } = influence.sky;
       const [dark, drops] = stormy ? [CLEARED, LAST_DROPS] : [GLOOM, FIRST_DROPS];
       stormy = cloud.value > dark || rain.value > drops;
       flock.update(dt, stormy);
-      for (const { bird, plumed } of dressed) plumed.wear(bird);
+      chorus(dt, stormy, ears);
+      for (const { bird, plumed } of dressed) {
+        plumed.wear(bird);
+        plumed.mesh.visible ||= rehearsing > 0;
+      }
+      rehearsing -= 1;
     },
   };
 }

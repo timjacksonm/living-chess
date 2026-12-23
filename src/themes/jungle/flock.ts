@@ -66,6 +66,7 @@ export const HOME = 48;
 const RIM = { reach: 13, height: 3.1, near: 3.2 };
 const BOARD = 9.2;
 const TRIES = 24;
+const LOWNESS = 10_000;
 const TIGHTEST = 4.4;
 const STRIDE = 1.5;
 const CLIMB = 3;
@@ -81,8 +82,10 @@ const SWINGING = 0.14;
 const SETTLING = 0.55;
 const SCARED = { near: 1.7, reach: 2.4, least: 0.3 };
 const RETURNS = [6, 30] as const;
+const DREAD = [0.2, 4] as const;
 const ABSENCE = [16, 48] as const;
 const ONWARD = 0.55;
+const PATIENT = 1;
 const TOGETHER = { late: [0.35, 0.8], aside: 1.3 } as const;
 
 interface Tour {
@@ -94,7 +97,7 @@ export interface Flight {
   curve: THREE.CatmullRomCurve3;
   long: number;
   perch: Perch | null;
-  fromPerch: boolean;
+  left: Perch | null;
   tour: Tour;
 }
 
@@ -108,13 +111,29 @@ interface Sketch {
 interface Start {
   at: THREE.Vector3;
   way: THREE.Vector3 | null;
-  away: THREE.Vector3 | null;
+  perch: Perch | null;
 }
 
 type State =
   | { kind: "away"; left: number }
-  | { kind: "perched"; perch: Perch; left: number; since: number; from: number; habit: Habit }
-  | { kind: "poised"; perch: Perch; flight: Flight; past: number; from: number }
+  | {
+      kind: "perched";
+      perch: Perch;
+      left: number;
+      since: number;
+      from: number;
+      habit: Habit;
+      goes: "home" | "perch" | null;
+    }
+  | {
+      kind: "poised";
+      perch: Perch;
+      flight: Flight;
+      past: number;
+      from: number;
+      pitch: number;
+      open: [right: number, left: number];
+    }
   | { kind: "flying"; flight: Flight; gone: number; speed: number; past: number };
 
 export interface Bird extends Pose {
@@ -129,6 +148,8 @@ export interface Bird extends Pose {
   gliding: boolean;
   spell: number;
   bank: number;
+  scared: boolean;
+  dread: number | null;
 }
 
 export interface Flock {
@@ -156,6 +177,16 @@ export function standOn(
   out.set(0, hip, back).applyEuler(euler).negate();
   return out.add(perch).addScaledVector(UP, hip - sole);
 }
+
+const relax = (bird: Bird, dt: number) => {
+  const left = Math.exp(-dt * 10);
+  bird.nod *= left;
+  bird.sway *= left;
+  bird.bob *= left;
+  bird.flick *= left;
+  bird.reach[0] *= left;
+  bird.reach[1] *= left;
+};
 
 const uprightOf = (bird: Bird, perch: Perch) =>
   perch.level ? Math.min(bird.nature.upright, LEVEL_PITCH) : bird.nature.upright;
@@ -215,6 +246,8 @@ export function createFlock(
       gliding: false,
       spell: 1,
       bank: 0,
+      scared: false,
+      dread: null,
     };
     if (mate) mate.mate = bird;
     birds.push(bird);
@@ -243,7 +276,7 @@ export function createFlock(
     const beside = bird.mate && !bird.leads ? perchOf(bird.mate) : null;
     if (beside)
       return (
-        free().sort((a, b) => a.at.distanceTo(beside.at) - b.at.distanceTo(beside.at))[0] ?? null
+        open.sort((a, b) => a.at.distanceTo(beside.at) - b.at.distanceTo(beside.at))[0] ?? null
       );
     const high = open.filter(({ level }) => !level);
     const pool = high.length > 0 && random() < 0.4 ? high : open;
@@ -257,7 +290,7 @@ export function createFlock(
     let least = Infinity;
     for (let i = 0; i < TRIES; i++) {
       const next = sketch(bird, from, perch, led?.tour ?? null, roams);
-      const cost = 100 * next.low + next.long * range([0.4, 1.6]);
+      const cost = LOWNESS * next.low + next.long * range([0.4, 1.6]);
       if (cost >= least) continue;
       best = next;
       least = cost;
@@ -265,7 +298,7 @@ export function createFlock(
     const { points, tour } = best!;
     const curve = new THREE.CatmullRomCurve3(points, false, "centripetal");
     curve.arcLengthDivisions = 8 * points.length;
-    return { curve, long: curve.getLength(), perch, fromPerch: from.away !== null, tour };
+    return { curve, long: curve.getLength(), perch, left: from.perch, tour };
   };
 
   const wander = ({ nature }: Bird, led: Tour | null, roams: boolean): Tour => {
@@ -299,8 +332,8 @@ export function createFlock(
     const ends: THREE.Vector3[] = [];
     let begin: { at: THREE.Vector3; way: THREE.Vector3 };
     let finish: { at: THREE.Vector3; way: THREE.Vector3 };
-    if (from.away) {
-      const way = wayOf(headingOf(from.away) + range([-1.5, 1.5]));
+    if (from.perch) {
+      const way = wayOf(headingOf(from.perch.away) + range([-1.5, 1.5]));
       const off = (far: number, up: number) =>
         from.at.clone().addScaledVector(way, far).addScaledVector(UP, up);
       lead.push(from.at.clone(), off(1.1, 0.55));
@@ -355,13 +388,13 @@ export function createFlock(
   const arrive = (bird: Bird) => {
     const at = bird.mate && !bird.leads ? besideMate(bird.mate) : home();
     const perch = choosePerch(bird, at);
-    const flight = plot(bird, { at, way: null, away: null }, perch);
+    const flight = plot(bird, { at, way: null, perch: null }, perch);
     bird.at.copy(at);
     bird.heading = headingOf(flight.curve.getTangentAt(0.001, tangent));
     fly(bird, flight, bird.nature.cruise);
   };
   const besideMate = (mate: Bird) =>
-    mate.state.kind === "flying" && !mate.state.flight.fromPerch
+    mate.state.kind === "flying" && !mate.state.flight.left
       ? mate.state.flight.curve
           .getPoint(0)
           .add(new THREE.Vector3(TOGETHER.aside, 0.6, TOGETHER.aside))
@@ -377,15 +410,24 @@ export function createFlock(
       uprightOf(bird, perch),
       new THREE.Vector3(),
     );
-    const flight = plot(bird, { at, way: null, away: perch.away }, goal);
-    bird.state = { kind: "poised", perch, flight, past: 0, from: bird.heading };
+    const flight = plot(bird, { at, way: null, perch }, goal);
+    bird.state = {
+      kind: "poised",
+      perch,
+      flight,
+      past: 0,
+      from: bird.heading,
+      pitch: bird.pitch,
+      open: [...bird.open],
+    };
   };
-  const follow = (bird: Bird) => {
+  const follow = (bird: Bird, goes: "home" | "perch") => {
     const { mate } = bird;
     if (!bird.leads || !mate) return;
     const { state } = mate;
-    if (state.kind === "perched" || state.kind === "away")
-      state.left = Math.min(state.left, range(TOGETHER.late));
+    if (state.kind !== "perched" && state.kind !== "away") return;
+    state.left = Math.min(state.left, range(TOGETHER.late));
+    if (state.kind === "perched") state.goes = goes;
   };
 
   const perched = (bird: Bird, state: State & { kind: "perched" }, dt: number, stormy: boolean) => {
@@ -413,11 +455,20 @@ export function createFlock(
     if (shut > 0) bird.lift = 0.5 * shut;
     standOn(bird.build, perch.at, bird.heading, pitch, bird.at);
     bird.at.y += bird.bob;
-    if (stormy) state.left = Math.min(state.left, range([0.2, 3.5]));
-    if (state.left > 0) return;
-    const leaves = stormy || random() > ONWARD;
-    depart(bird, leaves);
-    follow(bird);
+    if (stormy) {
+      bird.dread ??= range(DREAD);
+      bird.dread -= dt;
+      state.left = Math.min(state.left, bird.dread);
+    }
+    if (state.left > 0 || state.since < SETTLING) return;
+    const waits = !bird.leads && bird.mate?.state.kind === "perched" && !state.goes;
+    if (waits && !bird.scared && !stormy) {
+      state.left = PATIENT;
+      return;
+    }
+    const goes = stormy ? "home" : (state.goes ?? (random() < ONWARD ? "perch" : "home"));
+    depart(bird, goes === "home");
+    follow(bird, goes);
   };
 
   const poised = (bird: Bird, state: State & { kind: "poised" }, dt: number) => {
@@ -430,9 +481,10 @@ export function createFlock(
     bird.heading = state.from + turnBetween(state.from, goal) * turned;
     const crouch = Math.sin(Math.PI * between(0.35, 1, share));
     const upright = uprightOf(bird, state.perch);
-    bird.pitch = upright - 0.18 * crouch;
+    bird.pitch = lerp(state.pitch, upright, between(0, 0.6, share)) - 0.18 * crouch;
     standOn(bird.build, state.perch.at, bird.heading, bird.pitch, bird.at);
-    bird.at.y += 0.05 * Math.sin(Math.PI * turned) - 0.045 * crouch;
+    relax(bird, dt);
+    bird.at.y += bird.bob + 0.05 * Math.sin(Math.PI * turned) - 0.045 * crouch;
     bird.yaw *= Math.exp(-dt * 12);
     bird.dip *= Math.exp(-dt * 12);
     bird.tilt *= Math.exp(-dt * 12);
@@ -440,7 +492,9 @@ export function createFlock(
     bird.fluff *= Math.exp(-dt * 9);
     bird.gape *= Math.exp(-dt * 12);
     const ready = between(0.6, 1, share);
-    bird.open[0] = bird.open[1] = ready * 0.8;
+    const folding = 1 - between(0, 0.6, share);
+    bird.open[0] = lerp(state.open[0] * folding, 0.8, ready);
+    bird.open[1] = lerp(state.open[1] * folding, 0.8, ready);
     bird.lift = ready * 0.9;
     if (share < 1) return;
     state.flight.curve.points[0]!.copy(bird.at);
@@ -456,7 +510,7 @@ export function createFlock(
     let { flight } = state;
     if (stormy && flight.perch && flight.long - state.gone > 4) {
       flight.curve.getTangentAt(clamp(state.gone / flight.long), tangent);
-      flight = plot(bird, { at: bird.at.clone(), way: tangent.clone(), away: null }, null);
+      flight = plot(bird, { at: bird.at.clone(), way: tangent.clone(), perch: null }, null);
       state.flight = flight;
       state.gone = 0;
       state.past = Math.max(state.past, 2);
@@ -483,7 +537,7 @@ export function createFlock(
     const lean = clamp(Math.atan((turning * state.speed) / 8.5), -0.95, 0.95) * (1 - flare);
     bird.bank += (lean - bird.bank) * (1 - Math.exp(-dt * 5));
     const climb = Math.atan2(tangent.y, flat);
-    const launch = flight.fromPerch ? 1 - between(0.1, 1.3, state.past) : 0;
+    const launch = flight.left ? 1 - between(0.1, 1.3, state.past) : 0;
     const wants = clamp(0.34 + climb * 1.3 + launch + flare * 0.7, 0, 1.25);
     bird.effort += (wants - bird.effort) * (1 - Math.exp(-dt * 6));
 
@@ -503,14 +557,15 @@ export function createFlock(
     bird.lift = 0.1 + sweep * Math.cos(bird.beat) + 0.16 * (1 - vigour) + 0.2 * flare;
     bird.bend = down * sweep * (down > 0 ? 0.32 : 0.72);
     bird.twist = -0.3 * down * vigour + 0.45 * flare;
-    const spring = flight.fromPerch ? between(0, 0.12, state.past) : 1;
+    const spring = flight.left ? between(0, 0.12, state.past) : 1;
     bird.open[0] = bird.open[1] = lerp(0.8, 1, spring) * (1 - 0.34 * rising * (1 - 0.6 * flare));
 
     const cruising = climb * 0.6 + 0.06 * vigour;
     const poise = perch ? uprightOf(bird, perch) + FLARED : 0;
-    const began = flight.fromPerch ? between(0, 0.5, state.past) : 1;
+    const stood = flight.left ? uprightOf(bird, flight.left) : 0;
+    const began = flight.left ? between(0, 0.5, state.past) : 1;
     bird.neck = nature.neck * (1 - began);
-    bird.pitch = lerp(lerp(nature.upright, cruising + launch * 0.45, began), poise, flare);
+    bird.pitch = lerp(lerp(stood, cruising + launch * 0.45, began), poise, flare);
     bird.roll = bird.bank;
     bird.at.y -= Math.cos(bird.beat + 0.5) * sweep * 0.028 * (1 - flare) * began;
     bird.fan = 0.12 + 0.88 * Math.max(flare, launch * 0.6) + 0.3 * Math.abs(bird.bank);
@@ -519,7 +574,8 @@ export function createFlock(
     bird.dip = lerp(climb * 0.4, -0.12, flare);
     bird.tilt = bird.bank * 0.25;
     bird.legs = perch ? Math.max(1 - between(2.6, 0.7, left), 0) : 1;
-    if (flight.fromPerch) bird.legs *= between(0.05, 0.7, state.past);
+    if (flight.left) bird.legs *= between(0.05, 0.7, state.past);
+    relax(bird, dt);
     bird.fluff *= Math.exp(-dt * 8);
     bird.gape *= Math.exp(-dt * 8);
     bird.crest += (0 - bird.crest) * (1 - Math.exp(-dt * 6));
@@ -532,6 +588,7 @@ export function createFlock(
       return;
     }
     standOn(build, perch.at, bird.heading, bird.pitch, bird.at);
+    bird.scared = false;
     bird.state = {
       kind: "perched",
       perch,
@@ -539,6 +596,7 @@ export function createFlock(
       since: 0,
       from: bird.pitch,
       habit: habitOf(bird.name, random),
+      goes: null,
     };
   };
 
@@ -554,6 +612,7 @@ export function createFlock(
       since: 9,
       from: uprightOf(bird, perch),
       habit: habitOf(bird.name, random),
+      goes: null,
     };
   };
   for (const name of new Set(names))
@@ -564,14 +623,19 @@ export function createFlock(
     startle: (x, z, weight) => {
       if (weight < SCARED.least) return;
       const near = SCARED.near + SCARED.reach * Math.min(1, weight);
-      for (const { state } of birds)
+      for (const bird of birds) {
+        const { state } = bird;
         if (state.kind === "perched" && state.since > 1)
-          if (Math.hypot(state.perch.at.x - x, state.perch.at.z - z) < near)
+          if (Math.hypot(state.perch.at.x - x, state.perch.at.z - z) < near) {
             state.left = Math.min(state.left, range([0.02, 0.35]));
+            bird.scared = true;
+          }
+      }
     },
     update: (dt, stormy) => {
       for (const bird of birds) {
         const { state } = bird;
+        if (!stormy) bird.dread = null;
         if (state.kind === "perched") perched(bird, state, dt, stormy);
         else if (state.kind === "poised") poised(bird, state, dt);
         else if (state.kind === "flying") flying(bird, state, dt, stormy);
@@ -580,7 +644,7 @@ export function createFlock(
           state.left -= dt;
           if (state.left > 0) continue;
           arrive(bird);
-          follow(bird);
+          follow(bird, "perch");
         }
       }
     },

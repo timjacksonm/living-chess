@@ -25,7 +25,13 @@ const GAP = 0.08;
 const PEAK = 0.86;
 const LOUD = 0.17;
 const ATTACK = 0.006;
-const RUMBLING: Record<string, number> = { bush: 240, mongooses: 420, african_otter: 260 };
+const RUMBLING: Record<string, number> = {
+  bush: 240,
+  mongooses: 420,
+  african_otter: 260,
+  grey_parrot: 500,
+  hornbill: 260,
+};
 const FREESOUND = "freesound/";
 const cleaned = (source: string) => {
   const rumble = RUMBLING[source];

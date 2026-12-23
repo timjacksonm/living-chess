@@ -84,6 +84,7 @@ export async function createJungle(
       birds.startle(x, z, weight);
     },
     bleed: current.bleed,
+    heardBy: birds.heardBy,
     waterNear: current.waterNear,
     face: (camera) => {
       foliage.face(camera);

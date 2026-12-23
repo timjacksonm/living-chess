@@ -90,5 +90,25 @@
     "840/840081_15895934-hq.mp3",
     "Rodents - Guinea Pig, Coronet, Bubble by TheKingOfGeeks360"
   ],
-  "african_otter": ["freesound/59825", "59/59825_599669-hq.mp3", "african_otter by stamperadam"]
+  "african_otter": ["freesound/59825", "59/59825_599669-hq.mp3", "african_otter by stamperadam"],
+  "grey_parrot": [
+    "freesound/777593",
+    "777/777593_15895934-hq.mp3",
+    "Parrots - African Gray; Whistle by TheKingOfGeeks360"
+  ],
+  "turaco_fischer": [
+    "freesound/870781",
+    "870/870781_15895934-hq.mp3",
+    "Miscellaneous Birds - Fischer's Turaco by TheKingOfGeeks360"
+  ],
+  "turaco_livingstone": [
+    "freesound/870782",
+    "870/870782_15895934-hq.mp3",
+    "Miscellaneous Birds - Livingstone's Turaco, Take 2 by TheKingOfGeeks360"
+  ],
+  "hornbill": ["freesound/113120", "113/113120_1909897-hq.mp3", "Hornbill flyby by Laklop"],
+  "flutter": [
+    "SSE_Library_BIRDS",
+    "MISC/BIRDMisc-WINGS_Birds lightly flying and chirping_CS_USC.wav"
+  ]
 }

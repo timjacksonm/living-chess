@@ -1,24 +1,12 @@
-import { readFileSync } from "node:fs";
-import * as THREE from "three/webgpu";
+import type * as THREE from "three/webgpu";
 import { describe, expect, it } from "vitest";
 import { turnBetween } from "../../animals/blend.ts";
-import type { BirdFrame, PerchSpot } from "./assets.ts";
-import { buildOf, perchesOf } from "./birds.ts";
-import { type Bird, type BirdName, type Build, HOME, ROOF, createFlock } from "./flock.ts";
+import { type Bird, HOME, ROOF, createFlock } from "./flock.ts";
+import { BUILDS, NAMES, PERCHES } from "./testing.ts";
 
-const read = (name: string) =>
-  JSON.parse(
-    readFileSync(new URL(`../../../public/assets/jungle/${name}`, import.meta.url), "utf8"),
-  ) as unknown;
-const { perch_spots: spots } = read("placements.json") as { perch_spots: PerchSpot[] };
-const frames = read("birds.json") as Record<BirdName, BirdFrame>;
-const builds = Object.fromEntries(
-  Object.entries(frames).map(([name, frame]) => [name, buildOf(frame)]),
-) as Record<BirdName, Build>;
-const NAMES = ["parrot", "parrot", "turaco", "turaco", "hornbill"] as const;
 const DT = 1 / 30;
 
-const hatch = () => createFlock(perchesOf(spots), builds, NAMES);
+const hatch = () => createFlock(PERCHES, BUILDS, NAMES);
 type Watcher = (bird: Bird, seconds: number) => void;
 
 function run(flock: ReturnType<typeof hatch>, seconds: number, stormy: boolean, watch?: Watcher) {
@@ -35,19 +23,46 @@ describe("the birds", () => {
       if (state.kind === "flying" && Math.max(Math.abs(at.x), Math.abs(at.z)) < 8.4)
         lowest = Math.min(lowest, at.y);
     });
-    expect(lowest).toBeGreaterThan(ROOF - 0.5);
+    expect(lowest).toBeGreaterThan(ROOF - 0.3);
   });
 
   it("move without a jump, from the first wingbeat to the landing", () => {
-    const last = new Map<Bird, THREE.Vector3>();
-    let widest = 0;
-    run(hatch(), 600, false, (bird) => {
+    const last = new Map<Bird, { at: THREE.Vector3; pitch: number; open: number }>();
+    const widest = { at: 0, pitch: 0, open: 0 };
+    run(hatch(), 1200, false, (bird) => {
       const before = last.get(bird);
-      if (bird.visible && before) widest = Math.max(widest, before.distanceTo(bird.at));
-      if (bird.visible) last.set(bird, bird.at.clone());
+      const { at, pitch, open } = bird;
+      const near = Math.hypot(at.x, at.z) < 40;
+      if (near && before) {
+        widest.at = Math.max(widest.at, before.at.distanceTo(at));
+        widest.pitch = Math.max(widest.pitch, Math.abs(pitch - before.pitch));
+        if (bird.state.kind !== "flying")
+          widest.open = Math.max(widest.open, Math.abs(open[0] - before.open));
+      }
+      if (bird.visible) last.set(bird, { at: at.clone(), pitch, open: open[0] });
       else last.delete(bird);
     });
-    expect(widest).toBeLessThan(0.34);
+    expect(widest.at).toBeLessThan(0.34);
+    expect(widest.pitch).toBeLessThan(0.15);
+    expect(widest.open).toBeLessThan(0.3);
+  });
+
+  it("keep their pairs together when they go", () => {
+    const flock = hatch();
+    const before = new Map<Bird, string>();
+    let [together, apart] = [0, 0];
+    run(flock, 1800, false, (bird) => {
+      const { mate, state } = bird;
+      if (!bird.leads && mate && state.kind === "poised" && before.get(bird) === "perched")
+        if (mate.state.kind === "poised" || mate.state.kind === "flying") {
+          const same = (mate.state.flight.perch === null) === (state.flight.perch === null);
+          if (same) together += 1;
+          else apart += 1;
+        }
+      before.set(bird, state.kind);
+    });
+    expect(together).toBeGreaterThan(10);
+    expect(apart).toBeLessThan(together / 8);
   });
 
   it("land now and then, fly at many heights, and never share a perch", () => {
@@ -87,6 +102,23 @@ describe("the birds", () => {
     });
     expect(back.size).toBe(NAMES.length);
     expect(Math.max(...back.values()) - Math.min(...back.values())).toBeGreaterThan(2);
+  });
+
+  it("leave one after another, whatever they were doing when the storm came", () => {
+    for (let start = 0; start < 40; start++) {
+      const flock = hatch();
+      run(flock, 20 + start * 0.7, false);
+      const sat = flock.birds.filter(({ state }) => state.kind === "perched");
+      const left = new Map<Bird, number>();
+      run(flock, 26, true, (bird, seconds) => {
+        if (bird.state.kind !== "perched" && !left.has(bird)) left.set(bird, seconds);
+      });
+      expect(flock.birds.every(({ visible }) => !visible)).toBe(true);
+      if (sat.length < 3) continue;
+      const gone = sat.map((bird) => left.get(bird)!);
+      expect(Math.max(...gone)).toBeLessThan(5);
+      expect(Math.max(...gone) - Math.min(...gone)).toBeGreaterThan(0.2);
+    }
   });
 
   it("scatter from a heavy step close by, and only then", () => {

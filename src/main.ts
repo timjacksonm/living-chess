@@ -50,6 +50,7 @@ const load = async () => {
     board.waterfall,
     habits.muted,
   );
+  board.heardBy(sound);
   return { stage, board, sound, cast: createCast(models, board, board, sound) };
 };
 const { stage, board, sound, cast } = await load();
