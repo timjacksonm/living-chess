@@ -18,6 +18,7 @@ export const board = {
   heightAt: bumpy,
   step: () => undefined,
   bleed: () => undefined,
+  waterNear: () => null,
   setGlow: (squares: Iterable<number>) => {
     glowing.clear();
     for (const square of squares) glowing.add(square);

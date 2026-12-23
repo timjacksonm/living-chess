@@ -48,7 +48,7 @@
 - **Moves:** each animal has its own gait, with feet that don't slide.
 - **Everything plays out on the board.** No cutscenes and no cuts: the camera stays yours. There are two exceptions, when there's nothing to play: a flight past both teams as a new match begins, which any click or key skips, and a slow drift toward the fallen king at checkmate.
 - **Captures are real kills:** stalk, strike, struggle, blood. No two need go the same way: the prey may bolt and be run down squares away, or strike the first blow and draw blood. The winner walks back and takes the square in pride. All six pieces kill their own way and the five that can be captured die their own way, with extra fights for the biggest pairings. Small killers win on speed, going for eyes, throat and tendons. Nobody ever holds, hugs or pins with its forelegs: paws strike and swing away again, and only a bite stays on. A pawn standing on its kill is the one exception.
-- **Afterwards:** blood stays on the victor's muzzle and stains the moss. The jungle takes the body within seconds, moss and roots closing over it, so the square is clear.
+- **Afterwards:** blood stays on the victor's muzzle and stains the moss. Some of it reaches the channels, drifts between the squares in red threads and goes over the falls, and the water clears again in about a minute. The jungle takes the body within seconds, moss and roots closing over it, so the square is clear.
 - **Promotion:** the pawn slips into rising undergrowth and a lioness steps out.
 - A speed setting shortens the fights for people who want quick chess.
 

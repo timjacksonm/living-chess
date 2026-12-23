@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import { GRAVITY } from "../animals/limp.ts";
 import { between, ease, lerp } from "../animals/blend.ts";
-import { FLIGHT, type Duel, createDuel, grip, leap, stalk } from "./duel.ts";
+import { FLIGHT, type Duel, bloodIn, createDuel, grip, leap, stalk } from "./duel.ts";
 import { type Clash, type Script, over, wounded } from "./scene.ts";
 
 const REACH = 2;
@@ -75,7 +75,8 @@ export function* savage(duel: Duel, bed: Clash["square"]): Script {
   wound.set(neck.x, neck.y, neck.z, 0.01);
   const jaws = new THREE.Vector3();
   const spurt = (count: number, speed: number, towards: THREE.Vector3, spread = 0.7) => {
-    blood.spray({ at: jaws, towards, speed, spread, count, size: 0.0056 * unit });
+    const drops = Math.max(1, Math.round(count * bloodIn(prey)));
+    blood.spray({ at: jaws, towards, speed, spread, count: drops, size: 0.0056 * unit });
   };
   spot.set(0, 0.9, 0).addScaledVector(way, 0.4);
   hunter.mouth(jaws);

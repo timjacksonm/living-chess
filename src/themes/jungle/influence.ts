@@ -19,6 +19,7 @@ import {
   vec4,
 } from "three/tsl";
 import { SPAN } from "./assets.ts";
+import { DRYING } from "./runoff.ts";
 import type { Sky } from "./weather.ts";
 
 export const SQUARE = 2;
@@ -27,6 +28,7 @@ const STAMPS = 12;
 const RIPPLES = 12;
 const DROPS = 16;
 const DRY_EVERY = 2;
+const WASHING = 0.05;
 const PATTER = [
   { scale: 2.3, pace: 1.5, shift: 0 },
   { scale: 3.1, pace: 1.9, shift: 0.37 },
@@ -249,7 +251,7 @@ export function createInfluence(sun: THREE.Vector3): Influence {
       previous.value = read.texture;
       fade.value = Math.exp(-dt * 0.16);
       drying += dt;
-      dry.value = drying < DRY_EVERY ? 1 : Math.exp(-drying * 0.014);
+      dry.value = drying < DRY_EVERY ? 1 : Math.exp(-drying * (DRYING + WASHING * sky.rain.value));
       if (drying >= DRY_EVERY) drying = 0;
       for (const drop of drops) {
         const next = waiting.shift();

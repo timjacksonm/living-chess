@@ -155,6 +155,12 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `field` is an open sheet, so it needs `shadowSide` set to cast a shadow on the rock below.
 - Blender's exporter stores `1 - v` for texture coordinates, so a clock kept in `v` runs backwards unless
   the shader flips it (`createWaterfall`).
+- Blood in the water is made of parcels (`runoff.ts`) that ride the current in plain JavaScript, so none is lost where
+  channels meet. `course.ts` works the current out once from the height map: the way along the channels to the
+  falls. `current.ts` draws the parcels into one small map each frame, which the water reads (`dye`). The falls
+  read a ledger of what went over the edge how long ago (`fallen`), a ring that `runoff.ts` clears just ahead of itself.
+- `board.bleed` decides by itself: a drop in a channel becomes parcels, a drop on stone stains it, seeps if it lies near
+  the water and washes in when it rains. `blood.trickle` lets a body bleed out to the nearest channel.
 - The waterfall's shape comes from rays cast at the finished rock (`cascade` in `board.py`), so it follows
   any change to the cliff.
 - WebGPU's portable limits are 16 textures and 8 vertex buffers per material. The ground is near the

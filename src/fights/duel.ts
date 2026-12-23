@@ -6,6 +6,7 @@ import type { Fright } from "../animals/species.ts";
 import { type Clash, type Script, headingTo, over, until, wounded } from "./scene.ts";
 
 export const unitOf = ({ species }: Beast) => species.scale * species.size;
+export const bloodIn = (beast: Beast) => Math.min(1.25, 0.3 + 0.7 * unitOf(beast));
 export const UP = new THREE.Vector3(0, 1, 0);
 const EDGE = 8.4;
 const SPRINT = 3;
@@ -177,7 +178,8 @@ export function createDuel(clash: Clash): Duel {
       });
     },
     spurt: (at, count, speed, towards, spread = 0.7) => {
-      blood.spray({ at, towards, speed, spread, count, size: 0.0056 * Math.max(unit, 0.6) });
+      const drops = Math.max(1, Math.round(count * bloodIn(prey)));
+      blood.spray({ at, towards, speed, spread, count: drops, size: 0.0056 * Math.max(unit, 0.6) });
     },
     wound: (noise, at, count, speed, towards, spread) => {
       duel.spurt(at, count, speed, towards, spread);

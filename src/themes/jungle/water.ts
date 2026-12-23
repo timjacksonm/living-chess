@@ -25,10 +25,14 @@ import {
 import { detail } from "../../render/detail.ts";
 import { leavesNoMotion } from "../../render/motion.ts";
 import { type JungleAssets, LOWEST, RELIEF, shapeOf } from "./assets.ts";
+import { type Current, WATER_LEVEL } from "./current.ts";
 import type { Influence } from "./influence.ts";
 
-export const WATER_LEVEL = -0.075;
-export function createWater(assets: JungleAssets, influence: Influence): THREE.Mesh {
+export function createWater(
+  assets: JungleAssets,
+  influence: Influence,
+  current: Current,
+): THREE.Mesh {
   const { maps } = assets;
   const xz = positionLocal.xz;
   const { time } = influence;
@@ -66,7 +70,22 @@ export function createWater(assets: JungleAssets, influence: Influence): THREE.M
     .exp();
   const shore = smoothstep(0, 0.07, depth).mul(0.75).add(0.25);
   const lit = bed.mul(clear).mul(shore).mul(caustics.mul(1.6).add(0.75));
-  const tint = lit.add(vec3(0.004, 0.017, 0.014));
+  const swirl = xz.add(slope.mul(0.12));
+  const threads = mx_noise_float(vec3(swirl.mul(9), time.mul(0.4)))
+    .add(mx_noise_float(vec3(swirl.mul(23), time.mul(0.7))).mul(0.6))
+    .add(0.55);
+  const dye = current.dye(xz.add(slope.mul(0.05)));
+  const thick = dye.mul(threads.clamp(0.12, 1.3)).add(dye.mul(dye).mul(0.12)).min(1.6);
+  const seen = thick
+    .mul(depth.mul(5).add(0.5))
+    .mul(vec3(1.25, 5.5, 6))
+    .negate()
+    .exp();
+  const cloud = vec3(0.036, 0.0024, 0.0018).mul(thick.mul(-1.3).exp().oneMinus());
+  const tint = lit
+    .add(vec3(0.004, 0.017, 0.014))
+    .mul(seen)
+    .add(cloud);
 
   const material = new THREE.MeshPhysicalNodeMaterial();
   material.colorNode = tint;
@@ -108,7 +127,11 @@ function createDrips(assets: JungleAssets, influence: Influence): THREE.Sprite {
   return drops;
 }
 
-export function createWaterfall(assets: JungleAssets, influence: Influence): THREE.Group {
+export function createWaterfall(
+  assets: JungleAssets,
+  influence: Influence,
+  current: Current,
+): THREE.Group {
   const { time } = influence;
   const state = attribute<"vec4">("color", "vec4");
   const across = uv().x;
@@ -150,8 +173,16 @@ export function createWaterfall(assets: JungleAssets, influence: Influence): THR
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  material.colorNode = mix(vec3(0.012, 0.03, 0.028), vec3(0.62, 0.72, 0.74), white);
-  material.emissiveNode = vec3(0.1, 0.13, 0.14).mul(white);
+  const dye = current.fallen(clock).mul(3.2);
+  const seen = dye
+    .mul(vec3(0.5, 3.4, 3.6))
+    .negate()
+    .exp();
+  const stained = vec3(0.09, 0.004, 0.004).mul(dye.mul(-2).exp().oneMinus());
+  material.colorNode = mix(vec3(0.012, 0.03, 0.028), vec3(0.62, 0.72, 0.74), white)
+    .mul(seen)
+    .add(stained);
+  material.emissiveNode = vec3(0.1, 0.13, 0.14).mul(white).mul(seen);
   const sideways = tangentView;
   const downward = bitangentView as unknown as THREE.Node<"vec3">;
   material.normalNode = normalize(normalView.add(sideways.mul(slope.x)).add(downward.mul(slope.y)));

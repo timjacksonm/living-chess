@@ -6,6 +6,7 @@ import { castlingRoute, lengthOf, routeOf } from "../board/routes.ts";
 import { squareCenter, squaresAround } from "../board/squares.ts";
 import type { Move } from "../chess/rules.ts";
 import { hasRoom } from "../fights/defy.ts";
+import { unitOf } from "../fights/duel.ts";
 import { battle } from "../fights/index.ts";
 import { type Script, buried, grown, headingTo, mourned, over, until } from "../fights/scene.ts";
 import type { Blood } from "../render/blood.ts";
@@ -96,7 +97,8 @@ function* capture(move: Move, hunter: Actor, prey: Actor, craft: Stagecraft): Sc
   let gone = false;
   const bury = () => {
     if (!gone) {
-      const lies = prey.beast.spot(new THREE.Vector3());
+      const lies = lieOf(prey.beast);
+      bleedOut(prey.beast, blood);
       craft.aside(buried(prey.beast, board));
       craft.startle(lies.x, lies.z);
     }
@@ -116,6 +118,12 @@ function* capture(move: Move, hunter: Actor, prey: Actor, craft: Stagecraft): Sc
   yield* parade(hunter.beast, goal, frontOf(hunter));
   craft.boast(hunter, prey.kind !== "pawn");
 }
+
+const lieOf = (beast: Beast) =>
+  beast.isDown() ? beast.limp.point("chest").clone() : beast.spot(new THREE.Vector3());
+const bleedOut = (beast: Beast, blood: Blood) => {
+  blood.trickle(lieOf(beast), unitOf(beast) ** 1.4);
+};
 
 function brace(prey: Actor, hunter: Actor) {
   const { x, z } = squareCenter(prey.square);
@@ -175,6 +183,7 @@ export function* execute(
   const defiant = hasRoom(hunter.beast, king.beast) && Math.random() < LAST_STAND;
   yield* battle(clash, { defiant });
   craft.startle(square.x, square.z);
+  bleedOut(king.beast, blood);
   craft.aside(mourned(king.beast, board));
   mourn(watch);
   yield* parade(hunter.beast, vigil, headingTo(vigil, square));

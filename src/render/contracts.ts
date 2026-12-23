@@ -25,6 +25,7 @@ export interface BoardView {
   setChosen: (squares: Iterable<number>) => void;
   step: (x: number, z: number, radius: number, weight: number) => void;
   bleed: (x: number, z: number, radius: number, depth: number) => void;
+  waterNear: (x: number, z: number) => { x: number; z: number } | null;
   thicket: Thicket;
   partCanopy: (over: { x: number; z: number } | null) => void;
   leaves: THREE.Texture;
