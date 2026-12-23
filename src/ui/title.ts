@@ -73,7 +73,7 @@ export function createTitle(actions: HudActions): Screen {
     seat = side;
     actions.chooseSide(side);
   });
-  const rivals = makeChoices("rival", "Your rival", RIVALS);
+  const rivals = makeChoices("rival", "Your rival (difficulty setting)", RIVALS);
   const tempers = {
     pride: makeChoices("pride", `${TEAM_NAMES.pride} fights like a`, TEMPERS),
     outcast: makeChoices("outcast", `${TEAM_NAMES.outcast} fight like a`, TEMPERS),
@@ -111,7 +111,7 @@ export function createTitle(actions: HudActions): Screen {
     make(
       "div",
       "menu",
-      make("h1", "", "Chess 5.6"),
+      make("h1", "", "Living Chess"),
       sides.element,
       rivals.element,
       both,

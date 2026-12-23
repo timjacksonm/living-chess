@@ -1,4 +1,4 @@
-# Chess-5.6, first theme: Jungle
+# Living Chess, first theme: Jungle
 
 **The aim:** real chess against the computer, played by 32 living animals fighting for territory, on a board so beautiful it's worth looking at empty. Everything is made from nothing.
 
