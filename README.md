@@ -8,7 +8,7 @@ It doesn't run on phones or tablets.
 Real chess, played by 32 living animals on a piece of jungle torn out of the earth and left floating in the
 forest it came from.
 
-![A lion wreathed in marigolds, with a mandrill and a meerkat beside him, on mossy stones in a dim rainforest](public/share.jpg)
+https://github.com/user-attachments/assets/e50f5010-669d-40cb-b53f-47cba6fa8bd3
 
 Take a side and play against the computer. Your pieces breathe, look around and know when they're in danger.
 When one captures another it hunts it down, and you can watch from anywhere you like.
@@ -32,12 +32,12 @@ side takes control, its growth creeps across the squares.
 teeth and bluff. In between they scratch, nudge their neighbors and shake off the rain.
 
 **Every capture is a hunt.** The prey may bolt and be run down squares away, or turn and draw blood first.
-Blood stains the moss, drifts down the channels between the stones and goes over the waterfall, and then the
-jungle takes the body. It's as graphic as a nature documentary, so it isn't for everyone.
+The jungle takes the body, while the blood stains the moss and drifts down the channels between the stones
+toward the waterfall. It's as graphic as a nature documentary, so it isn't for everyone.
 
 **A forest with its own life.** Every few minutes the light goes, thunder rolls and a shower comes through.
 The birds leave until it clears. Look closely and you'll find leafcutter ants carrying leaves along a log, a
-tree frog, butterflies, and parrots that land wherever they like.
+tree frog, butterflies, and parrots, turacos and a hornbill that come and go.
 
 **A camera that's yours.** Drag to look around and scroll to get close. Go below the board too, where flowers
 glow under the rock and the waterfall turns to mist.
@@ -61,7 +61,7 @@ glow under the rock and the waterfall turns to mist.
 - There are six rivals, from the Cub, who "pounces on anything that moves and forgets to look back", to the
   Jungle King, who "sees the whole jungle and forgives nothing".
 - Or pick neither side, and watch two computers fight it out.
-- The menu in the corner has hints, take-backs and a faster pace for quick chess.
+- The menu in the corner has hints, take-backs, a faster pace, and an instant one that skips the hunts.
 - The button beside it sets your whole side off in a taunt. It costs no turn, and the other side flinches.
 - You can leave a game and continue it later.
 
