@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Beast } from "../animals/beast.ts";
 import { DT } from "../animals/testing.ts";
 import { squareCenter } from "../board/squares.ts";
-import { restoreGame } from "../chess/game.ts";
+import { createGame, restoreGame } from "../chess/game.ts";
 import { type Opponent, SearchCancelled } from "../chess/opponent.ts";
 import type { Habits } from "../keepsake.ts";
+import type { HudState } from "../ui/state.ts";
 import type { Farewell } from "./farewell.ts";
 import { type Save, createMatch } from "./match.ts";
 import { habitsOf, moveOf } from "./gestures.ts";
@@ -30,6 +31,7 @@ interface Setup {
 function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Setup> = {}) {
   const { cast, made } = casting();
   const mourned: Farewell[] = [];
+  const told: Pick<HudState, "parading" | "thinking">[] = [];
   let save: Save = { team: "pride", level: 1, game: { start, moves: [] } };
   const kept: (Save | null)[] = [];
   const habits: Habits = { team: "pride", level: 1, pace, muted: false };
@@ -39,7 +41,10 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     cast,
     habits,
     {
-      changed: () => undefined,
+      changed: () => {
+        const { parading, thinking } = match.state();
+        told.push({ parading, thinking });
+      },
       keep: (next) => {
         kept.push(next);
         save = next ?? save;
@@ -60,6 +65,7 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     run,
     made,
     mourned,
+    told,
     kept,
     play: (from: string, to: string, luck?: number) => {
       const chance = vi.spyOn(Math, "random");
@@ -107,6 +113,75 @@ const MATES = [
   ["a meerkat", "7k/7p/5NP1/8/8/8/8/6RK w - - 0 1", "g6", "g7", "h8"],
   ["the okapi", "6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1", "g5", "f7", "h8"],
 ] as const;
+
+const eager = (from: string, to: string): Opponent => ({
+  ...silent,
+  choose: (source) => {
+    const game = typeof source === "string" ? createGame(source) : restoreGame(source);
+    const move = game.legalFrom(squareOf(from)).find((legal) => legal.to === squareOf(to));
+    return move ? Promise.resolve(move) : Promise.reject(new Error("not a legal move"));
+  },
+});
+
+describe("the parade before a match", () => {
+  it("holds the rival's first move until it is over", async () => {
+    const { match, run, told } = theatre(QUEEN_TAKES, { opponent: eager("e2", "e4") });
+    told.length = 0;
+    match.start({ team: "outcast", level: 1 }, true);
+    expect(told.length).toBeGreaterThan(0);
+    for (const news of told) expect(news).toEqual({ parading: true, thinking: false });
+    await Promise.resolve();
+    run(5);
+    expect(match.state()).toMatchObject({ parading: true, moves: [], canHint: false });
+    match.begin();
+    expect(told.at(-1)).toEqual({ parading: false, thinking: true });
+    await Promise.resolve();
+    run(3);
+    expect(match.state()).toMatchObject({ parading: false, moves: ["e4"] });
+  });
+
+  it("takes no move from the player until it is over", () => {
+    const { match, play } = theatre(QUEEN_TAKES);
+    match.start({ team: "pride", level: 1 }, true);
+    play("e2", "e4");
+    expect(match.state().moves).toEqual([]);
+    match.begin();
+    play("e2", "e4");
+    expect(match.state().moves).toEqual(["e4"]);
+  });
+
+  it("ends with the match it belongs to", () => {
+    const { match } = theatre(QUEEN_TAKES);
+    match.start({ team: "pride", level: 1 }, true);
+    match.quit();
+    expect(match.state()).toMatchObject({ parading: false, phase: "title" });
+  });
+
+  it("has each king roar once, when the camera comes to him", () => {
+    const { match, run, onStage } = theatre(QUEEN_TAKES);
+    match.start({ team: "pride", level: 1 }, true);
+    const kings = match.actors().filter(({ kind }) => kind === "king");
+    const roars = kings.map(({ beast }) => vi.spyOn(beast, "roar"));
+    expect(onStage()).toHaveLength(32);
+    const counts = () => roars.map((roar) => roar.mock.calls.length);
+    const visit = (king: number) => {
+      const body = kings[king]?.beast.animal.group.position ?? spot;
+      camera.position.set(body.x, 1.6, body.z - Math.sign(body.z) * 5);
+      camera.lookAt(body.x, 1.2, body.z);
+      camera.updateMatrixWorld();
+      run(1);
+    };
+    camera.position.set(0, 30, 0);
+    camera.updateMatrixWorld();
+    run(1);
+    expect(counts()).toEqual([0, 0]);
+    visit(0);
+    expect(counts()).toEqual([1, 0]);
+    visit(1);
+    visit(0);
+    expect(counts()).toEqual([1, 1]);
+  });
+});
 
 describe("a match", () => {
   it("animates the prey until the jungle has taken it", () => {

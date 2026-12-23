@@ -165,7 +165,7 @@ def adorn(skin, rng):
     for x, back, gap in ((0.345, 0.55, 0.020), (0.325, 0.75, 0.024)):
         path = dressing.collar((x, 0, 0.435), back, gap, 60)
         path += 0.006 * np.stack([noise(path, 26, 15 + i, 2) for i in range(3)], 1)
-        dressing.pin(plants.thorns(surface, path, rng, 0.0030, (0.010, 0.020)), np.eye(3), np.zeros(3), 1.0, True)
+        dressing.wrap(plants.thorns(surface, path, rng, 0.0030, (0.010, 0.020)), path)
     path = dressing.collar((0.345, 0, 0.435), 0.55, 0.026, 60)
     for j in (27, 30, 33):
         dressing.pin(plants.fang(rng.uniform(0.026, 0.036)), np.eye(3), path[j])

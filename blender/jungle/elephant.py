@@ -325,21 +325,24 @@ def mouthful():
     return tusks()
 
 
-def tusks(broken=None):
-    pieces = []
+def tusk(side):
     head = Placed(None, *head_frame())
     path = [(0.330, 0.112, -0.240), (0.385, 0.128, -0.400), (0.445, 0.140, -0.570), (0.530, 0.140, -0.740)]
     thick = [0.0330, 0.0310, 0.0250, 0.0040]
+    count = 26
+    return np.array([head.at(p) for p in curve(np.array(path) * (1, side, 1), count)]), curve(np.array(thick)[:, None], count)[:, 0]
+
+
+def tusks(broken=None):
+    pieces = []
     for side, name in ((1, "L"), (-1, "R")):
-        count = 26
-        points = curve(np.array(path) * (1, side, 1), count)
-        radii = curve(np.array(thick)[:, None], count)[:, 0]
+        points, radii = tusk(side)
         if broken == name:
             points, radii = points[:13], radii[:13].copy()
-            points = np.concatenate([points, points[-1:] + (0.004, 0, -0.010), points[-1:] + (0.001, side * 0.006, 0.004)])
+            axes = head_frame()[1]
+            points = np.concatenate([points, points[-1:] + axes @ (0.004, 0, -0.010), points[-1:] + axes @ (0.001, side * 0.006, 0.004)])
             radii = np.concatenate([radii, radii[-1:] * 0.62, [0.0015]])
-        world = [head.at(p) for p in points]
-        pieces.append(("head", *horn(world, radii, BROKEN if broken == name else IVORY, len(world), 18)))
+        pieces.append(("head", *horn(list(points), radii, BROKEN if broken == name else IVORY, len(points), 18)))
     jaw_place = Placed(None, *jaw_frame())
     for side in (1, -1):
         spots = [jaw_place.at((x, side * 0.036, z)) for x, z in ((0.180, -0.292), (0.180, -0.272), (0.180, -0.266))]

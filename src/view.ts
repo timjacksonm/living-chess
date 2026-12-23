@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ease } from "./animals/blend.ts";
+import { type Flight, planFlight } from "./flight.ts";
 import type { Farewell } from "./match/farewell.ts";
 import { CLEARING, keepClear } from "./render/clearing.ts";
 import type { BoardView } from "./render/contracts.ts";
@@ -48,6 +49,9 @@ const PLACES: Record<
 export interface View {
   look: (cam: THREE.Vector3, at: THREE.Vector3) => void;
   sit: (seat: Seat, facing: 1 | -1, now?: boolean) => void;
+  fly: (facing: 1 | -1, landed: () => void) => void;
+  isFlying: () => boolean;
+  skip: () => void;
   mourn: (farewell: Farewell) => void;
   isMourning: () => boolean;
   refit: () => void;
@@ -96,6 +100,7 @@ export function createView(
   let fitted = 1;
   let place: { seat: Seat; facing: 1 | -1 } | null = null;
   const fit = () => Math.max(1, WIDE / camera.aspect);
+  let flight: { plan: Flight; past: number; landed: () => void } | null = null;
   let held = false;
   let reached = 0;
   controls.addEventListener("end", () => {
@@ -119,6 +124,13 @@ export function createView(
     reached = far;
   };
 
+  const land = () => {
+    const ended = flight;
+    flight = null;
+    controls.enabled = true;
+    ended?.landed();
+  };
+
   const jump = (cam: THREE.Vector3, at: THREE.Vector3) => {
     gliding = 1;
     mourning = false;
@@ -139,7 +151,7 @@ export function createView(
     mourning = false;
   };
 
-  const sit: View["sit"] = (seat, facing, now = false) => {
+  const choose = (seat: Seat, facing: 1 | -1) => {
     const { cam, at } = PLACES[seat];
     place = { seat, facing };
     fitted = fit();
@@ -159,22 +171,47 @@ export function createView(
     offset.y = Math.sqrt(offset.lengthSq() - most * most);
     offset.setX((offset.x / out) * most).setZ((offset.z / out) * most);
     offset.add(toAt);
+  };
+
+  const sit: View["sit"] = (seat, facing, now = false) => {
+    land();
+    choose(seat, facing);
     if (now) {
       jump(offset.clone(), toAt.clone());
       return;
     }
     to.setFromVector3(offset.sub(toAt));
-    depart(titled ? facing : 0);
+    depart(seat === "title" ? facing : 0);
+  };
+
+  const refit = () => {
+    if (place && !mourning && !flight && Math.abs(fit() - fitted) > 0.01)
+      sit(place.seat, place.facing);
   };
 
   return {
     look: (cam, at) => {
+      land();
       place = null;
       jump(cam, at);
     },
     sit,
-    refit: () => {
-      if (place && !mourning && Math.abs(fit() - fitted) > 0.01) sit(place.seat, place.facing);
+    refit,
+    fly: (facing, landed) => {
+      land();
+      const from = { cam: rig.position.clone(), at: controls.target.clone() };
+      choose("chair", facing);
+      const plan = planFlight(from, facing, { cam: offset.clone(), at: toAt.clone() });
+      gliding = 1;
+      mourning = false;
+      controls.enabled = false;
+      flight = { plan, past: 0, landed };
+    },
+    isFlying: () => !controls.enabled,
+    skip: () => {
+      if (!flight || !place) return;
+      sit("chair", place.facing);
+      controls.enabled = false;
     },
     mourn: ({ king, winner, fallen, veiled }) => {
       if (held || (fallen && !mourning)) return;
@@ -184,6 +221,7 @@ export function createView(
         softAt.copy(fromAt);
         soft.copy(from);
       }
+      land();
       gliding = 1;
       mourning = true;
       controls.autoRotate = false;
@@ -218,7 +256,14 @@ export function createView(
         rig.aspect = camera.aspect;
         rig.updateProjectionMatrix();
       }
-      if (mourning) {
+      if (flight) {
+        flight.past += dt;
+        flight.plan.follow(flight.past, { cam: rig.position, at: controls.target });
+        if (flight.past >= flight.plan.length) {
+          land();
+          refit();
+        }
+      } else if (mourning) {
         const share = 1 - Math.exp(-dt * GRAVE.pull);
         for (const key of ["radius", "phi", "theta"] as const) {
           soft[key] += (to[key] - soft[key]) * share;
@@ -229,6 +274,7 @@ export function createView(
         rig.position.setFromSpherical(from).add(fromAt);
       } else if (gliding < 1) {
         gliding = Math.min(1, gliding + dt / GLIDE);
+        if (gliding === 1) controls.enabled = true;
         const t = ease(gliding);
         const steep = THREE.MathUtils.lerp(from.phi, to.phi, t);
         const rise = Math.sin(t * Math.PI) * LIFT * Math.abs(Math.sin((to.theta - from.theta) / 2));
@@ -242,7 +288,7 @@ export function createView(
       } else {
         controls.maxDistance = limit;
       }
-      swung = gliding < 1 ? 0 : swung + dt * SWAY.pace;
+      swung = flight || gliding < 1 ? 0 : swung + dt * SWAY.pace;
       controls.autoRotateSpeed = SWAY.speed * Math.cos(swung);
       controls.update(dt);
       const far = rig.position.distanceTo(controls.target);

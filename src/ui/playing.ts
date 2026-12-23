@@ -147,6 +147,7 @@ export function createPlaying(actions: HudActions, say: (text: string) => void):
       caption.classList.toggle("none", !named);
       if (named) setText(caption, named);
       element.classList.toggle("check", state.check !== null);
+      element.classList.toggle("parading", state.parading);
       for (const loss of losses) loss.update(state);
       moveList.update(state);
       controls.update(state);

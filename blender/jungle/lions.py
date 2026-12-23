@@ -309,21 +309,21 @@ def adorn(skin, look, rng):
         for x, back, gap in ((0.61, 0.5, 0.062), (0.55, 0.7, 0.078), (0.50, 0.95, 0.07)):
             path = dressing.collar((x, 0, 1.06), back, gap)
             path += 0.017 * np.stack([noise(path, 11, 15 + i, 2) for i in range(3)], 1)
-            dressing.pin(plants.thorns(surface, path, rng), np.eye(3), np.zeros(3), 1.0, True)
+            dressing.wrap(plants.thorns(surface, path, rng), path)
             for _ in range(5):
                 j = int(rng.integers(4, len(path) - 4))
                 out = surface.slope(path[j : j + 1], 5)[0]
                 if out[2] <= 0.55:
                     dressing.pin(plants.fang(rng.uniform(0.035, 0.06)), np.eye(3), path[j] + out * 0.012)
         return join(dressing.parts)
-    for x, back, gap, leaves, blooms in ((0.60, 0.5, 0.075, 46, 9), (0.52, 0.75, 0.085, 34, 4)):
+    for x, back, gap, leaves, blooms in ((0.60, 0.5, 0.075, 46, 14), (0.52, 0.75, 0.085, 34, 6)):
         path = dressing.collar((x, 0, 1.06), back, gap)
         path += 0.008 * np.stack([noise(path, 14, 5 + i, 1) for i in range(3)], 1)
-        dressing.pin(plants.garland(surface, path, leaves, rng), np.eye(3), np.zeros(3), 1.0, True)
+        dressing.wrap(plants.garland(surface, path, leaves, rng), path)
         for i in range(blooms):
-            j = int(len(path) * (0.06 + 0.88 * rng.random()))
+            j = int(len(path) * (0.06 + 0.88 * (i + 0.5 * rng.random()) / blooms))
             out = surface.slope(path[j : j + 1], 5)[0]
-            flower = plants.marigold(rng, 1, 0.035) if i % 3 else plants.orchid(rng, 3, 0.11, 0)
+            flower = plants.marigold(rng, 1, 0.035) if i % 3 else plants.blossom(rng)
             dressing.pin(flower, facing(out), path[j] - out * 0.012, rng.uniform(0.62, 0.95) if i % 3 else 0.62)
     return join(dressing.parts)
 

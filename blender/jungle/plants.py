@@ -122,9 +122,36 @@ def broadleaf(rng, cell="glossy", outline="drip", leaves=7, length=0.42, width=0
     return shape
 
 
-def orchid(rng, blooms=6, height=0.42, leaves=5):
+def petals(shape, rng, center, face, up, size, sway, phase):
+    for p in range(5):
+        spin = turn(face, 2 * np.pi * p / 5)
+        wide = p in (1, 4)
+        shape.leaf(
+            center, spin @ up + face * 0.18, size * (1.05 if wide else 1.0), size * (0.95 if wide else 0.55),
+            "orchid", "round" if wide else "lance", facing=face, droop=0.5, fold=0.1, rows=5, columns=4,
+            sway=sway, tint=0.5 + rng.uniform(-0.15, 0.15), shade=(0.85, 1.05), phase=phase,
+        )
+    shape.leaf(
+        center + face * 0.004, -up * 0.7 + face * 0.75, size * 0.75, size * 0.5, "lip", "spoon", facing=face,
+        droop=1.0, fold=0.6, rows=5, columns=4, sway=sway, tint=0.5, shade=(0.9, 1.05), phase=phase,
+    )
+
+
+def blossom(rng, blooms=2, size=0.042):
     shape = Shape()
-    for i in range(leaves):
+    first = rng.uniform(0, 2 * np.pi)
+    for b in range(blooms):
+        aside = around(first + 2 * np.pi * b / blooms)
+        face = unit(UP + aside * 0.45)
+        up = unit(aside - face * np.dot(aside, face))
+        petals(shape, rng, aside * size * 0.6 + UP * 0.018, face, up, size * rng.uniform(0.8, 1.05), (0, 0), 0.0)
+    return shape
+
+
+def orchid(rng):
+    shape = Shape()
+    height = 0.42
+    for i in range(5):
         angle = i * GOLDEN
         shape.leaf(
             np.zeros(3), around(angle, 0.65), 0.2 * rng.uniform(0.8, 1.15), 0.055, "blade", "lance",
@@ -134,7 +161,7 @@ def orchid(rng, blooms=6, height=0.42, leaves=5):
     path = curve([np.zeros(3), UP * height * 0.6 + lean * 0.05, UP * height * 0.95 + lean * 0.2, UP * height * 0.82 + lean * 0.38], 14)
     phase = rng.random()
     shape.tube(path, np.linspace(0.005, 0.002, 14), "blade", 5, sway=(0, 1.0), tint=0.3, shade=(0.5, 1), phase=phase)
-    for b in range(blooms):
+    for b in range(6):
         j = 13 - b
         side = 1 if b % 2 else -1
         face = unit(lean * 0.7 + np.cross(lean, UP) * side * 0.8 + UP * 0.25)
@@ -142,18 +169,7 @@ def orchid(rng, blooms=6, height=0.42, leaves=5):
         size = 0.042 * (0.65 + 0.35 * min(1, b / 2.5))
         weight = (j / 13) ** 1.5
         frame_up = unit(UP - face * np.dot(UP, face))
-        for p in range(5):
-            spin = turn(face, 2 * np.pi * p / 5)
-            wide = p in (1, 4)
-            shape.leaf(
-                center, spin @ frame_up + face * 0.18, size * (1.05 if wide else 1.0), size * (0.95 if wide else 0.55),
-                "orchid", "round" if wide else "lance", facing=face, droop=0.5, fold=0.1, rows=5, columns=4,
-                sway=(weight, weight + 0.1), tint=0.5 + rng.uniform(-0.15, 0.15), shade=(0.85, 1.05), phase=phase,
-            )
-        shape.leaf(
-            center + face * 0.004, -frame_up * 0.7 + face * 0.75, size * 0.75, size * 0.5, "lip", "spoon", facing=face,
-            droop=1.0, fold=0.6, rows=5, columns=4, sway=(weight, weight + 0.1), tint=0.5, shade=(0.9, 1.05), phase=phase,
-        )
+        petals(shape, rng, center, face, frame_up, size, (weight, weight + 0.1), phase)
     return shape
 
 
@@ -497,14 +513,14 @@ def garland(surface, path, leaves, rng, size=(0.03, 0.055), thick=0.0042):
 
 def thorns(surface, path, rng, thick=0.0058, size=(0.016, 0.036)):
     shape = Shape()
-    shape.tube(path, thick * (1 + 0.28 * np.sin(np.arange(len(path)) * 0.7)), "thorn", 6, tint=0.3)
+    shape.tube(path, thick * (1 + 0.28 * np.sin(np.arange(len(path)) * 0.7)), "thorn", 7, tint=0.3, shade=(0.8, 0.8), repeat=0.11, cut=0.6)
     for j in range(1, len(path) - 1):
         out = surface.slope(path[j : j + 1], 5)[0]
         along = unit(path[j + 1] - path[j - 1])
         aim = unit(out * rng.uniform(0.2, 1.0) + np.cross(along, out) * rng.uniform(-1, 1))
         long = rng.uniform(*size)
         tip = path[j] + aim * long - along * long * 0.4
-        shape.tube([path[j], (path[j] + tip) / 2 + along * 0.002, tip], np.array([0.8, 0.41, 0.05]) * thick, "thorn", 4, tint=0.8, shade=(0.8, 1.2))
+        shape.tube([path[j], (path[j] + tip) / 2 + along * 0.002, tip], np.array([0.8, 0.41, 0.05]) * thick, "thorn", 4, tint=0.8, shade=(0.5, 0.8))
     return shape
 
 

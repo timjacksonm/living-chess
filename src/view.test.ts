@@ -93,6 +93,75 @@ describe("the camera", () => {
     expect(seated(aspect).corner()).toBeLessThan(1.02);
   });
 
+  it.each([1, -1] as const)("flies past both teams and lands in the chair, facing %i", (facing) => {
+    const { camera, view, run } = seated(1.6);
+    view.sit("chair", facing, true);
+    const chair = camera.position.clone();
+    view.sit("title", facing, true);
+    const landed = vi.fn();
+    view.fly(facing, landed);
+    expect(run(5)).toBeLessThan(0.4);
+    expect(view.isFlying()).toBe(true);
+    expect(camera.position.y).toBeLessThan(6);
+    run(20);
+    expect(view.isFlying()).toBe(false);
+    expect(landed).toHaveBeenCalledOnce();
+    expect(camera.position.distanceTo(chair)).toBeLessThan(0.3);
+  });
+
+  it("breaks off a flight for the chair, and gives the camera back", () => {
+    const seat = seated(1.6);
+    const { camera, view, run } = seat;
+    const chair = camera.position.clone();
+    const landed = vi.fn();
+    view.fly(1, landed);
+    run(6);
+    drag(seat, 60);
+    expect(view.isFlying()).toBe(true);
+    view.skip();
+    expect(landed).toHaveBeenCalledOnce();
+    run(0.1);
+    scroll(seat, 3, 600, 400);
+    drag(seat, 60);
+    expect(view.isFlying()).toBe(false);
+    expect(camera.position.distanceTo(chair)).toBeLessThan(0.3);
+    drag(seat, -120);
+    expect(camera.position.y).toBeLessThan(chair.y - 5);
+    expect(landed).toHaveBeenCalledOnce();
+  });
+
+  it("gives the camera back when it leaves in the middle of a skip", () => {
+    const { view, run } = seated(1.6);
+    for (const leave of [
+      () => {
+        view.sit("title", 1);
+      },
+      () => {
+        view.look(new THREE.Vector3(0, 9, 9), new THREE.Vector3());
+      },
+    ]) {
+      view.fly(1, () => undefined);
+      run(3);
+      view.skip();
+      run(0.5);
+      expect(view.isFlying()).toBe(true);
+      leave();
+      expect(view.isFlying()).toBe(false);
+    }
+  });
+
+  it("keeps flying when the window changes, and still fits the board", () => {
+    const { camera, view, run, corner } = seated(1.6);
+    view.fly(1, () => undefined);
+    run(4);
+    camera.aspect = 0.6;
+    camera.updateProjectionMatrix();
+    view.refit();
+    expect(view.isFlying()).toBe(true);
+    run(25);
+    expect(corner()).toBeLessThan(1.02);
+  });
+
   it("glides from a narrow window's seat to the title without a jump", () => {
     const { view, run } = seated(0.46);
     view.sit("title", 1);

@@ -32,7 +32,8 @@ export interface Audience {
 
 export interface Match {
   greet: (team: Team) => void;
-  start: (choice: { team: Team; level: number }) => void;
+  start: (choice: { team: Team; level: number }, parade?: boolean) => void;
+  begin: () => void;
   resume: (save: Save) => void;
   quit: () => void;
   undo: () => void;
@@ -58,6 +59,7 @@ const ASTRAY = 0.3;
 const ASKEW = 0.3;
 const ARRIVAL = 1.5;
 const CURIOUS = 3.4;
+const REVIEW = { near: 7, curious: 8, ahead: 0.88 };
 const TRACE = 1.6;
 const LIGHTING = 14;
 const PICKED = 0.55;
@@ -97,6 +99,7 @@ export function createMatch(
     board.weather.sky,
   );
   let asides: Script[] = [];
+  let parade: Actor[] | null = null;
   let greeting: { king: Actor; wait: number } | null = null;
 
   const craft: Stagecraft = {
@@ -112,7 +115,8 @@ export function createMatch(
   };
 
   const mine = () => sideOf(team);
-  const yourTurn = () => phase === "playing" && game.turn === mine() && !onStage && !game.isOver();
+  const yourTurn = () =>
+    phase === "playing" && !parade && game.turn === mine() && !onStage && !game.isOver();
 
   const light = () => {
     if (selected === null) {
@@ -240,7 +244,7 @@ export function createMatch(
     changed();
   };
 
-  const open = (next: Game) => {
+  const open = (next: Game, parading = false) => {
     opponent.cancel();
     game = next;
     thinking = false;
@@ -250,6 +254,7 @@ export function createMatch(
     aimed = null;
     phase = "playing";
     troupe.arrange(game.position.pieces());
+    parade = parading ? troupe.actors().filter(({ kind }) => kind === "king") : null;
     board.setControl(controlMap(game.position));
     heed();
     select(null);
@@ -259,6 +264,8 @@ export function createMatch(
   };
 
   const spot = new THREE.Vector3();
+  const ahead = new THREE.Vector3();
+  const eye = new THREE.Vector3();
   const regroup = () => {
     const { gone, back } = troupe.match(game.position.pieces());
     for (const actor of gone) {
@@ -296,7 +303,9 @@ export function createMatch(
       const gaze = spots.get(actor) ?? new THREE.Vector3();
       spots.set(actor, gaze);
       const curious =
-        noticed && !hero && noticed.distanceTo(actor.beast.animal.group.position) < CURIOUS;
+        noticed &&
+        !hero &&
+        noticed.distanceTo(actor.beast.animal.group.position) < (parade ? REVIEW.curious : CURIOUS);
       if (curious && moods.feelingOf(actor) === "calm") {
         actor.beast.watch(gaze.copy(noticed!));
         continue;
@@ -306,6 +315,17 @@ export function createMatch(
       actor.beast.watch(target ? gazeAt(target, gaze) : null);
     }
     for (const actor of spots.keys()) if (!troupe.actors().includes(actor)) spots.delete(actor);
+  };
+
+  const review = (camera: THREE.PerspectiveCamera, waiting: readonly Actor[]) => {
+    noticed = camera.getWorldPosition(eye);
+    camera.getWorldDirection(ahead);
+    parade = waiting.filter(({ beast }) => {
+      beast.at("head", spot).sub(camera.position);
+      if (spot.length() > REVIEW.near || spot.normalize().dot(ahead) < REVIEW.ahead) return true;
+      beast.roar();
+      return false;
+    });
   };
 
   const bodyAt = (ray: THREE.Ray) => {
@@ -360,7 +380,7 @@ export function createMatch(
       changed();
     });
     if (phase === "playing" && !onStage && !thinking) think();
-    if (thinking && reply && !onStage && thought > LEAST_THOUGHT) {
+    if (thinking && reply && !onStage && !parade && thought > LEAST_THOUGHT) {
       const answer = reply;
       thinking = false;
       reply = null;
@@ -387,10 +407,17 @@ export function createMatch(
       if (phase !== "title" || !king) return;
       greeting = { king, wait: ARRIVAL };
     },
-    start: (choice) => {
+    start: (choice, parading = false) => {
       ({ team, level } = choice);
-      open(createGame());
+      open(createGame(), parading);
       keep({ team, level, game: game.save() });
+    },
+    begin: () => {
+      if (!parade) return;
+      parade = null;
+      noticed = null;
+      thought = 0;
+      changed();
     },
     resume: (save) => {
       ({ team, level } = save);
@@ -486,10 +513,11 @@ export function createMatch(
           taken[teamOf(move.side === "white" ? "black" : "white")].push(move.captured);
       return {
         phase,
+        parading: parade !== null,
         team,
         level,
         turn: game.turn === mine() ? "you" : "rival",
-        thinking: thinking && !onStage,
+        thinking: thinking && !onStage && !parade,
         busy: onStage !== null,
         check: status.kind === "check" ? (status.turn === mine() ? "you" : "rival") : null,
         result: result(),
@@ -503,6 +531,7 @@ export function createMatch(
       };
     },
     update: (dt, camera, pixels) => {
+      if (parade) review(camera, parade);
       const steps = Math.max(1, Math.ceil((dt * SPEED[habits.pace]) / LONGEST_STEP));
       for (let i = 0; i < steps; i++) advance(dt / steps);
       shine(dt);

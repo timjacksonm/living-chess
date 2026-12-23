@@ -72,7 +72,7 @@ def adorn(skin, rng):
     surface, dressing = skin.surface, Dressing(skin)
     path = dressing.collar((0.345, 0, 0.440), 0.5, 0.012, 60)
     path += 0.003 * np.stack([noise(path, 30, 5 + i, 1) for i in range(3)], 1)
-    dressing.pin(plants.garland(surface, path, 26, rng, (0.018, 0.032), 0.0022), np.eye(3), np.zeros(3), 1.0, True)
+    dressing.wrap(plants.garland(surface, path, 26, rng, (0.018, 0.032), 0.0022), path)
     for i in range(7):
         j = int(len(path) * (0.06 + 0.88 * (i + rng.random() * 0.4) / 7))
         out = surface.slope(path[j : j + 1], 5)[0]

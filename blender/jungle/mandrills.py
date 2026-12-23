@@ -296,7 +296,7 @@ def adorn(skin, look, rng):
         for lean, gap in ((0.75, 0.042), (0.95, 0.052), (1.2, 0.046)):
             path = dressing.collar(middle, lean, gap, 80)
             path += 0.012 * np.stack([noise(path, 14, 15 + i, 2) for i in range(3)], 1)
-            dressing.pin(plants.thorns(surface, path, rng, 0.0046, (0.013, 0.028)), np.eye(3), np.zeros(3), 1.0, True)
+            dressing.wrap(plants.thorns(surface, path, rng, 0.0046, (0.013, 0.028)), path)
             for _ in range(4):
                 spot = int(rng.integers(26, 54))
                 dressing.pin(plants.fang(rng.uniform(0.032, 0.052)), np.eye(3), path[spot] + surface.slope(path[spot : spot + 1], 5)[0] * 0.010)
@@ -304,11 +304,11 @@ def adorn(skin, look, rng):
     for lean, gap, leaves, blooms in ((0.85, 0.046, 44, 11), (1.15, 0.052, 30, 0)):
         path = dressing.collar(middle, lean, gap, 80)
         path += 0.006 * np.stack([noise(path, 16, 5 + i, 1) for i in range(3)], 1)
-        dressing.pin(plants.garland(surface, path, leaves, rng, (0.030, 0.052), 0.0038), np.eye(3), np.zeros(3), 1.0, True)
+        dressing.wrap(plants.garland(surface, path, leaves, rng, (0.030, 0.052), 0.0038), path)
         for i in range(blooms):
             spot = int(len(path) * (0.05 + 0.90 * (i + 0.4 * rng.random()) / blooms))
             out = surface.slope(path[spot : spot + 1], 5)[0]
-            flower = plants.orchid(rng, 3, 0.085, 0) if i % 4 == 1 else plants.marigold(rng, 1, 0.030)
+            flower = plants.blossom(rng) if i % 4 == 1 else plants.marigold(rng, 1, 0.030)
             dressing.pin(flower, facing(out), path[spot] - out * 0.010, 0.62 if i % 4 == 1 else rng.uniform(0.62, 0.9))
     origin, axes = head_frame()
     for back, y, z, size in ((0.004, 0.082, 0.058, 0.62), (-0.030, 0.084, 0.070, 0.50), (-0.050, 0.088, 0.048, 0.42)):
@@ -316,10 +316,10 @@ def adorn(skin, look, rng):
         for _ in range(6):
             spot = spot - surface.slope(spot, 5) * surface.distance(spot)[:, None]
         out = surface.slope(spot, 5)[0]
-        dressing.pin(plants.marigold(rng, 1, 0.030), facing(out), spot[0] + out * 0.012, size)
+        dressing.pin(plants.marigold(rng, 1, 0.030), facing(out), spot[0] + out * 0.012, size, dressing.head)
         for _ in range(2):
             lean = rows((out + rng.normal(0, 0.5, 3))[None])[0]
-            dressing.pin(plants.fallen_leaf(rng, "young", 0.10), facing(lean), spot[0] + out * 0.016, 0.62)
+            dressing.pin(plants.fallen_leaf(rng, "young", 0.10), facing(lean), spot[0] + out * 0.016, 0.62, dressing.head)
     return join(dressing.parts)
 
 

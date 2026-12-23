@@ -62,6 +62,7 @@ stage.resize(window.innerWidth, window.innerHeight);
 const view = createView(stage.camera, canvas, board);
 let saved = loadGame();
 let seat = 0;
+const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 let pointing: { clientX: number; clientY: number } | null = null;
 const facing = () => (habits.team === "pride" ? 1 : -1);
 view.sit("title", facing(), true);
@@ -80,16 +81,16 @@ const settle = (wanted: number, atOnce = false) => {
   seat = wanted % SEATS.length;
   view.sit(SEATS[seat] ?? "chair", facing(), atOnce);
 };
-const adopt = (team: Team, level: number, atOnce = false) => {
+const adopt = (team: Team, level: number) => {
   Object.assign(habits, { team, level });
   keepHabits(habits);
   keepSeated(true);
   pointing = null;
-  settle(0, atOnce);
 };
 const resume = (atOnce = false) => {
   if (!saved) return;
-  adopt(saved.team, saved.level, atOnce);
+  adopt(saved.team, saved.level);
+  settle(0, atOnce);
   match.resume(saved);
 };
 const hud = createHud(document.body, {
@@ -101,7 +102,11 @@ const hud = createHud(document.body, {
   },
   start: (choice) => {
     adopt(choice.team, choice.level);
-    match.start(choice);
+    const parading = !still.matches;
+    match.start(choice, parading);
+    seat = 0;
+    if (parading) view.fly(facing(), match.begin);
+    else settle(0);
   },
   resume: () => {
     resume();
@@ -162,6 +167,18 @@ const hovering = (event: PointerEvent) =>
 
 const strayed = ({ clientX, clientY }: PointerEvent) =>
   Math.hypot(clientX - pressed.x, clientY - pressed.y) > 6;
+
+const skip = () => {
+  if (!view.isFlying()) return;
+  view.skip();
+  pressed.setScalar(Infinity);
+};
+for (const input of ["pointerdown", "wheel"] as const)
+  window.addEventListener(input, skip, { passive: true });
+const MODIFIERS = ["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"];
+window.addEventListener("keydown", ({ key, repeat, ctrlKey, altKey, metaKey }) => {
+  if (!repeat && !ctrlKey && !altKey && !metaKey && !MODIFIERS.includes(key)) skip();
+});
 
 canvas.addEventListener("pointermove", (event) => {
   if (event.buttons !== 0 && strayed(event)) nameUnder(null);
@@ -274,6 +291,7 @@ Object.assign(globalThis, {
   __stage: stage,
   __match: match,
   __hud: hud,
+  __show: show,
   __play: (from: string, to: string) => {
     const sky = new THREE.Ray(new THREE.Vector3(0, 90, 0), new THREE.Vector3(0, 1, 0));
     match.press(sky, squareNamed(from));

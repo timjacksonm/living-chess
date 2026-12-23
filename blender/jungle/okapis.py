@@ -204,7 +204,7 @@ def adorn(skin, look, rng):
         for x, z, back, gap in ((0.60, 1.30, 0.75, 0.012), (0.565, 1.25, 0.55, 0.016), (0.62, 1.33, 0.95, 0.018)):
             path = dressing.collar((x, 0, z), back, gap)
             path += 0.008 * np.stack([noise(path, 12, 15 + i, 2) for i in range(3)], 1)
-            dressing.pin(plants.thorns(surface, path, rng), np.eye(3), np.zeros(3), 1.0, True)
+            dressing.wrap(plants.thorns(surface, path, rng), path)
             for _ in range(4):
                 j = int(rng.integers(4, len(path) - 4))
                 out = surface.slope(path[j : j + 1], 5)[0]
@@ -214,17 +214,17 @@ def adorn(skin, look, rng):
     for x, z, back, gap, leaves, blooms in ((0.545, 1.185, 0.55, 0.013, 60, 13), (0.665, 1.40, 0.80, 0.010, 34, 0)):
         path = dressing.collar((x, 0, z), back, gap)
         path += 0.006 * np.stack([noise(path, 14, 5 + i, 1) for i in range(3)], 1)
-        dressing.pin(plants.garland(surface, path, leaves, rng, (0.028, 0.055)), np.eye(3), np.zeros(3), 1.0, True)
+        dressing.wrap(plants.garland(surface, path, leaves, rng, (0.028, 0.055)), path)
         for i in range(blooms):
             j = int(len(path) * (0.04 + 0.92 * (i + rng.random() * 0.5) / blooms))
             out = surface.slope(path[j : j + 1], 5)[0]
-            flower = plants.orchid(rng, 3, 0.09, 0) if i % 3 == 1 else plants.marigold(rng, 1, 0.032)
+            flower = plants.blossom(rng) if i % 3 == 1 else plants.marigold(rng, 1, 0.032)
             dressing.pin(flower, facing(out), path[j] - out * 0.008, 0.62 if i % 3 == 1 else rng.uniform(0.6, 0.9))
     for side in (1, -1):
         for i in range(3):
             spot = origin + axes @ np.array([0.088 - 0.010 * i, side * (0.030 + 0.006 * i), 0.090 + 0.008 * i])
             out = rows((axes @ np.array([0.5 - 0.4 * i, side * (0.5 + 0.3 * i), 0.6]))[None])[0]
-            dressing.pin(plants.marigold(rng, 1, 0.030), facing(out), spot + out * 0.006, 0.62)
+            dressing.pin(plants.marigold(rng, 1, 0.030), facing(out), spot + out * 0.006, 0.62, dressing.head)
     return join(dressing.parts)
 
 

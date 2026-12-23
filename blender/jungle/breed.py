@@ -10,7 +10,7 @@ from animal import Parcel, Skin, Surface, ribbons, rows, spread, streaks
 from fields import encode, mix, smooth, srgb
 from flesh import Flesh
 from images import save
-from shapes import curve, grid_faces
+from shapes import grid_faces
 
 SIDES = (("L", 1), ("R", -1))
 SPINE = ("hips", "spine1", "spine2", "chest", "neck1", "neck2", "head")
@@ -191,47 +191,64 @@ def rooted(points, faces, most=40):
 
 class Dressing:
     def __init__(self, skin):
-        ears = [i for i, name in enumerate(skin.order) if name.startswith("ear_")]
-        self.skin, self.tree, self.parts = skin, skin.tree(), []
-        self.earless = skin.tree(skin.weights[:, ears].sum(1) < 0.15)
+        share = lambda *names: skin.weights[:, [i for i, name in enumerate(skin.order) if name.startswith(names)]].sum(1)
+        self.skin, self.parts = skin, []
+        self.head = skin.tree(share("ear_") < 0.15)
+        self.neck = skin.tree(share("head", "jaw", "ear_", "eye_", "lid_", "lip_", "trunk") < 0.3)
 
-    def pin(self, shape, turn, at, scale=1.0, follow=False):
+    def held(self, on, points):
+        if isinstance(on, str):
+            return np.repeat([[float(name == on) for name in self.skin.order]], len(points), 0)
+        return nearest(self.skin, on or self.neck, points)
+
+    def wrap(self, shape, path, on=None):
+        vertices, faces, _, _ = shape.arrays()
+        along = self.held(on, path)
+        for _ in range(12):
+            before, after = np.concatenate([along[:1], along[:-1]]), np.concatenate([along[1:], along[-1:]])
+            if np.allclose(path[0], path[-1], atol=0.03):
+                before[0], after[-1] = along[-2], along[1]
+            along = 0.5 * along + 0.25 * (before + after)
+        along = np.where(along >= np.partition(along, -4, axis=1)[:, -4:-3], along, 0)
+        spot = np.array([np.linalg.norm(path - p, axis=1).argmin() for p in rooted(vertices, faces)])
+        self.pin(shape, np.eye(3), np.zeros(3), held=(along / along.sum(1, keepdims=True))[spot])
+
+    def pin(self, shape, turn, at, scale=1.0, on=None, held=None):
         vertices, faces, uvs, colors = shape.arrays()
         points = vertices @ turn.T * scale + at
         normal = np.zeros_like(points)
         a, b, c = (points[faces[:, i]] for i in range(3))
         for i in range(4):
             np.add.at(normal, faces[:, i], np.cross(b - a, c - a))
-        held = nearest(self.skin, self.earless, rooted(points, faces)) if follow else nearest(self.skin, self.tree, np.asarray(at)[None])
+        if held is None:
+            held = np.repeat(self.held(on, np.asarray(at)[None]), len(points), 0)
         self.parts.append(
             {
                 "position": points,
                 "normal": rows(normal),
                 "uv": uvs * (1, -1) + (0, 1),
                 "color": np.clip(colors, 0, 1),
-                "weights": held if follow else np.repeat(held, len(points), 0),
+                "weights": held,
                 "faces": np.concatenate([faces[:, [0, 1, 2]], faces[:, [0, 2, 3]]]),
             }
         )
 
-    def collar(self, middle, tilt_back, gap, count=90):
-        surface = self.skin.surface
+    def clear(self, path, gap, on):
+        clear = self.skin.surface.distance(path) >= gap
+        if on is None:
+            near = np.array([self.neck.find(p)[1] for p in path])
+            clear |= ((path - self.skin.points[near]) * self.skin.normals[near]).sum(1) >= gap
+        return clear
+
+    def collar(self, middle, tilt_back, gap, count=90, on=None):
         angles = np.linspace(0, 2 * np.pi, count)
         path = np.tile(np.array(middle, float), (count, 1))
         heading = rows(np.stack([-tilt_back * np.cos(angles), np.sin(angles), np.cos(angles)], 1))
         for _ in range(260):
-            path += heading * 0.003 * (surface.distance(path) < gap)[:, None]
+            path += heading * 0.003 * ~self.clear(path, gap, on)[:, None]
         for _ in range(6):
             path[:-1] = 0.5 * path[:-1] + 0.25 * (np.roll(path[:-1], 1, 0) + np.roll(path[:-1], -1, 0))
             path[-1] = path[0]
-        return path
-
-
-    def drape(self, points, gap, count=70):
-        surface = self.skin.surface
-        path = curve(np.asarray(points, float), count)
-        for _ in range(40):
-            path += surface.slope(path, 5) * np.clip(gap - surface.distance(path), -0.01, 0.01)[:, None]
         return path
 
 

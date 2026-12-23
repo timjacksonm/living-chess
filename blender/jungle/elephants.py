@@ -10,6 +10,7 @@ from animal import cells, comb, noise, rows, to_segment
 from breed import Dressing, Hair, build, facing, in_head, in_jaw, join, painted, shuffled
 from elephant import EAR_AXES, EAR_MIDDLE, EYE, EYE_RADIUS, GAZE, HEAD, JOINTS, TAIL, TRUNK, head_frame, trunk_path
 from fields import mix, smooth, srgb
+from shapes import curve
 
 LOOKS = {
     "pride": {
@@ -191,44 +192,68 @@ def switch(skin, hair, look, rng):
     return hair.grow(weights, paths, colors, rng.uniform(0.35, 0.6, (n, 1)) * np.linspace(1, 0.4, 6)[None])
 
 
-def hung(points):
-    middle = [points[-1]] if points[-1][1] == 0 else []
-    side = points[:-1] if middle else points
-    return [HEAD + np.array(q) for q in side + middle + [(a, -b, c) for a, b, c in reversed(side)]]
+CROWN = ((0.168, 0.196), 1.55)
+CHEEKS = ((0.143, 0.000), -0.15)
 
 
-FOREHEAD = [(0.045, 0.205, 0.200), (0.170, 0.165, 0.215), (0.285, 0.085, 0.150), (0.330, 0.0, 0.085)]
-BROW = [(0.060, 0.215, 0.120), (0.200, 0.180, 0.110), (0.320, 0.100, 0.030), (0.375, 0.0, -0.045)]
-CHEST = [(-0.120, 0.215, 0.090), (-0.090, 0.245, -0.160), (-0.060, 0.170, -0.380), (-0.055, 0.0, -0.470)]
+class Rod:
+    def __init__(self, points):
+        self.points = points
+
+    def slope(self, spots, _):
+        return rows(spots - self.points[np.linalg.norm(spots[:, None] - self.points[None], axis=2).argmin(1)])
+
+
+def around_head(dressing, loop, gap):
+    (x, z), lean = loop
+    return dressing.collar(HEAD + (x, 0, z), lean, gap, on=dressing.head)
+
+
+def around_tusk(side, gap, turns, reach):
+    line, thick = elephant.tusk(side)
+    t = np.linspace(*reach, 60)
+    at = np.arange(len(line)) / (len(line) - 1)
+    middle = np.stack([np.interp(t, at, line[:, i]) for i in range(3)], 1)
+    ahead = rows(np.gradient(middle, axis=0))
+    across = rows(np.cross(ahead, [0, 1.0, 0]))
+    spin = turns * 2 * np.pi * np.linspace(0, 1, len(t))[:, None]
+    away = np.cos(spin) * across + np.sin(spin) * np.cross(ahead, across)
+    return Rod(curve(line, 200)), middle + away * (np.interp(t, at, thick) + gap)[:, None]
 
 
 def adorn(skin, look, rng):
     surface, dressing = skin.surface, Dressing(skin)
-    head = lambda q: HEAD + np.array(q)
+    wander = lambda path, size, seed: size * np.stack([noise(path, 11, seed + i, 2) for i in range(3)], 1)
+    outward = lambda path, spot: surface.slope(path[spot : spot + 1], 5)[0]
+    whole = [side for side, name in ((1, "L"), (-1, "R")) if name != look["broken"]]
     if look["scarred"]:
-        for points, gap in ((FOREHEAD, 0.012), (CHEST, 0.018), ([(a - 0.05, b, c + 0.05) for a, b, c in CHEST], 0.022)):
-            path = dressing.drape(hung(points), gap)
-            path += 0.010 * np.stack([noise(path, 10, 15 + i, 2) for i in range(3)], 1)
-            dressing.pin(plants.thorns(surface, path, rng, 0.0085, (0.024, 0.052)), np.eye(3), np.zeros(3), 1.0, True)
-            for _ in range(5 if points is not FOREHEAD else 0):
-                spot = int(rng.integers(12, len(path) - 12))
-                dressing.pin(plants.fang(rng.uniform(0.07, 0.12)), np.eye(3), path[spot] + surface.slope(path[spot : spot + 1], 5)[0] * 0.012)
+        for loop, gap, seed in ((CROWN, 0.012, 15), (CROWN, 0.020, 25), (CHEEKS, 0.014, 35)):
+            path = around_head(dressing, loop, gap)
+            path += wander(path, 0.012, seed)
+            dressing.wrap(plants.thorns(surface, path, rng, 0.0075, (0.022, 0.046)), path, dressing.head)
+            for spot in (39, 43, 47, 51) if loop is CHEEKS else ():
+                dressing.pin(plants.fang(rng.uniform(0.07, 0.11)), np.eye(3), path[spot] + outward(path, spot) * 0.010, 1.0, dressing.head)
+        for side in whole:
+            rod, path = around_tusk(side, 0.005, 3.2, (0.10, 0.62))
+            dressing.wrap(plants.thorns(rod, path, rng, 0.0050, (0.014, 0.028)), path, "head")
         return join(dressing.parts)
-    for points, gap, leaves, blooms in ((FOREHEAD, 0.012, 56, 13), (BROW, 0.012, 40, 0), (CHEST, 0.016, 76, 15)):
-        path = dressing.drape(hung(points), gap)
-        path += 0.006 * np.stack([noise(path, 12, 5 + i, 1) for i in range(3)], 1)
-        dressing.pin(plants.garland(surface, path, leaves, rng, (0.045, 0.085), 0.0062), np.eye(3), np.zeros(3), 1.0, True)
-        for i in range(blooms):
-            spot = int(len(path) * (0.05 + 0.90 * (i + rng.random() * 0.4) / blooms))
-            out = surface.slope(path[spot : spot + 1], 5)[0]
-            flower = plants.orchid(rng, 3, 0.10, 0) if i % 4 == 2 else plants.marigold(rng, 1, 0.032)
-            dressing.pin(flower, facing(out), path[spot] - out * 0.010, 0.9 if i % 4 == 2 else rng.uniform(1.0, 1.45))
-    for _ in range(26):
-        spot = np.array([rng.uniform(-0.75, 0.25), rng.uniform(-0.20, 0.20), 1.62])[None]
-        for _ in range(6):
-            spot = spot - surface.slope(spot, 5) * surface.distance(spot)[:, None]
-        out = surface.slope(spot, 5)[0]
-        dressing.pin(plants.fallen_leaf(rng, "young", 0.10), facing(out), spot[0] + out * 0.008, rng.uniform(0.6, 1.0))
+    for loop, gap, leaves, seed in ((CROWN, 0.012, 64, 5), (CHEEKS, 0.012, 52, 8)):
+        path = around_head(dressing, loop, gap)
+        path += wander(path, 0.006, seed)
+        dressing.wrap(plants.garland(surface, path, leaves, rng, (0.045, 0.080), 0.0062), path, dressing.head)
+        spots = np.linspace(23, 67, 11) if loop is CROWN else (16, 19, 30, 33, 41, 45, 49, 57, 60, 71, 74)
+        for i, spot in enumerate(np.round(spots).astype(int)):
+            out = outward(path, spot)
+            orchid = i % 3 == 1
+            flower = plants.blossom(rng) if orchid else plants.marigold(rng, 1, 0.032)
+            size = rng.uniform(0.95, 1.2) if loop is CROWN else rng.uniform(0.75, 0.95)
+            dressing.pin(flower, facing(out), path[spot] - out * 0.010, size * (1.15 if orchid else 1.0), dressing.head)
+    for side in whole:
+        rod, path = around_tusk(side, 0.004, 2.6, (0.08, 0.60))
+        dressing.wrap(plants.garland(rod, path, 22, rng, (0.030, 0.050), 0.0040), path, "head")
+        for spot in (6, 13):
+            out = rod.slope(path[spot : spot + 1], 5)[0]
+            dressing.pin(plants.marigold(rng, 1, 0.026), facing(out), path[spot] - out * 0.004, 0.55, "head")
     return join(dressing.parts)
 
 

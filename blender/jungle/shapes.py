@@ -137,6 +137,7 @@ class Shape:
         flute=None,
         repeat=None,
         metric=None,
+        cut=1.0,
     ):
         path = np.asarray(path, float)
         radii = np.broadcast_to(np.asarray(radii, float), (len(path),))
@@ -158,7 +159,7 @@ class Shape:
         column, row = cell_uv(cell)
         across = np.linspace(0.02, 0.98, sides + 1)
         if repeat:
-            along = np.abs(((travelled / repeat) % 2.0) - 1)
+            along = np.abs(((travelled / repeat) % 2.0) - 1) * cut
         else:
             along = t
         U, V = np.meshgrid(across, np.clip(along, 0.02, 0.98))

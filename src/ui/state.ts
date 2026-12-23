@@ -7,6 +7,7 @@ export type Promotion = "queen" | "rook" | "bishop" | "knight";
 
 export interface HudState {
   phase: "title" | "playing" | "over";
+  parading: boolean;
   team: Team;
   level: number;
   turn: Player;

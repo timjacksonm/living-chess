@@ -239,6 +239,10 @@
   opacity: 1;
   transition-duration: 0.25s;
 }
+.hud .parading .status {
+  opacity: 0.7;
+  transition-delay: 1s;
+}
 
 .hud .status {
   position: absolute;

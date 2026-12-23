@@ -77,7 +77,7 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   alone, and `QUICK=1` builds them at half detail in a third of the time. `scripts/pack.ts` compresses it all into `public/assets/jungle/`.
 - `scripts/shot.ts` starts the game, takes screenshots in a headless browser and shuts both down. It
   uses Microsoft Edge, or `BROWSER_BIN`. `--eval` runs JavaScript in the page first, where `__board`,
-  `__stage`, `__match`, `__play("e2", "e4")` and `__look(cam, at)` are available. `__match.resume` starts from any
+  `__stage`, `__match`, `__show(dt, time)` (one frame, for filming), `__play("e2", "e4")` and `__look(cam, at)` are available. `__match.resume` starts from any
   position: `{ team, level, game: { start: "<fen>", moves: [] } }`. Its fps is capped by the headless browser, so to time a
   frame, render by hand and wait on the GPU queue, calling `renderer._nodes.nodeFrame.update()` before
   each frame, or the scene pass is skipped.
@@ -255,6 +255,11 @@ src/render/blood.ts        flying drops, which stain the board where they land
   is remembered from frame to frame and turns at a limited speed, because a roll worked out afresh flips over when the
   arm points along `normal`. Hooves and the elephant's stomp are `lined` before they land too. `across` hangs the elbow
   out to the side, for a hand that works on the animal's own chest. A paw waiting for its blow stays in `guard`, never at a fixed spot the body moves past.
+- What an animal wears is built by `Dressing` in `breed.py`. A vine is a closed loop (`collar`) with no loose ends, and it
+  stays in front of an elephant's ears, which sweep over neck and shoulders. `wrap` ties a vine to the body smoothly along
+  its length, and by default only to the neck, because a collar that also follows the chin tears when the animal sits.
+  What sits on the head passes `dressing.head`. Flowers lie on the vine: `plants.blossom` has no stem, unlike the orchids
+  that grow on the board.
 - `SkinnedMesh.count` draws the fur as shells of the same skin. A material that offsets a vertex adds the
   same offset to `positionPrevious` (`shifted` in `coat.ts`), or the fur smears as the animal moves.
 - A click or a pointer finds an animal through `outlineOf` (`src/match/outline.ts`) and `pickBody`
@@ -313,6 +318,12 @@ src/render/blood.ts        flying drops, which stain the board where they land
   drawn hips and chest on their points. `pose` still shifts the whole body the last little bit to a grip; a
   larger shift pushes the legs into the stone.
 - The dim forest gives an eye little to reflect, so `coat.ts` draws a patch of sky (`GLINT`) high on every eye.
+- A new match opens with a flight (`fly` in `view.ts`, the course in `src/flight.ts`): past your own team, round the board,
+  along the rivals and up into the chair. The course is one list of keys, turned round for the Outcasts, and it starts from
+  wherever the camera is. `match.start(choice, true)` begins a parade that holds every move until `match.begin`: the
+  animals watch the camera, and each king roars when it comes to him. Any click, key or scroll
+  calls `skip`, which glides to the chair and keeps the controls away until it is there: otherwise the next notch of the
+  same scroll would stop the glide among the animals. There is no flight on resuming a game, or when the system asks for reduced motion.
 - `hull.ts` measures how far the slab reaches in every direction, and `view.ts` keeps the camera outside it.
 
 ## Sound

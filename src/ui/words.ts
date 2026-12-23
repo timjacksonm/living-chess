@@ -39,6 +39,7 @@ function turnText(state: HudState): string {
 
 export function statusText(state: HudState): string {
   if (state.phase !== "playing") return "";
+  if (state.parading) return "Click, tap or press a key to skip";
   const turn = turnText(state);
   if (!state.check) return turn;
   return turn ? `Check. ${turn}` : "Check";
