@@ -1,13 +1,56 @@
-# chess-5.6
+# Living Chess
 
 Chess against the computer, fought by living, realistic animals on a floating piece of jungle. The
 design, the order of work and the quality bar are in [DESIGN.md](DESIGN.md). Everything is made from
 nothing: no bought, downloaded or generated models or textures. The one exception is sound, which may be
 free CC0 recordings credited in `public/assets/CREDITS.md`.
 
-This file replaces Omni's workflow for this game: no tickets, plan approvals, tab sessions, signed
-comments or merge gate. Underkeep's sections in the repo's `AGENTS.md` don't apply here either. The
-repo's commands, CI and general rules (no code comments, pinned versions, `.ts` imports) do.
+The game grew up in a private repo as Chess-5.6, and its history came along: `(vibe-games #41)` in an old
+commit is a pull request there. The save still lives under the old name (`chess-5.6.game.v1` and its
+neighbours in `localStorage`), so renaming those keys would lose everyone's game.
+
+This repo is public. Nothing private goes into a file, a commit message or a pull request: no email
+addresses, home folder paths or keys.
+
+## Commands
+
+Node 24 (`.nvmrc`).
+
+```bash
+npm ci                   # install
+npm run typecheck
+npm run lint             # ESLint with typescript-eslint, type-checked rules
+npm run format:check     # Prettier; npm run format writes the fixes
+npm test                 # Vitest, every src/**/*.test.ts
+npm run build            # the site, in dist/
+npm run play             # build a copy, serve it and open it
+```
+
+Tests never depend on chance: `vitest.setup.ts` gives every test the same sequence from `Math.random`.
+`LUCK=2 npm test` runs them with another one, which is worth doing after a change to anything random.
+
+CI (`.github/workflows/ci.yml`) runs all but `play` on every pull request. Prettier and ESLint skip
+`public/assets/`, which holds generated glTF, pictures and JSON.
+
+## Rules
+
+- **No code comments.** Names and structure carry the meaning. A constraint the code can't show goes in
+  this file. Lint and type pragmas aren't comments, but prefer code that needs none.
+- Pin exact dependency versions.
+- Relative imports name the `.ts` file (`./step.ts`), so Node can run the TypeScript scripts directly. It
+  also means no enums, namespaces or parameter properties: `erasableSyntaxOnly` enforces that.
+
+## Hosting
+
+`dist/` is a plain static site, about 110 MB, with no server behind it. `base` is `./`, so it runs from
+any folder of any host.
+
+- **GitHub Pages:** `.github/workflows/pages.yml` publishes every push to `main`, but only once Pages is
+  switched on for the repo with GitHub Actions as its source. Until then it skips itself.
+- **Netlify:** `netlify.toml` holds the build command and the folder.
+- Link previews need the site's full address for their picture. The build reads it from `SITE_URL` (the
+  Pages workflow sets it) or `URL` (Netlify sets it), and leaves the picture out when neither is there.
+- Where there's no WebGPU, three.js falls back to WebGL 2 by itself, and the game still plays.
 
 ## Agents
 
@@ -30,8 +73,7 @@ Only the main agent uses the Blender that Tim has open.
 ## A piece of work
 
 1. Agree with Tim in chat on what to build. Small changes need no plan.
-2. Branch from the latest `main`: `git fetch origin && git switch -c <slug> origin/main`. This game has
-   one long-lived worktree, still named `.claude/worktrees/next-game`, so the main clone stays on `main`.
+2. Branch from the latest `main`: `git fetch origin && git switch -c <slug> origin/main`.
 3. Build it, committing as you go. Run the repo's checks.
 4. Start `reviewer` with what the change should do, and `playtester` too if it can be seen. Fix the
    must-fixes, and fix or decline the rest with a reason. After large fixes, have it reviewed again,
@@ -40,7 +82,7 @@ Only the main agent uses the Blender that Tim has open.
 6. The main agent squash-merges the PR once it's reviewed and CI is green. Tim has approved this for every
    PR of this game. Never push to `main` or force-push: a hook blocks both.
 
-Tim plays with `npm run play -w chess-5.6`, which builds a copy and serves that. Never give him `npm run dev` to
+Tim plays with `npm run play`, which builds a copy and serves that. Never give him `npm run dev` to
 play with while you work: every file you save reloads his page in the middle of a game. Never run `play`
 yourself either: it replaces the files his game is served from.
 
@@ -65,9 +107,9 @@ the official one is probably on: ask Tim to untick it, tick MCP for Blender and 
 ## Assets
 
 ```bash
-npm run assets -w chess-5.6                  # rebuild everything, a few minutes
-npm run assets -w chess-5.6 -- board         # rebuild only the named steps, then pack
-npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
+npm run assets                  # rebuild everything, a few minutes
+npm run assets -- board         # rebuild only the named steps, then pack
+npm run shot -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 ```
 
 - `scripts/assets.ts` lists the steps. They need Blender, and `cwebp` on the PATH. Their raw output stays in
