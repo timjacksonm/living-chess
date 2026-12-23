@@ -385,3 +385,18 @@ def claws():
 
 
 CORE = (torso, neck, skull)
+
+
+def hold(skin, slot):
+    w, p = skin.weights, skin.points
+    hip, stifle = (np.array(JOINTS[name]) for name in ("hip", "stifle"))
+    down = (hip[2] - p[:, 2]) / (hip[2] - stifle[2])
+    ahead = p[:, 0] - (hip[0] + (stifle[0] - hip[0]) * np.clip(down, 0, 1))
+    loose = 0.8 * smooth(0.40, 0.06, ahead) * smooth(-0.2, 0.25, down) * smooth(1.6, 1.4, down) * smooth(0.03, 0.10, np.abs(p[:, 1])) * (ahead > 0)
+    for side, mask in (("L", p[:, 1] >= 0), ("R", p[:, 1] < 0)):
+        limb = [slot[f"{bone}_{side}"] for bone in ("femur", "tibia", "foot", "toes")]
+        leg = w[:, limb].sum(1)
+        more = np.clip(loose * mask - leg, 0, None)
+        body = np.setdiff1d(np.arange(w.shape[1]), limb)
+        w[:, body] *= (1 - more / np.maximum(1 - leg, 1e-6))[:, None]
+        w[:, limb[0]] += more

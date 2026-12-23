@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import { describe, expect, it } from "vitest";
 import { createMood } from "../animals/act.ts";
-import { type Kind, DT, SPECIES, beastOn } from "../animals/testing.ts";
+import { type Kind, DT, SPECIES, beastOn, run } from "../animals/testing.ts";
 import type { PieceKind } from "../chess/rules.ts";
 import { DRYING, PRIDE, compose, habitsOf } from "./gestures.ts";
 
@@ -26,7 +26,7 @@ describe("the idle habits", () => {
 
   it.each(PIECES)("of the %s move smoothly and keep its paws above the ground", (piece) => {
     const { style } = SPECIES[CAST[piece]];
-    for (const habit of [...habitsOf(piece, "white"), PRIDE[style], DRYING[style]])
+    for (const habit of [...habitsOf(piece, "white"), PRIDE[style], ...DRYING[style]])
       for (const way of [-1, 1] as const) {
         const { beast } = beastOn(() => 0, { kind: CAST[piece] });
         beast.put(0, 0, 0, true);
@@ -55,5 +55,42 @@ describe("the idle habits", () => {
         expect(lowest).toBeGreaterThan(-0.02);
         expect(Object.values(beast.act.paws).every(({ weight }) => weight === 0)).toBe(true);
       }
+  });
+
+  it("of the mandrill scratches its own chest with a straight wrist", () => {
+    const [scratch] = habitsOf("bishop", "white");
+    for (const way of [-1, 1] as const) {
+      const { beast } = beastOn(() => 0, { kind: "mandrill" });
+      beast.put(0, 0, 0, true);
+      beast.stand(false);
+      run(beast, 1.5);
+      const side = way > 0 ? "R" : "L";
+      const unit = beast.species.size * beast.species.scale;
+      const [elbow, wrist, tip, chest] = [0, 1, 2, 3].map(() => new THREE.Vector3()) as [
+        THREE.Vector3,
+        THREE.Vector3,
+        THREE.Vector3,
+        THREE.Vector3,
+      ];
+      const high: number[] = [];
+      for (let past = 0; past < scratch!.seconds; past += DT) {
+        const share = past / scratch!.seconds;
+        Object.assign(beast.mood, createMood());
+        scratch!.show(share, beast.mood, beast, way);
+        beast.update(DT);
+        if (share < 0.2 || share > 0.8) continue;
+        beast.at(`forearm_${side}`, elbow);
+        beast.at(`hand_${side}`, wrist);
+        beast.at(`fingers_${side}`, tip);
+        beast.at("chest", chest);
+        high.push(tip.y);
+        expect(tip.distanceTo(chest) / unit).toBeLessThan(0.55);
+        expect(tip.x).toBeGreaterThan(chest.x);
+        expect(elbow.z * way).toBeGreaterThan(tip.z * way);
+        expect(tip.sub(wrist).angleTo(wrist.sub(elbow))).toBeLessThan(0.12);
+      }
+      const strokes = high.filter((y, i) => y < (high[i - 1] ?? y) && y <= (high[i + 1] ?? y));
+      expect(strokes.length).toBeGreaterThan(5);
+    }
   });
 });

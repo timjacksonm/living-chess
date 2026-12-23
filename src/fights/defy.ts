@@ -91,7 +91,7 @@ const GORE: Blow = {
 
 const HOOVES: Blow = {
   seconds: 1.05,
-  hits: [0.58],
+  hits: [0.64],
   noise: "crack",
   reach: 0.72,
   show: (t, duel, target) => {
@@ -110,7 +110,8 @@ const HOOVES: Blow = {
         .copy(before(duel, 0.64, lerp(0.4, 1.2, up) + beat, sign * 0.1))
         .lerp(target, 0.75 * down);
       hoof.weight = between(0, 0.12, t) * (1 - between(0.78, 0.96, t));
-      hoof.curl = 0.9 * up;
+      hoof.curl = 0.45 * up;
+      hoof.lined = t > 0.42 && t < 0.74 ? 1 : 0;
     }
   },
 };

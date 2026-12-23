@@ -5,6 +5,7 @@ import type { Pace, Team } from "./ui/hud.ts";
 
 const GAME = "chess-5.6.game.v1";
 const HABITS = "chess-5.6.habits.v1";
+const SEATED = "chess-5.6.seated.v1";
 
 export interface Habits {
   team: Team;
@@ -15,18 +16,18 @@ export interface Habits {
 
 const USUAL: Habits = { team: "pride", level: 2, pace: "calm", muted: false };
 
-const read = (key: string): unknown => {
+const read = (key: string, shelf: () => Storage = () => localStorage): unknown => {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? "null");
+    return JSON.parse(shelf().getItem(key) ?? "null");
   } catch {
     return null;
   }
 };
 
-const write = (key: string, value: unknown) => {
+const write = (key: string, value: unknown, shelf: () => Storage = () => localStorage) => {
   try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
+    shelf().removeItem(key);
+    if (value !== null) shelf().setItem(key, JSON.stringify(value));
   } catch {
     return;
   }
@@ -62,4 +63,8 @@ export const loadHabits = (): Habits => {
 };
 export const keepHabits = (habits: Habits) => {
   write(HABITS, habits);
+};
+export const wasSeated = () => read(SEATED, () => sessionStorage) === true;
+export const keepSeated = (seated: boolean) => {
+  write(SEATED, seated || null, () => sessionStorage);
 };

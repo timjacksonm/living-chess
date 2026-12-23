@@ -9,6 +9,7 @@ import { resultText, statusText } from "./words.ts";
 export type { HudActions, HudState, Pace, Team } from "./state.ts";
 
 export interface Hud {
+  wake: () => void;
   update(state: HudState): void;
 }
 
@@ -34,6 +35,7 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
   const over = createOver(actions);
   const screens = [title, playing, promotion, over];
   const layer = make("div", "hud", ...screens.map((screen) => screen.element), live);
+  layer.inert = true;
   root.append(layer);
 
   const screenFor = ({ phase, promoting }: HudState) => {
@@ -53,6 +55,9 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
       const news = announcement(state);
       if (news !== announced) say(news);
       announced = news;
+    },
+    wake: () => {
+      layer.inert = false;
     },
   };
 }

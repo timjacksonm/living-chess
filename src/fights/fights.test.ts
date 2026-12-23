@@ -126,6 +126,22 @@ function stage(
       clung = Math.max(clung, past);
     }
   };
+  const angle = (beast: Beast, side: "L" | "R") => {
+    const [elbow, wrist, tip] = ["forearm", "hand", "fingers"].map((bone) =>
+      beast.at(`${bone}_${side}`, new THREE.Vector3()),
+    ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    return tip.sub(wrist).angleTo(wrist.sub(elbow));
+  };
+  const watchBlows = ({ beast, heard }: typeof hunter) => {
+    const now = heard.filter(({ noise }) => noise === "crack").length;
+    if (now === (blows.get(beast) ?? 0)) return;
+    blows.set(beast, now);
+    for (const side of ["L", "R"] as const)
+      if (beast.act.paws[side === "L" ? "foreL" : "foreR"].weight > 0.9) {
+        landed += 1;
+        crooked = Math.max(crooked, angle(beast, side));
+      }
+  };
   const watchBites = () => {
     const now = hunter.heard.filter(({ noise }) => noise === "bite").length;
     if (now === bites) return;
@@ -133,6 +149,9 @@ function stage(
     const unit = hunter.beast.species.size * hunter.beast.species.scale;
     farBite = Math.max(farBite, nearestOf(prey.beast, hunter.beast.mouth(joint)) / unit);
   };
+  const blows = new Map<Beast, number>();
+  let crooked = 0;
+  let landed = 0;
   let retreat = 0;
   let recoil = 0;
   let caught = Infinity;
@@ -177,6 +196,8 @@ function stage(
     prey.beast.update(dt);
     watchLimbs(hunter);
     watchLimbs(prey);
+    watchBlows(hunter);
+    watchBlows(prey);
     if (touching) {
       watchTouch(hunter, prey);
       watchTouch(prey, hunter);
@@ -230,6 +251,8 @@ function stage(
     missed,
     clung,
     farBite,
+    crooked,
+    landed,
     caught,
     retreat,
     recoil,
@@ -270,6 +293,16 @@ describe("a fight", () => {
     expect(spin).toBeLessThan(SPINNING);
     expect(snap).toBeLessThan(SMALL.has(one) ? 31 : 25);
     expect(missed).toBeLessThan(SMALL.has(one) ? 0.68 : 0.42);
+  });
+
+  it.each(kinds)("of the %s lands every blow with a straight limb", { timeout: 20000 }, (one) => {
+    for (const other of kinds)
+      for (const tale of [{}, { defiant: true }]) {
+        const { crooked, landed } = fought(one, other, { tale });
+        expect(crooked).toBeLessThan(0.12);
+        if (!("defiant" in tale) && ["hoof", "tusker", "ape"].includes(SPECIES[one].style))
+          expect(landed).toBeGreaterThan(0);
+      }
   });
 
   const clawed = pairs.filter(([one]) => ["cat", "ape"].includes(SPECIES[one].style));

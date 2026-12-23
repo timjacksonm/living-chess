@@ -14,7 +14,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cache = process.env["SOUND_CACHE"] ?? join(tmpdir(), "chess-sounds");
 const out = join(root, "public", "assets", "sound");
 const read = <T>(name: string) => JSON.parse(readFileSync(join(root, "sound", name), "utf8")) as T;
-const sources = read<Record<string, [item: string, file: string]>>("sources.json");
+type Source = [item: string, file: string, title?: string];
+const sources = read<Record<string, Source>>("sources.json");
 const cuts = read<Record<Noise, Cut[]>>("cuts.json");
 mkdirSync(cache, { recursive: true });
 mkdirSync(out, { recursive: true });
@@ -24,17 +25,35 @@ const GAP = 0.08;
 const PEAK = 0.86;
 const LOUD = 0.17;
 const ATTACK = 0.006;
-const RUMBLING = "bush";
-const cleaned = (source: string) =>
-  `highpass=f=${source === RUMBLING ? "240:p=2,highpass=f=240" : "45"},afftdn=nr=12:nf=-42,lowpass=f=13000`;
+const RUMBLING: Record<string, number> = { bush: 240, mongooses: 420, african_otter: 260 };
+const FREESOUND = "freesound/";
+const cleaned = (source: string) => {
+  const rumble = RUMBLING[source];
+  const high = rumble ? `${String(rumble)}:p=2,highpass=f=${String(rumble)}` : "45";
+  return `highpass=f=${high},afftdn=nr=12:nf=-42,lowpass=f=13000`;
+};
+const homeOf = (item: string) =>
+  item.startsWith(FREESOUND)
+    ? `https://freesound.org/s/${item.slice(FREESOUND.length)}/`
+    : `https://archive.org/details/${item}`;
 
-async function fetched(source: string): Promise<string> {
+async function download(source: string): Promise<string> {
   const path = join(cache, `${source}.wav`);
   if (existsSync(path)) return path;
   const [item, file] = sources[source]!;
-  const url = `https://archive.org/download/${item}/${file.split("/").map(encodeURIComponent).join("/")}`;
+  const from = item.startsWith(FREESOUND)
+    ? "https://cdn.freesound.org/previews"
+    : `https://archive.org/download/${item}`;
+  const url = `${from}/${file.split("/").map(encodeURIComponent).join("/")}`;
   await run("curl", ["-sfL", "--retry", "2", "-o", `${path}.part`, url]);
   renameSync(`${path}.part`, path);
+  return path;
+}
+
+const downloads = new Map<string, Promise<string>>();
+function fetched(source: string): Promise<string> {
+  const path = downloads.get(source) ?? download(source);
+  downloads.set(source, path);
   return path;
 }
 
@@ -107,8 +126,8 @@ writeFileSync(join(out, "voices.json"), `${JSON.stringify(index)}\n`);
 const items = [...new Set(Object.values(sources).map(([item]) => item))].sort();
 const credits = items.map((item) => {
   const files = Object.values(sources).filter(([from]) => from === item);
-  const list = files.map(([, file]) => `  - ${file.split("/").at(-1)!}`).join("\n");
-  return `- [${item}](https://archive.org/details/${item})\n${list}`;
+  const list = files.map(([, file, title]) => `  - ${title ?? file.split("/").at(-1)!}`).join("\n");
+  return `- [${item}](${homeOf(item)})\n${list}`;
 });
 writeFileSync(
   join(root, "public", "assets", "CREDITS.md"),
@@ -116,7 +135,7 @@ writeFileSync(
 
 Every model, texture and animation in this game was made for it. The sounds are cut from recordings that
 their owners released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), hosted by the
-Internet Archive. Most come from the USC Cinema and Sunset Editorial sound effects collections.
+Internet Archive and Freesound. Most come from the USC Cinema and Sunset Editorial sound effects collections.
 \`npm run sounds\` cuts them again from the originals and writes this list.
 
 ${credits.join("\n")}

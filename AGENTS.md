@@ -40,7 +40,9 @@ Only the main agent uses the Blender that Tim has open.
 6. The main agent squash-merges the PR once it's reviewed and CI is green. Tim has approved this for every
    PR of this game. Never push to `main` or force-push: a hook blocks both.
 
-Tim runs the dev server: `npm run dev -w chess-5.6`.
+Tim plays with `npm run play -w chess-5.6`, which builds a copy and serves that. Never give him `npm run dev` to
+play with while you work: every file you save reloads his page in the middle of a game. Never run `play`
+yourself either: it replaces the files his game is served from.
 
 ## Blender
 
@@ -83,6 +85,13 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 
 ## Rendering
 
+- Nothing may compile a shader while the game runs: one built on the spot freezes the whole picture. Behind the
+  loading screen `stage.prepare` compiles every material in the background, hidden and out of view ones
+  included, and `rehearse` draws one frame in which the shadows and effects that aren't ready are skipped and
+  compiled. `veil.ts` turns that into the count.
+- A number that differs per species or plant goes into a shader through `dial` or `dye`
+  (`src/render/dial.ts`), never as a plain number: a plain one makes a new shader for every value. That was
+  266 shaders and 40 seconds on a first start, now 163 and 7.
 - `src/render/` knows nothing about jungles. A theme lives in `src/themes/<theme>/` and returns a
   `BoardView` (`src/render/contracts.ts`), which is all the game may use.
 - One square is 2 units, the board spans -8 to 8, `x` runs from file a to h and `z` from rank 8 to rank 1.
@@ -139,7 +148,8 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   the ground's light, and `beams(point)` for the shafts you see (`src/render/shafts.ts`): a hand-placed list
   (`BEAMS`), because haze that follows every gap in the leaves adds up to a grey wall.
 - Build a closed rock in any winding: `outward` in `board.py` turns every piece's faces out. Only front
-  faces are drawn, so an inside-out rock looks like torn paper.
+  faces are drawn, so an inside-out rock looks like torn paper. Small closed shapes (`Body` in `creatures.py`) have to
+  face out by themselves: an inside-out eyeball shows its back wall and looks like it's missing.
 - `spire` lifts its top edge into the slab wherever `roof` finds a gap, then carves the caves into the neck.
   A rock that only touches a root looks like it hangs from it.
 - `field` is an open sheet, so it needs `shadowSide` set to cast a shadow on the rock below.
@@ -161,6 +171,10 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `src/match/match.ts` owns the game's flow and is the only thing that calls `game.play`. The board follows:
   `perform` (`moves.ts`) turns one played move into a script, and `troupe.ts` knows which animal stands for
   which piece. `moves.test.ts` plays random games and checks every animal ends on its piece's square.
+- The game never waits on a scene or on the rival's worker. A scene that throws is dropped and the animals
+  are put where the position says (`safely`), a rival whose turn it is always thinks, and a worker that
+  doesn't answer within `PATIENCE_MS` is replaced. A reload in the middle of a game goes straight back into it
+  (`wasSeated`).
 - A piece's square changes the moment its move starts, not when it arrives. Undo can come at any time, so
   `regroup` compares the animals with the position and sends each to where it belongs.
 - `troupe.dismiss` takes an animal off its square but keeps it on stage until its body is buried. Anything that
@@ -172,10 +186,12 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   calm, and proud or beaten at the end. It writes only `beast.mood`, which `beast.ts` adds to the `act` a script sets, so the two
   never fight over a body. An animal in the current script (`players` in `match.ts`) keeps no mood. A hunter may
   creep `CREEP` off its square and back, so nothing may assume an idle animal stands exactly on its centre.
-- After a shower each animal shakes itself dry (`DRYING` in `gestures.ts`) at its own moment. `shiver` is the one mood that
-  rolls the whole body, from the head back, at a speed that follows the animal's size.
-- `gestures.ts` holds what an idle animal does. Every kind has its own `HABITS`, and an animal prefers one that nobody
-  else is showing. A gesture may use the head's `aim` and the forepaws, below the weight that lifts a foot, and `compose`
+- After a shower some of the animals dry off, spread over half a minute, each in one of several ways (`DRYING` in
+  `gestures.ts`). `shiver` is the one mood that rolls the whole body, from the head back, at a speed that follows the
+  animal's size.
+- `gestures.ts` holds what an idle animal does. Every kind has its own `HABITS`, and no two animals ever make the
+  same move at once: `offer` in `moods.ts` gives out only free ones, and an animal that finds none waits. Gestures that look
+  alike share a `kin`. A gesture may use the head's `aim` and the forepaws, below the weight that lifts a foot, and `compose`
   hands them back. When a script takes the animal, `relax` lets go over a moment.
 - A checkmate ends in `execute` (`moves.ts`): the attacker kills the king, who stays lying while moss grows, and only then
   does the phase become `over`. The winner stands watch on `vigilOf`, an empty square beside the king, near where it
@@ -205,6 +221,7 @@ src/animals/coat.ts        materials: skin, fur shells, hair ribbons, eyes, bloo
 src/animals/animal.ts      one piece: its own bones and wear, thinned with distance
 src/animals/rig.ts         bones in model axes, and two-bone limbs
 src/animals/beast.ts       how a four-legged animal moves, trunk and ears included
+src/animals/gallop.ts      the curves of a running stride: how each foot rises, folds and reaches, and how the back works
 src/animals/strike.ts      a striking foreleg: one straight line from elbow to toes
 src/animals/act.ts         what a fight can ask of a body on top of that: crouch, bite, reach, leap; and moods
 src/animals/limp.ts        a dead weight: points, ties and gravity that drive the same bones
@@ -221,13 +238,23 @@ src/render/blood.ts        flying drops, which stain the board where they land
 - All movement is worked out at runtime. A paw on the ground never moves until it's lifted, and the tests
   in `beast.test.ts` hold that for every kind, from sitting to walking and back. Legs reach for paws, never
   the other way round, and a walking body sinks when a leg is too short for its paw. It sinks once and stays down
-  (`SINKING`, `RISING`), because a body that dips and rises with every step looks like it marches.
+  (`SINKING`, `RISING`), because a body that dips and rises with every step looks like it marches. Shoulders and hips sink
+  apart, and the back follows the ground's slope: a cat with a forepaw in the water keeps its hips up.
+- `gait.heel` lets the heel drop back when a hind paw lands far ahead. Without it the cats' knees ride up to the hip and
+  the thigh pushes through the flank. `hold` in `lion.py` ties the loose flank skin to the thigh for the same reason. The
+  mandrill, whose walk Tim likes, has none.
+- The run follows slow-motion film of a cheetah: hind, hind, a stretched flight, fore, fore, a gathered flight. The curves
+  in `gallop.ts` are read off that film, so change them against film too. `Run.free` in `species.ts` says how much of it
+  an animal takes: 1 is the lioness's sprint, 0 the elephant, which never leaves its walk. In the reach the foreleg is
+  straight from shoulder to toes.
+- An animal that walks or runs looks where it's going, whatever it's watching. It looks around again once it stands.
 - A raised paw sits in one of two ways. With `lined` at 0 it's angled to the ground through `curl`, right for a step or a
   lick. In a blow `lined` is 1 and `strike.ts` takes over: forearm, paw and toes are one straight line, with the palm
   facing away from `normal`. `species.splay` makes up for toes that are sculpted curving toward the pads, so judge the
   line on a close picture, not from the bones. Tim wants no bend there at all, even if the paw goes through the other animal. The arm's roll
   is remembered from frame to frame and turns at a limited speed, because a roll worked out afresh flips over when the
-  arm points along `normal`. A paw waiting for its blow stays in `guard`, never at a fixed spot the body moves past.
+  arm points along `normal`. Hooves and the elephant's stomp are `lined` before they land too. `across` hangs the elbow
+  out to the side, for a hand that works on the animal's own chest. A paw waiting for its blow stays in `guard`, never at a fixed spot the body moves past.
 - `SkinnedMesh.count` draws the fur as shells of the same skin. A material that offsets a vertex adds the
   same offset to `positionPrevious` (`shifted` in `coat.ts`), or the fur smears as the animal moves.
 - A click or a pointer finds an animal through `outlineOf` (`src/match/outline.ts`) and `pickBody`
@@ -299,7 +326,11 @@ src/render/blood.ts        flying drops, which stain the board where they land
   lifts, and Escape never does), so `wake` keeps trying.
 - `sound/cuts.json` lists every cut as `[source, from, to, rate?, [rise, fall]?]` in seconds, and `sound/sources.json` where each
   recording comes from. `npm run sounds` downloads the originals to a temp folder (`SOUND_CACHE` to keep them),
-  cuts them into one file with an index, and writes `CREDITS.md`. It needs `ffmpeg`. Sources must be CC0.
+  cuts them into one file with an index, and writes `CREDITS.md`. It needs `ffmpeg`. Sources must be CC0, from the
+  Internet Archive or Freesound (`freesound/<id>` and the path of its preview).
+- An animal must never borrow a voice people know from another one: Tim heard at once that the meerkats' growl was a cat.
+  With no CC0 recording of the species, take a close relative or a call of the same shape, and match its pitch and rhythm
+  to published measurements. A meerkat's bark is noise without a tone, strongest near 1.3 kHz.
 - The old studio tapes start with a narrator naming the sound. Look at a spectrogram before cutting:
   `sox in.wav -n spectrogram -o out.png`.
 - The browser allows sound only after a click or a key, so `sound.ts` builds its `AudioContext` then. A hidden tab

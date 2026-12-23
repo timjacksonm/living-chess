@@ -18,6 +18,7 @@ import {
 } from "three/tsl";
 import { squareCenter } from "../../board/squares.ts";
 import { detail } from "../../render/detail.ts";
+import { dial, dye } from "../../render/dial.ts";
 import { swaying } from "../../render/motion.ts";
 import { thinned } from "../../render/thin.ts";
 import { type JungleAssets, type Placement, shapeOf } from "./assets.ts";
@@ -169,25 +170,26 @@ export function plant(
   const outcast = influence.outcast(home).toVertexStage();
   const wilt = smoothstep(0.45, 1, outcast)
     .mul(roaming ? 0 : 0.55)
-    .add(look.dry ?? 0)
+    .add(dial(look.dry ?? 0))
     .min(1);
   const grey = dot(base, vec3(0.3, 0.55, 0.15));
   const faded = mix(base, vec3(grey).mul(vec3(0.95, 0.72, 0.45)), wilt);
   const glowing = smoothstep(0.9, 1, paint.y);
   const shade = paint.z.mul(paint.y.sub(0.5).mul(0.5).add(1)).mul(variety.mul(0.4).add(0.8));
   const hue = vec3(variety.mul(0.22).add(0.9), 1, variety.mul(-0.2).add(1.05));
+  const tint = dye(look.tint);
   const color = faded
-    .mul(look.shines ? mix(vec3(0.9, 1, 0.8), vec3(...look.tint), glowing) : vec3(...look.tint))
+    .mul(look.shines ? mix(vec3(0.9, 1, 0.8), tint, glowing) : tint)
     .mul(hue)
     .mul(shade);
 
   const material = new THREE.MeshSSSNodeMaterial({ side: THREE.DoubleSide });
   material.colorNode = color;
   if (!look.shines) material.normalNode = normalMap(detail(maps.leaf_normal, at), vec2(0.8));
-  material.roughnessNode = surface.g.sub(look.shine ?? 0).max(0.46);
+  material.roughnessNode = surface.g.sub(dial(look.shine ?? 0)).max(0.46);
   material.metalnessNode = float(0);
   material.aoNode = paint.z.clamp(0.2, 1);
-  const through = look.through ?? 1;
+  const through = dial(look.through ?? 1);
   material.thicknessColorNode = color
     .mul(vec3(1.5, 1.45, 0.7))
     .mul(surface.b)
@@ -225,8 +227,8 @@ export function plant(
     const outside = lip.pow(1.5).mul(0.85).add(0.08).mul(veins).mul(rim.mul(0.8).add(0.5));
     const inside = lip.oneMinus().mul(1.1).add(0.8);
     const strength = frontFacing.select(outside, inside).add(stamen.mul(1.6));
-    const [r, g, b] = look.shines;
-    material.emissiveNode = vec3(r, variety.mul(0.7).add(0.65).mul(g), b)
+    material.emissiveNode = dye(look.shines)
+      .mul(vec3(1, variety.mul(0.7).add(0.65), 1))
       .mul(glowing)
       .mul(pulse)
       .mul(strength);
@@ -246,7 +248,7 @@ export function plant(
   const bend = flutter
     .mul(gust)
     .mul(paint.x)
-    .mul(0.028 * (look.sway ?? 1));
+    .mul(dial(0.028 * (look.sway ?? 1)));
   material.positionNode = swaying(
     root.xyz
       .add(local.mul(vec3(grow, grow.mul(squash), grow)))

@@ -68,21 +68,27 @@
     ["camel", 6.6, 7.25, 1.35]
   ],
   "pawn_chitter": [
-    ["monkeys_chirping", 5.85, 7.1, 1.12],
-    ["monkeys_chirping", 9.4, 10.95, 1.12],
-    ["monkeys_chirping", 15.3, 16.9, 1.12],
-    ["small_monkey", 9.6, 10.75, 1.1]
+    ["guinea_pig", 13.0, 14.05],
+    ["guinea_pig", 20.92, 21.95],
+    ["grey_squirrel", 13.93, 14.75, 0.8],
+    ["grey_squirrel", 14.5, 15.4, 0.8]
+  ],
+  "pawn_bark": [
+    ["grey_squirrel", 6.44, 7.5, 0.62],
+    ["grey_squirrel", 12.19, 12.86, 0.62],
+    ["grey_squirrel", 13.14, 13.72, 0.62]
+  ],
+  "pawn_snarl": [
+    ["mongooses", 0.76, 1.12, 0.94],
+    ["mongooses", 2.22, 2.56, 0.94],
+    ["mongooses", 4.08, 4.5, 0.94],
+    ["mongooses", 8.42, 8.92, 0.94]
   ],
   "pawn_shriek": [
-    ["small_monkey", 2.65, 3.45, 1.15],
-    ["excited_monkey", 11.7, 12.65, 1.15],
-    ["excited_monkey", 13.4, 14.4, 1.15],
-    ["small_monkey", 7.35, 8.15, 1.15]
-  ],
-  "pawn_growl": [
-    ["alley_cat", 4.55, 6.4, 1.35],
-    ["alley_cat", 15.95, 17.15, 1.35],
-    ["alley_cat", 11.5, 13.3, 1.35]
+    ["african_otter", 0.68, 1.11, 1.12],
+    ["african_otter", 0.0, 0.29, 1.12],
+    ["african_otter", 0.47, 0.67, 1.12],
+    ["mongooses", 10.0, 10.55, 1.2]
   ],
   "step_heavy": [
     ["fall_grass", 0.12, 0.62, 0.8],

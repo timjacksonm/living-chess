@@ -33,7 +33,7 @@ class Body:
         LON, LAT = np.meshgrid(lon, lat)
         ball = np.stack([np.sin(LAT) * np.cos(LON), np.sin(LAT) * np.sin(LON), np.cos(LAT)], -1).reshape(-1, 3)
         paint = color(ball) if callable(color) else color
-        self.add(ball * radii + center, grid_faces(detail, detail * 2), paint, weights)
+        self.add(ball * radii + center, grid_faces(detail, detail * 2)[:, ::-1], paint, weights)
 
     def tube(self, points, radii, color, weights=(0, 0), count=9, sides=7):
         path = curve(points, count)
@@ -148,7 +148,7 @@ def frog():
     base.ellipsoid([0, 0.052, 0.076], [0.053, 0.050, 0.033], white, detail=18)
     base.ellipsoid([0, 0.088, 0.068], [0.036, 0.024, 0.019], white, detail=14)
     for side in (-1, 1):
-        base.ellipsoid([side * 0.034, 0.070, 0.104], [0.020, 0.020, 0.019], white, detail=12)
+        base.ellipsoid([side * 0.032, 0.066, 0.099], [0.020, 0.022, 0.0185], white, detail=12)
         limb([[side * 0.036, -0.058, 0.052], [side * 0.078, -0.012, 0.050], [side * 0.088, 0.030, 0.036]], [0.024, 0.023, 0.014], count=12)
         limb([[side * 0.088, 0.030, 0.034], [side * 0.092, -0.022, 0.018], [side * 0.072, -0.060, 0.012]], [0.014, 0.014, 0.009], count=12)
         limb([[side * 0.072, -0.060, 0.012], [side * 0.092, -0.028, 0.007], [side * 0.106, 0.010, 0.007]], [0.010, 0.008, 0.006], count=10)
@@ -194,15 +194,15 @@ def frog():
     triangles = body.mesh("frog")
     eyes = Body()
     for side in (-1, 1):
-        aim = Vector((side * 0.86, 0.38, 0.28)).normalized()
+        aim = Vector((side * 0.82, 0.55, 0.1)).normalized()
 
         def iris(ball, aim=aim):
             facing = ball @ np.array(aim)
             upright = np.abs(ball @ np.array(aim.cross(Vector((0, 0, 1))).normalized()))
-            red = mix(srgb("#7c0a06"), srgb("#e02a10"), smooth(0.4, 0.9, facing)[:, None])
-            return mix(red, srgb("#050304"), (smooth(0.22, 0.14, upright) * smooth(0.55, 0.7, facing))[:, None])
+            red = mix(srgb("#8a0e06"), srgb("#f0300f"), smooth(0.2, 0.75, facing)[:, None])
+            return mix(red, srgb("#050304"), (smooth(0.2, 0.13, upright) * smooth(0.6, 0.72, facing))[:, None])
 
-        eyes.ellipsoid(np.array([side * 0.0445, 0.0745, 0.1065]), [0.0182, 0.0182, 0.0182], iris, (0, 0.5), 22)
+        eyes.ellipsoid(np.array([side * 0.0415, 0.0750, 0.1040]), [0.0185, 0.0185, 0.0185], iris, (0, 0.5), 30)
     return triangles, eyes.mesh("frogeyes")
 
 

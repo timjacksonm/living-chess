@@ -8,7 +8,8 @@ import { type Opponent, SearchCancelled } from "../chess/opponent.ts";
 import type { Habits } from "../keepsake.ts";
 import type { Farewell } from "./farewell.ts";
 import { type Save, createMatch } from "./match.ts";
-import { board, casting, chosen, skies, thickets } from "./testing.ts";
+import { habitsOf, moveOf } from "./gestures.ts";
+import { board, casting, chosen, glowing, skies, thickets } from "./testing.ts";
 
 const NOWHERE = new THREE.Ray(new THREE.Vector3(0, 60, 0), new THREE.Vector3(0, 1, 0));
 const camera = new THREE.PerspectiveCamera();
@@ -30,6 +31,7 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
   const { cast, made } = casting();
   const mourned: Farewell[] = [];
   let save: Save = { team: "pride", level: 1, game: { start, moves: [] } };
+  const kept: (Save | null)[] = [];
   const habits: Habits = { team: "pride", level: 1, pace, muted: false };
   const match = createMatch(
     new THREE.Scene(),
@@ -39,6 +41,7 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     {
       changed: () => undefined,
       keep: (next) => {
+        kept.push(next);
         save = next ?? save;
       },
       mourn: (farewell) => {
@@ -57,6 +60,7 @@ function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Se
     run,
     made,
     mourned,
+    kept,
     play: (from: string, to: string, luck?: number) => {
       const chance = vi.spyOn(Math, "random");
       if (luck !== undefined) chance.mockReturnValue(luck);
@@ -379,6 +383,60 @@ describe("a match", () => {
     expect(stage.match.state()).toMatchObject({ thinking: false, turn: "you" });
   });
 
+  it("lets the rival answer even when a scene breaks down", async () => {
+    const stage = theatre(QUEEN_TAKES, {
+      opponent: { ...silent, choose: (source) => Promise.resolve(answer(source)) },
+    });
+    const complaint = vi.spyOn(console, "error").mockReturnValue();
+    const hunter = stage.onStage().find((beast) => distance(beast, squareOf("d1")) < 0.1);
+    if (!hunter) throw new Error("nobody stands on d1");
+    vi.spyOn(hunter, "walkTo").mockImplementationOnce(() => {
+      throw new Error("the lioness forgot her part");
+    });
+    stage.play("d1", "d5");
+    expect(complaint).toHaveBeenCalledOnce();
+    expectOrder(stage);
+    await Promise.resolve();
+    stage.run(20);
+    expect(stage.match.state()).toMatchObject({ turn: "you", busy: false });
+    expect(stage.match.state().moves).toHaveLength(2);
+    complaint.mockRestore();
+  });
+
+  it("ends a game at the instant pace even when the winner's voice fails", () => {
+    const stage = theatre("6k1/5ppp/8/8/8/8/3Q1PPP/6K1 w - - 0 1", { pace: "instant" });
+    const complaint = vi.spyOn(console, "error").mockReturnValue();
+    stage.match.press(NOWHERE, squareOf("d2"));
+    for (const beast of stage.made)
+      vi.spyOn(beast, "say").mockImplementation(() => {
+        throw new Error("hoarse");
+      });
+    stage.match.press(NOWHERE, squareOf("d8"));
+    expect(complaint).toHaveBeenCalledOnce();
+    expect(stage.match.state()).toMatchObject({ phase: "over", result: { winner: "you" } });
+    complaint.mockRestore();
+  });
+
+  it("keeps a new game before its first move, so a reload never brings back an older one", () => {
+    const { match, kept } = theatre(QUEEN_TAKES);
+    match.start({ team: "outcast", level: 3 });
+    expect(kept.at(-1)).toMatchObject({ team: "outcast", level: 3, game: { moves: [] } });
+  });
+
+  it("shows an instant answer for a moment only, so it never looks like a choice", async () => {
+    const stage = theatre(QUEEN_TAKES, {
+      pace: "instant",
+      opponent: { ...silent, choose: (source) => Promise.resolve(answer(source)) },
+    });
+    stage.play("d1", "d2");
+    await Promise.resolve();
+    stage.run(1);
+    expect(stage.match.state().turn).toBe("you");
+    expect(glowing.size).toBe(2);
+    stage.run(2);
+    expect(glowing.size).toBe(0);
+  });
+
   it("raises undergrowth over a promotion and parts it again", () => {
     const stage = theatre(PROMOTES);
     thickets.length = 0;
@@ -500,22 +558,49 @@ describe("moods", () => {
     expect(distance(beast, squareOf("d4"))).toBeLessThan(0.2);
   });
 
-  it("shakes the animals dry after a shower, each at its own moment", () => {
-    const stage = theatre("4k3/pp6/8/8/8/8/6PP/3QKB2 w - - 0 1");
-    const began = new Map<Beast, number>();
+  it("dries the animals after a shower, never two shaking at once", () => {
+    const stage = theatre("4k3/pppp4/8/8/8/8/4PPPP/3QKB2 w - - 0 1");
+    const shaken = new Set<Beast>();
+    let most = 0;
     skies.rain = 0.9;
     stage.run(20);
     expect(stage.onStage().some((beast) => beast.mood.shiver !== 0)).toBe(false);
     skies.rain = 0.1;
     for (let past = 0; past < 40; past += DT) {
       stage.run(DT / 2);
-      for (const beast of stage.onStage())
-        if (beast.mood.shiver > 0.02 && !began.has(beast)) began.set(beast, past);
+      const shaking = stage.onStage().filter((beast) => beast.mood.shiver > 0.02);
+      for (const beast of shaking) shaken.add(beast);
+      most = Math.max(most, shaking.length);
     }
     skies.rain = 0;
-    expect(began.size).toBe(stage.onStage().length);
-    const moments = [...began.values()].map((past) => past.toFixed(1));
-    expect(new Set(moments).size).toBeGreaterThan(moments.length / 2);
+    expect(most).toBe(1);
+    expect(shaken.size).toBeLessThan(stage.onStage().length / 2);
+  });
+
+  it("never lets two animals make the same move at once", () => {
+    const pieces = ["king", "queen", "rook", "bishop", "knight", "pawn"] as const;
+    const moves = new Set(
+      pieces.flatMap((piece) => [...habitsOf(piece, "white"), ...habitsOf(piece, "black")]),
+    );
+    const showing = new Map<unknown, Set<Beast>>();
+    for (const move of moves) {
+      const { show } = move;
+      vi.spyOn(move, "show").mockImplementation((share, into, beast, way) => {
+        const together = showing.get(moveOf(move)) ?? new Set();
+        showing.set(moveOf(move), together.add(beast));
+        show(share, into, beast, way);
+      });
+    }
+    const stage = theatre("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    let shown = 0;
+    for (let past = 0; past < 60; past += DT) {
+      showing.clear();
+      stage.run(DT / 2);
+      for (const together of showing.values()) expect(together.size).toBe(1);
+      shown = Math.max(shown, showing.size);
+    }
+    expect(shown).toBeGreaterThan(4);
+    vi.restoreAllMocks();
   });
 
   it("looks up at thunder without leaving its square", () => {

@@ -22,7 +22,6 @@ LOOKS = {
         "pink": "#a8776a",
         "nail": "#b7a287",
         "hair": "#3a2a20",
-        "mud": 0.0,
         "scarred": False,
         "broken": None,
         "whiskers": 0.12,
@@ -37,7 +36,6 @@ LOOKS = {
         "pink": "#5f423c",
         "nail": "#564a3e",
         "hair": "#0d0a08",
-        "mud": 1.0,
         "scarred": True,
         "broken": "R",
         "dull": 0.8,
@@ -132,12 +130,6 @@ def paint(p, n, jawed, look):
         (tone["pink"], root * freckle * 0.40),
         (tone["pink"], trunk * smooth(1.28, 1.44, along) * 0.45),
     )
-    if look["mud"]:
-        splash = smooth(0.62, 0.40, z + 0.16 * broad + 0.05 * patch)
-        color = painted(color, (srgb("#1a1310"), splash * 0.7))
-        relief = mix(relief, 0.5 + 0.2 * patch, splash * 0.5)
-    else:
-        color = painted(color, (srgb("#33291f"), smooth(0.50, 0.44, z + 0.07 * broad + 0.03 * patch) * 0.72))
     color = color * (1 + 0.10 * broad + 0.12 * fine)[:, None]
 
     eye = (h - EYE) @ GAZE

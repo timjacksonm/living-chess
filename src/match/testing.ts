@@ -8,6 +8,8 @@ export const thickets: { square: number; withered: boolean; parted: boolean }[] 
 
 export const chosen = new Set<number>();
 
+export const glowing = new Set<number>();
+
 export const skies = { rain: 0, thunder: 0 };
 
 export const board = {
@@ -16,7 +18,10 @@ export const board = {
   heightAt: bumpy,
   step: () => undefined,
   bleed: () => undefined,
-  setGlow: () => undefined,
+  setGlow: (squares: Iterable<number>) => {
+    glowing.clear();
+    for (const square of squares) glowing.add(square);
+  },
   setChosen: (squares: Iterable<number>) => {
     chosen.clear();
     for (const square of squares) chosen.add(square);

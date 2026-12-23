@@ -38,10 +38,6 @@
     "HORSE/ANMLHors_Horse trots in on hard dirt; stops; trotting_CS_USC.wav"
   ],
   "camel": ["SSE_Library_ANIMALS", "WILD/ANMLWild_Camels grunt and call; birds in bg_CS_USC.wav"],
-  "monkeys_chirping": ["Red_Library_Animals_Misc", "R01-07-Monkeys Chirping.wav"],
-  "small_monkey": ["Red_Library_Animals_Misc", "R02-02-Small Monkey.wav"],
-  "excited_monkey": ["Red_Library_Animals_Misc", "R02-01-Excited Monkey.wav"],
-  "alley_cat": ["SSE_Library_ANIMALS", "CAT DOMESTIC/ANMLCat_Vicious alley cat fight_CS_USC.wav"],
   "fall_grass": [
     "Designers-Choice-Collection-Fight",
     "FIGHT/BODYFALL/FGHTBf-Samsung Galaxy Smartphone, CU_Bodyfall, On Grass_Nicholas Judy_TDC.wav"
@@ -78,5 +74,21 @@
   "thunder_long": [
     "SSE_Library_WEATHER",
     "THUNDER/THUN_Thunder; long distant rolling sound_CS_USC.wav"
-  ]
+  ],
+  "mongooses": [
+    "freesound/784607",
+    "784/784607_15895934-hq.mp3",
+    "Small Mammals - Kusimanse Mongoose; Two Mongooses Snarling by TheKingOfGeeks360"
+  ],
+  "grey_squirrel": [
+    "freesound/744596",
+    "744/744596_205108-hq.mp3",
+    "Squirrel, Grey alarm calls by genghisattenborough"
+  ],
+  "guinea_pig": [
+    "freesound/840081",
+    "840/840081_15895934-hq.mp3",
+    "Rodents - Guinea Pig, Coronet, Bubble by TheKingOfGeeks360"
+  ],
+  "african_otter": ["freesound/59825", "59/59825_599669-hq.mp3", "african_otter by stamperadam"]
 }

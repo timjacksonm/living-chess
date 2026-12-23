@@ -58,6 +58,7 @@ const ASTRAY = 0.3;
 const ASKEW = 0.3;
 const ARRIVAL = 1.5;
 const CURIOUS = 3.4;
+const TRACE = 1.6;
 const LIGHTING = 14;
 const PICKED = 0.55;
 const sideOf = (team: Team): Side => (team === "pride" ? "white" : "black");
@@ -86,6 +87,7 @@ export function createMatch(
   let onStage: Script | null = null;
   let playing: Move | null = null;
   let players: (Actor | undefined)[] = [];
+  let trace = 0;
   let noticed: THREE.Vector3 | null = null;
   let pointed: Actor | undefined;
   let aimed: number | null = null;
@@ -172,7 +174,7 @@ export function createMatch(
   }
 
   const think = (tries = 2) => {
-    if (game.isOver() || game.turn === mine()) return;
+    if (game.turn === mine() || game.isOver()) return;
     thinking = true;
     thought = 0;
     reply = null;
@@ -188,6 +190,27 @@ export function createMatch(
     );
   };
 
+  const settle = () => {
+    onStage = playing = promoting = greeting = null;
+    players = [];
+    asides = [];
+    board.thicket.part();
+    board.partCanopy(null);
+    troupe.settle();
+  };
+
+  const safely = (scene: () => void) => {
+    try {
+      scene();
+    } catch (reason) {
+      console.error(reason);
+      settle();
+      troupe.arrange(game.position.pieces());
+      over();
+      changed();
+    }
+  };
+
   const play = (choice: MoveChoice) => {
     selected = aimed = null;
     promoting = null;
@@ -197,28 +220,24 @@ export function createMatch(
     board.setGlow([]);
     board.setControl(controlMap(game.position));
     if (habits.pace === "instant") {
-      asides = [];
-      troupe.arrange(game.position.pieces());
-      if (game.turn === mine()) board.setGlow([move.from, move.to], move.captured ? [move.to] : []);
-      troupe.at(move.to)?.beast.say(move.captured ? "threat" : "mutter", 0.6);
-      heed();
-      over();
+      safely(() => {
+        asides = [];
+        troupe.arrange(game.position.pieces());
+        if (game.turn === mine()) {
+          board.setGlow([move.from, move.to], move.captured ? [move.to] : []);
+          trace = TRACE;
+        }
+        troupe.at(move.to)?.beast.say(move.captured ? "threat" : "mutter", 0.6);
+        heed();
+        over();
+      });
     } else {
       playing = move;
       onStage = stageMove(move);
-      onStage.next();
+      safely(() => onStage?.next());
     }
     think();
     changed();
-  };
-
-  const settle = () => {
-    onStage = playing = promoting = greeting = null;
-    players = [];
-    asides = [];
-    board.thicket.part();
-    board.partCanopy(null);
-    troupe.settle();
   };
 
   const open = (next: Game) => {
@@ -332,17 +351,24 @@ export function createMatch(
   const advance = (dt: number) => {
     const swift = dt * SPEED[habits.pace];
     thought += dt;
-    asides = asides.filter((script) => !script.next(swift).done);
-    if (onStage?.next(swift).done) {
+    safely(() => {
+      asides = asides.filter((script) => !script.next(swift).done);
+      if (!onStage?.next(swift).done) return;
       onStage = playing = null;
       players = [];
       over();
       changed();
-    }
+    });
+    if (phase === "playing" && !onStage && !thinking) think();
     if (thinking && reply && !onStage && thought > LEAST_THOUGHT) {
+      const answer = reply;
       thinking = false;
-      play(reply);
+      reply = null;
+      safely(() => {
+        play(answer);
+      });
     }
+    if (trace > 0 && (trace -= dt) <= 0 && selected === null) board.setGlow([]);
     if (greeting && (greeting.wait -= dt) < 0) {
       greeting.king.beast.roar();
       greeting = null;
@@ -364,6 +390,7 @@ export function createMatch(
     start: (choice) => {
       ({ team, level } = choice);
       open(createGame());
+      keep({ team, level, game: game.save() });
     },
     resume: (save) => {
       ({ team, level } = save);

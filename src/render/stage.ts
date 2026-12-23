@@ -36,6 +36,8 @@ export interface Stage {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   compose: (toSun: THREE.Vector3, beams: Sunlight) => void;
+  prepare: (onProgress: (share: number) => void) => Promise<void>;
+  drawn: () => Promise<void>;
   setPixelRatio: (ratio: number) => void;
   detail: () => number;
   setDetail: (share: number) => void;
@@ -62,6 +64,7 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
   let shafts: Shafts | null = null;
   let detail = 1;
   let refine: (share: number) => void = () => undefined;
+  let prepare: Stage["prepare"] = () => Promise.resolve();
 
   return {
     renderer,
@@ -103,6 +106,28 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
         shafts?.setDetail(share);
       };
       refine(detail);
+      prepare = async (onProgress) => {
+        const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+        scenePass.setSize(size.x, size.y);
+        renderer.setRenderTarget(scenePass.renderTarget);
+        renderer.setMRT(buffers);
+        const everyone: { object: THREE.Object3D; visible: boolean; frustumCulled: boolean }[] = [];
+        scene.traverse((object) => {
+          const { visible, frustumCulled } = object;
+          everyone.push({ object, visible, frustumCulled });
+          object.visible = true;
+          object.frustumCulled = false;
+        });
+        try {
+          await renderer.compileAsync(scene, camera, null, ({ loaded, total }) => {
+            onProgress(loaded / total);
+          });
+        } finally {
+          for (const { object, ...was } of everyone) Object.assign(object, was);
+          renderer.setRenderTarget(null);
+          renderer.setMRT(null);
+        }
+      };
       const inner = screenUV.clamp(vec2(2).div(screenSize), vec2(1).sub(vec2(2).div(screenSize)));
       const picture = steady.getTextureNode();
       const glow = bloom(picture.sample(inner), 0.22, 0.4, 1);
@@ -123,6 +148,11 @@ export async function createStage(canvas: HTMLCanvasElement): Promise<Stage> {
       const grain = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).mul(0.012);
       pipeline.outputNode = vec4(contrasted.mul(vignette).add(grain), 1);
       pipeline.needsUpdate = true;
+    },
+    prepare: (onProgress) => prepare(onProgress),
+    drawn: async () => {
+      const { device } = renderer.backend as unknown as { device?: GPUDevice };
+      await device?.queue.onSubmittedWorkDone();
     },
     setPixelRatio: (ratio) => {
       renderer.setPixelRatio(ratio);

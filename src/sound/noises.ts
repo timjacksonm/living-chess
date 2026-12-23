@@ -18,8 +18,9 @@ export const NOISES = [
   "okapi_scream",
   "okapi_chuff",
   "pawn_chitter",
+  "pawn_bark",
+  "pawn_snarl",
   "pawn_shriek",
-  "pawn_growl",
   "step_heavy",
   "step_hoof",
   "step_soft",
@@ -77,12 +78,12 @@ export const VOICES: Record<Style, Record<Call, Noise>> = {
     grip: "okapi_snort",
   },
   dart: {
-    boast: "pawn_growl",
-    threat: "pawn_growl",
-    alarm: "pawn_chitter",
+    boast: "pawn_bark",
+    threat: "pawn_snarl",
+    alarm: "pawn_bark",
     scream: "pawn_shriek",
     mutter: "pawn_chitter",
-    grip: "pawn_growl",
+    grip: "pawn_snarl",
   },
 };
 

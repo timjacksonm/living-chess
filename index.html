@@ -25,27 +25,58 @@
         place-items: center;
         background: #010202;
         transition: opacity 1.8s ease;
-        pointer-events: none;
+        z-index: 2;
       }
-      #veil::after {
-        content: "";
-        width: min(240px, 50vw);
-        height: 2px;
-        background: linear-gradient(#d9b866, #d9b866) 0 / calc(var(--share, 0) * 100%) 100%
-          no-repeat #1b2015;
-      }
-      #veil.failed::after {
-        content: "The board couldn't load. Reload the page to try again.";
-        width: auto;
-        height: auto;
-        background: none;
+      #veil p {
+        margin: 0;
         color: #d9b866;
         font:
           16px/1.5 Georgia,
           serif;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
+      #veil .count {
+        margin-bottom: 14px;
+        font-size: 26px;
+      }
+      #veil .bar {
+        position: relative;
+        width: min(260px, 56vw);
+        height: 2px;
+        overflow: hidden;
+        background: #1b2015;
+      }
+      #veil .vine,
+      #veil .glint {
+        position: absolute;
+        inset: 0;
+      }
+      #veil .vine {
+        background: #d9b866;
+        transform: scaleX(0);
+        transform-origin: left;
+      }
+      #veil .glint {
+        background: linear-gradient(90deg, #fff0, #fff6e0aa, #fff0) 0 / 30% 100% no-repeat;
+        animation: glint 1.9s linear infinite;
+      }
+      @keyframes glint {
+        from {
+          transform: translateX(-30%);
+        }
+        to {
+          transform: translateX(100%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #veil .glint {
+          display: none;
+        }
       }
       #veil.gone {
         opacity: 0;
+        pointer-events: none;
       }
     </style>
   </head>

@@ -73,9 +73,10 @@ export function* kick(clash: Clash): Script {
             .lerp(mark.normal, 1 - up)
             .normalize();
           paw.weight = between(0, 0.12, t) * (1 - between(0.8, 0.98, t));
-          paw.curl = 0.9 * up;
+          paw.curl = 0.45 * up;
+          paw.lined = t > 0.43 && t < 0.8 ? 1 : 0;
         }
-        if (hit || t < 0.62) return;
+        if (hit || t < 0.65) return;
         hit = true;
         duel.wound("crack", mark.at, 75, 1.8, UP, 1);
         if (!prey.isDown()) {

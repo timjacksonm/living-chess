@@ -1,7 +1,7 @@
 import { type Breed, createAnimal, createBreed } from "./animal.ts";
 import type { Surroundings } from "./coat.ts";
 import { type Beast, type Ground, type Temper, createBeast } from "./beast.ts";
-import { loadAnimal } from "./model.ts";
+import { type AnimalModel, loadAnimal } from "./model.ts";
 import type { Ears } from "../sound/noises.ts";
 import {
   type Species,
@@ -39,27 +39,28 @@ export interface Cast {
   make: (name: BreedName, phase: number) => Beast;
 }
 
-export async function loadCast(
+export type Models = ReadonlyMap<BreedName, AnimalModel>;
+
+export async function loadModels(
   base: string,
-  around: Surroundings,
-  ground: Ground,
-  ears: Ears,
   onProgress: (share: number) => void,
-): Promise<Cast> {
+): Promise<Models> {
   const names = Object.keys(BREEDS) as BreedName[];
   let done = 0;
   const arrived = () => {
     done += 1;
     onProgress(done / (names.length * 3));
   };
-  const breeds = new Map<BreedName, Breed>(
+  return new Map(
     await Promise.all(
-      names.map(async (name): Promise<[BreedName, Breed]> => {
-        const model = await loadAnimal(base, name, arrived);
-        return [name, createBreed(BREEDS[name], model, around)];
-      }),
+      names.map(async (name) => [name, await loadAnimal(base, name, arrived)] as const),
     ),
   );
+}
+
+export function createCast(models: Models, around: Surroundings, ground: Ground, ears: Ears): Cast {
+  const breeds = new Map<BreedName, Breed>();
+  for (const [name, model] of models) breeds.set(name, createBreed(BREEDS[name], model, around));
   return {
     make: (name, phase) => {
       const breed = breeds.get(name);

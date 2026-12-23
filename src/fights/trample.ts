@@ -108,6 +108,7 @@ export function* trample(clash: Clash): Script {
         foot.at.lerpVectors(from, spot, over).addScaledVector(UP, up * 0.62 * unit * power);
         foot.weight = 1;
         foot.curl = 0.5 * up;
+        foot.lined = t > 0.4 && t < 0.88 ? 1 : 0;
         act.pitch = 0.24 * up * power;
         act.nod = -0.15 + 0.25 * up;
         act.lean = -0.05 * up;

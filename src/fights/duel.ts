@@ -352,6 +352,8 @@ function* runDown(duel: Duel, stop: number, lands: number): Script {
 }
 
 export const FLIGHT = 0.4;
+const STRETCHED = 0.2;
+const SETTING = 0.66;
 
 export interface Leap {
   end: THREE.Vector3;
@@ -387,6 +389,7 @@ export function* leap(duel: Duel, { end, seconds, height, lands, grips, poise }:
       fore.normal.copy(UP).lerp(hold.normal, near).normalize();
       fore.weight = between(0, 0.22, t);
       fore.curl = 0.25 * (1 - t);
+      fore.lined = t > STRETCHED && t < SETTING ? 1 : 0;
       const hind = act.paws[sign < 0 ? "hindL" : "hindR"];
       hunter.toWorld(
         lerp(-1.02, -0.42, between(0.45, 1, t)) * size,

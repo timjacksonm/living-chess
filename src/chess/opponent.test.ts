@@ -24,10 +24,11 @@ class HeldWorker implements ThinkingWorker {
   }
 }
 
-function setup() {
+function setup(patienceMs?: number) {
   const workers: HeldWorker[] = [];
   const opponent = createOpponent({
     seed: 5,
+    ...(patienceMs !== undefined && { patienceMs }),
     startWorker: () => {
       const worker = new HeldWorker();
       workers.push(worker);
@@ -81,6 +82,15 @@ describe("the opponent", () => {
     const broken = opponent.choose("nonsense", 1);
     worker(0).answer();
     await expect(broken).rejects.toThrow("FEN");
+  });
+
+  it("gives up on a worker that never answers and starts another", async () => {
+    const { opponent, worker } = setup(5);
+    await expect(opponent.choose(START_FEN, 1)).rejects.toThrow("never answered");
+    expect(worker(0).terminated).toBe(true);
+    const next = opponent.choose(START_FEN, 1);
+    worker(1).answer();
+    await expect(next).resolves.toHaveProperty("side", "white");
   });
 
   it("refuses to think after it is disposed", async () => {

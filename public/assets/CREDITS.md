@@ -2,7 +2,7 @@
 
 Every model, texture and animation in this game was made for it. The sounds are cut from recordings that
 their owners released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), hosted by the
-Internet Archive. Most come from the USC Cinema and Sunset Editorial sound effects collections.
+Internet Archive and Freesound. Most come from the USC Cinema and Sunset Editorial sound effects collections.
 `npm run sounds` cuts them again from the originals and writes this list.
 
 - [Designers-Choice-Collection-Fight](https://archive.org/details/Designers-Choice-Collection-Fight)
@@ -24,9 +24,6 @@ Internet Archive. Most come from the USC Cinema and Sunset Editorial sound effec
   - R25-01-Big Jungle Ambience.wav
 - [Red_Library_Animals_Misc](https://archive.org/details/Red_Library_Animals_Misc)
   - R01-33-Elephant Snort.wav
-  - R01-07-Monkeys Chirping.wav
-  - R02-02-Small Monkey.wav
-  - R02-01-Excited Monkey.wav
 - [SSE_Library_AMBIENCE](https://archive.org/details/SSE_Library_AMBIENCE)
   - AMBTrop_Jungle background 2_CS_USC.wav
 - [SSE_Library_ANIMALS](https://archive.org/details/SSE_Library_ANIMALS)
@@ -45,10 +42,17 @@ Internet Archive. Most come from the USC Cinema and Sunset Editorial sound effec
   - ANMLHors_Excited horse whinny; strange squealing;_CS_USC.wav
   - ANMLHors_Horse trots in on hard dirt; stops; trotting_CS_USC.wav
   - ANMLWild_Camels grunt and call; birds in bg_CS_USC.wav
-  - ANMLCat_Vicious alley cat fight_CS_USC.wav
 - [SSE_Library_WATER](https://archive.org/details/SSE_Library_WATER)
   - WATRFlow_Gentle river or stream flowing_CS_USC.wav
 - [SSE_Library_WEATHER](https://archive.org/details/SSE_Library_WEATHER)
   - THUN_Thunder claps with long ring out; variation_CS_USC.wav
   - THUN_Rolling thunder rumble_CS_USC.wav
   - THUN_Thunder; long distant rolling sound_CS_USC.wav
+- [freesound/59825](https://freesound.org/s/59825/)
+  - african_otter by stamperadam
+- [freesound/744596](https://freesound.org/s/744596/)
+  - Squirrel, Grey alarm calls by genghisattenborough
+- [freesound/784607](https://freesound.org/s/784607/)
+  - Small Mammals - Kusimanse Mongoose; Two Mongooses Snarling by TheKingOfGeeks360
+- [freesound/840081](https://freesound.org/s/840081/)
+  - Rodents - Guinea Pig, Coronet, Bubble by TheKingOfGeeks360

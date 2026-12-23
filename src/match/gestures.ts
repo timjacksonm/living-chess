@@ -12,12 +12,14 @@ export interface Gesture {
   seconds: number;
   call?: Call;
   upright?: boolean;
+  kin?: string;
   show: (share: number, into: Mood, beast: Beast, way: Way) => void;
 }
 
 interface Extras {
   call?: Call;
   upright?: boolean;
+  kin?: string;
 }
 
 const wave = (share: number) => Math.sin(Math.PI * share);
@@ -28,6 +30,8 @@ const gesture = (seconds: number, show: Gesture["show"], extras: Extras = {}): G
   show,
   ...extras,
 });
+
+export const moveOf = (shown: Gesture) => shown.kin ?? shown;
 
 const LOOSE = 0.97;
 const spot = new THREE.Vector3();
@@ -68,21 +72,29 @@ const byShoulder = (beast: Beast, way: Way, x: number, y: number, z: number) => 
 };
 
 const yawn = (deep: number, seconds: number) =>
-  gesture(seconds, (t, into, _, way) => {
-    const open = between(0.12, 0.42, t) * (1 - between(0.6, 0.82, t));
-    into.gape += deep * open;
-    into.nod += 0.32 * deep * wave(t);
-    into.turn += 0.12 * way * open;
-    into.snarl += 0.5 * open;
-  });
+  gesture(
+    seconds,
+    (t, into, _, way) => {
+      const open = between(0.12, 0.42, t) * (1 - between(0.6, 0.82, t));
+      into.gape += deep * open;
+      into.nod += 0.32 * deep * wave(t);
+      into.turn += 0.12 * way * open;
+      into.snarl += 0.5 * open;
+    },
+    { kin: "yawn" },
+  );
 
 const survey = (wide: number, seconds: number) =>
-  gesture(seconds, (t, into, _, way) => {
-    const swing = Math.sin(t * Math.PI * 2) * held(t, 0.12);
-    into.turn += wide * way * swing;
-    into.nod += 0.1 * held(t);
-    into.ears += 0.5 * swing;
-  });
+  gesture(
+    seconds,
+    (t, into, _, way) => {
+      const swing = Math.sin(t * Math.PI * 2) * held(t, 0.12);
+      into.turn += wide * way * swing;
+      into.nod += 0.1 * held(t);
+      into.ears += 0.5 * swing;
+    },
+    { kin: "survey" },
+  );
 
 const GROOM = gesture(6.5, (t, into, beast, way) => {
   const up = held(t, 0.16);
@@ -126,7 +138,7 @@ const smell = (ahead: number, seconds: number, bend: number) =>
       into.low += bend * 1.8 * down;
       into.ears += 0.3 * Math.sin(t * 9) * down;
     },
-    { upright: true, call: "mutter" },
+    { upright: true, call: "mutter", kin: "smell" },
   );
 
 const GRAZE = gesture(
@@ -217,15 +229,36 @@ const FLAP = gesture(2.4, (t, into) => {
   into.snarl += Math.sin(t * Math.PI * 3) ** 2 * 0.8;
 });
 
-const SCRATCH = gesture(3.6, (t, into, beast, way) => {
-  const up = held(t, 0.17);
-  const rub = Math.sin(t * 3.6 * Math.PI * 2 * 3.6);
-  beast.touch("trunk", 0.62, way * (1.15 + 0.16 * rub), touch);
-  raise(beast, way, touch.at, up, 0.5);
-  beast.act.paws[foreOf(way)].normal.set(0, 1, 0).lerp(touch.normal, up).normalize();
-  into.lean -= 0.07 * way * up;
-  into.turn += 0.35 * way * up;
-  into.nod -= 0.16 * up;
+const BURSTS = [
+  { from: 0.14, to: 0.36, high: 1.36, round: 0.3 },
+  { from: 0.42, to: 0.6, high: 1.24, round: 0.05 },
+  { from: 0.65, to: 0.86, high: 1.12, round: 0.4 },
+] as const;
+const RAKES = 4.4;
+const SCRATCH = gesture(5.6, (t, into, beast, way) => {
+  const up = held(t, 0.13);
+  let [high, round, busy]: number[] = [BURSTS[0].high, BURSTS[0].round, 0];
+  for (const burst of BURSTS) {
+    const there = between(burst.from - 0.07, burst.from, t);
+    high = lerp(high!, burst.high, there);
+    round = lerp(round!, burst.round, there);
+    busy = Math.max(busy!, there * (1 - between(burst.to - 0.03, burst.to + 0.02, t)));
+  }
+  const beat = (t * 5.6 * RAKES) % 1;
+  const pull = beat < 0.6 ? ease(beat / 0.6) : 1 - ease((beat - 0.6) / 0.4);
+  const off = beat < 0.6 ? 0 : wave((beat - 0.6) / 0.4);
+  beast.touch("trunk", high! + (0.07 - 0.15 * pull) * busy!, way * (Math.PI + round!), touch);
+  const { size, scale } = beast.species;
+  touch.at.addScaledVector(touch.normal, (0.028 * off * busy! - 0.05) * size * scale);
+  raise(beast, way, touch.at, up, 0.45 + 0.45 * pull * busy!);
+  const paw = beast.act.paws[foreOf(way)];
+  paw.lined = paw.across = 1;
+  paw.normal.set(0, 1, 0).lerp(touch.normal, up).normalize();
+  into.lean += (0.05 + 0.012 * (pull - 0.5) * busy!) * way * up;
+  into.turn -= 0.3 * way * up;
+  into.nod -= (0.42 + 0.03 * pull * busy!) * up;
+  into.ears += 0.2 * up;
+  into.snarl += 0.22 * busy!;
 });
 
 const PICK_AND_EAT = gesture(5.4, (t, into, beast, way) => {
@@ -426,24 +459,30 @@ export const PRIDE: Record<Style, Gesture> = {
   dart: CROW,
 };
 
-const shakeOff = (seconds: number, wide: number) =>
-  gesture(
-    seconds,
-    (t, into) => {
-      const strong = between(0.1, 0.3, t) * (1 - between(0.55, 0.95, t));
-      into.shiver += wide * strong;
-      into.nod -= 0.16 * strong;
-      into.low += 0.1 * strong;
-      into.ears += 0.3 * Math.sin(t * seconds * 23) * strong;
-    },
-    { upright: true },
-  );
-export const DRYING: Record<Style, Gesture> = {
-  cat: shakeOff(2.1, 1),
-  ape: shakeOff(1.7, 0.75),
-  tusker: FLAP,
-  hoof: shakeOff(1.8, 0.6),
-  dart: shakeOff(1.3, 1),
+const SHAKEN: Record<Style, number> = { cat: 1, ape: 0.75, tusker: 0, hoof: 0.6, dart: 1 };
+const SHAKE = gesture(
+  1.9,
+  (t, into, { species }) => {
+    const strong = between(0.1, 0.3, t) * (1 - between(0.55, 0.95, t));
+    into.shiver += SHAKEN[species.style] * strong;
+    into.nod -= 0.16 * strong;
+    into.low += 0.1 * strong;
+    into.ears += 0.3 * Math.sin(t * 44) * strong;
+  },
+  { upright: true },
+);
+const FLICK = gesture(1.4, (t, into) => {
+  const strong = held(t, 0.2);
+  into.turn += 0.34 * Math.sin(t * Math.PI * 9) * strong;
+  into.ears += 0.5 * Math.cos(t * Math.PI * 9) * strong;
+  into.nod -= 0.14 * strong;
+});
+export const DRYING: Record<Style, readonly Gesture[]> = {
+  cat: [SHAKE, GROOM, FLICK],
+  ape: [SHAKE, SCRATCH, FLICK],
+  tusker: [FLAP, ROCK, TRUNK_SEARCH],
+  hoof: [SHAKE, EARS, FLANK_NIBBLE, FLICK],
+  dart: [SHAKE, SKY, FLICK],
 };
 
 export function relax({ act }: Beast, keep: number) {
@@ -456,7 +495,7 @@ export function compose({ act }: Beast) {
   act.reach = act.dive = 0;
   for (const name of ["foreL", "foreR"] as const) {
     const paw = act.paws[name];
-    paw.weight = paw.curl = 0;
+    paw.weight = paw.curl = paw.lined = paw.across = 0;
     paw.normal.set(0, 1, 0);
   }
 }

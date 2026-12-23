@@ -16,6 +16,7 @@ import {
   type Gesture,
   glance,
   habitsOf,
+  moveOf,
   nudge,
   relax,
   type Way,
@@ -67,9 +68,10 @@ const LETTING = 0.25;
 const RISING = 0.5;
 const DOWNPOUR = 0.6;
 const DRIZZLE = 0.2;
-const DRIPPING = 11;
-const pick = <T>(from: readonly T[]): T | undefined =>
-  from[Math.floor(Math.random() * from.length)];
+const DRIPPING = 28;
+const WET = 0.6;
+const TAKEN = 1.5;
+const pick = (from: readonly Gesture[]) => from[Math.floor(Math.random() * from.length)];
 
 export function createMoods(
   troupe: Troupe,
@@ -121,12 +123,16 @@ export function createMoods(
     if (mind.letting > 0) relax(beast, Math.exp(-dt * 16));
     else compose(beast);
   };
-  const habit = (actor: Actor): Gesture => {
-    const shared = new Set([...minds.values()].map(({ gesture }) => gesture));
-    const { last } = mindOf(actor);
-    const all = habitsOf(actor.kind, actor.side);
-    const fresh = all.filter((one) => one !== last && !shared.has(one));
-    return pick(fresh) ?? pick(all)!;
+  const offer = (mind: Mind, from: readonly Gesture[]): boolean => {
+    const taken = new Set<unknown>();
+    for (const { gesture } of minds.values()) if (gesture) taken.add(moveOf(gesture));
+    const free = from.filter((one) => !taken.has(moveOf(one)));
+    const chosen = pick(free.filter((one) => one !== mind.last)) ?? free[0];
+    if (chosen) make(mind, chosen);
+    return chosen !== undefined;
+  };
+  const show = (mind: Mind, from: readonly Gesture[]) => {
+    if (!offer(mind, from)) mind.wait = TAKEN * (1 + Math.random());
   };
 
   const feel = (actor: Actor, feeling: Feeling, focus: number | null = null) => {
@@ -221,7 +227,8 @@ export function createMoods(
     mind.wait = 7 + Math.random() * 16;
     if (feeling === "beaten") return;
     if (feeling === "proud") {
-      boast(actor, Math.random() < 0.6);
+      if (Math.random() < 0.6) boast(actor, true);
+      else show(mind, [PRIDE[style]]);
       return;
     }
     if (feeling === "hunting") {
@@ -241,16 +248,17 @@ export function createMoods(
         mind.creep = "out";
         return;
       }
-      make(mind, style === "cat" || style === "dart" ? WRIGGLE : CROSS[style][0]);
+      show(mind, [style === "cat" || style === "dart" ? WRIGGLE : CROSS[style][0]]);
       return;
     }
     if (feeling === "calm") {
       if (Math.random() < SOCIAL && greet(actor, mind)) return;
-      make(mind, rivalNear(actor) && Math.random() < 0.6 ? pick(CROSS[style])! : habit(actor));
+      const cross = rivalNear(actor) && Math.random() < 0.6;
+      show(mind, cross ? CROSS[style] : habitsOf(actor.kind, actor.side));
       return;
     }
     mind.wait = 2.5 + Math.random() * 4;
-    make(mind, pick(CROSS[style])!);
+    show(mind, CROSS[style]);
   };
 
   const weather = (actors: readonly Actor[]) => {
@@ -259,7 +267,7 @@ export function createMoods(
     soaked = rain > DOWNPOUR || (soaked && !over);
     for (const actor of actors) {
       const mind = mindOf(actor);
-      if (over) mind.dripping = 1 + Math.random() * DRIPPING;
+      if (over && Math.random() < WET) mind.dripping = 1 + Math.random() * DRIPPING;
       if (thunder === 0 || onStage(actor)) continue;
       mind.jolt = Math.max(mind.jolt, 0.4 * thunder * Math.random());
       actor.beast.perk();
@@ -332,8 +340,8 @@ export function createMoods(
           const idle = !beast.isWalking() && !mind.gesture;
           if (mind.creep) creep(actor, mind);
           else if (idle && mind.dripping < 0) {
-            mind.dripping = Infinity;
-            make(mind, DRYING[beast.species.style]);
+            const dried = offer(mind, DRYING[beast.species.style]);
+            mind.dripping = dried ? Infinity : TAKEN * (1 + Math.random());
           } else if (idle && mind.wait < 0) begin(actor, mind);
         }
         for (const name of FEELINGS) extra[name] = 0;

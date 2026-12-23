@@ -37,6 +37,7 @@ import {
   vec4,
 } from "three/tsl";
 import type { AnimalModel } from "./model.ts";
+import { dial, dye } from "../render/dial.ts";
 import type { Species } from "./species.ts";
 
 export const LAYERS = 18;
@@ -111,14 +112,16 @@ export function createCoat(
     .mul(edge.pow(3).mul(0.3))
     .mul(lit);
   const stains = [ownStain(0), ownStain(1)];
-  const { size } = species;
+  const { size, fur: hairs } = species;
+  const hide = dial(species.hide);
+  const grain = dial(1 / size);
   const spot = varying(uniform(model.frame).mul(vec4(positionGeometry, 1)).xyz);
-  const patchy = mx_noise_float(spot.mul(26 / size));
-  const runs = mx_noise_float(spot.mul(vec3(34 / size, 6 / size, 34 / size)));
+  const patchy = mx_noise_float(spot.mul(grain.mul(26)));
+  const runs = mx_noise_float(spot.mul(vec3(34, 6, 34).mul(grain)));
   const clots = patchy
     .mul(0.34)
     .add(runs.mul(0.4))
-    .add(mx_noise_float(spot.mul(80 / size)).mul(0.36));
+    .add(mx_noise_float(spot.mul(grain.mul(80))).mul(0.36));
   const bloody = stains
     .map((stain) => {
       const away = length(spot.sub(stain.xyz).mul(vec3(1, 0.62, 1)));
@@ -159,14 +162,14 @@ export function createCoat(
       .mul(mix(float(1), float(0.62), smoothstep(0.08, 0.4, data.r)))
       .mul(lie.mul(0.9).add(1)),
   );
-  if (species.hide > 0) skin.normalNode = bumpMap(data.b.mul(bare), float(species.hide * 6));
+  if (species.hide > 0) skin.normalNode = bumpMap(data.b.mul(bare), hide.mul(6));
   skin.roughnessNode = mix(
-    mix(float(0.95), float(0.52 + 0.3 * species.hide), bare),
-    float(0.42 + 0.2 * species.hide),
+    mix(float(0.95), hide.mul(0.3).add(0.52), bare),
+    hide.mul(0.2).add(0.42),
     bloody,
   ).mul(soaked.mul(-0.3).add(1));
   skin.specularIntensityNode = mix(float(0.4), float(1), bare);
-  skin.clearcoatNode = smoothstep(0.55, 0.95, bare).mul(0.08 * (1 - species.hide));
+  skin.clearcoatNode = smoothstep(0.55, 0.95, bare).mul(hide.oneMinus().mul(0.08));
   skin.clearcoatRoughnessNode = float(0.35);
   skin.emissiveNode = halo;
   Object.assign(skin, { receivedShadowNode: furShade });
@@ -174,10 +177,10 @@ export function createCoat(
   const fur = new THREE.MeshPhysicalNodeMaterial();
   const layer = layers.sub(float(instanceIndex)).div(layers);
   const height = varying(layer);
-  const rough = mx_noise_float(spot.mul(29 / size));
+  const rough = mx_noise_float(spot.mul(grain.mul(29)));
   const reach = texture(model.coat, at)
     .level(float(1))
-    .r.mul(species.fur.long)
+    .r.mul(dial(hairs.long))
     .mul(rough.mul(0.22).add(1));
   fur.positionNode = shifted(
     normalLocal
@@ -185,7 +188,7 @@ export function createCoat(
       .mul(reach.mul(layer.mul(0.62)))
       .add(tangentLocal.normalize().mul(reach.mul(layer.mul(layer).mul(0.95)))),
   );
-  const cells = at.mul(model.grain / species.fur.thick);
+  const cells = at.mul(dial(model.grain / hairs.thick));
   const cell = floor(cells);
   const seed = cell.x.add(cell.y.mul(4099));
   const middle = vec2(hash(seed), hash(seed.add(71)))
@@ -208,9 +211,10 @@ export function createCoat(
   );
   const shade = mix(float(0.42), float(1.12), height.pow(0.7));
   const ring = hash(seed.add(307)).mul(0.5).add(0.3);
-  const ticked = smoothstep(0.24, 0.06, height.sub(ring).abs()).mul(species.fur.ticked);
+  const flecked = dial(hairs.ticked);
+  const ticked = smoothstep(0.24, 0.06, height.sub(ring).abs()).mul(flecked);
   const grizzle = mix(
-    mix(vec3(1), vec3(0.62, 0.58, 0.55), species.fur.ticked),
+    mix(vec3(1), vec3(0.62, 0.58, 0.55), flecked),
     vec3(2.5, 2.2, 1.75),
     ticked.mul(mix(float(1), float(0.4), blur)),
   );
@@ -239,11 +243,11 @@ export function createCoat(
       time.mul(1.7).add(beat).sin(),
       time.mul(2.3).add(beat).sin().mul(0.4),
       time.mul(1.3).sub(beat).cos(),
-    ).mul(0.005 * size);
+    ).mul(dial(0.005 * size));
     const facing = cross(tangentLocal, eye.sub(positionLocal)).normalize();
     material.positionNode = shifted(
       facing
-        .mul(side.mul(ink.a).mul(thicken).mul(species.fur.strand))
+        .mul(side.mul(ink.a).mul(thicken).mul(dial(hairs.strand)))
         .add(wind.add(breeze).mul(along.mul(along))),
     );
     const round = varying(side.mul(2));
@@ -251,7 +255,7 @@ export function createCoat(
       ink.rgb.mul(ink.rgb).mul(mix(float(1), float(0.6), round.mul(round))),
     );
     material.normalNode = normalView;
-    material.roughnessNode = float(gloss);
+    material.roughnessNode = dial(gloss);
     material.specularIntensityNode = float(0.12);
     material.emissiveNode = vec3(...HALO)
       .mul(along.mul(0.16))
@@ -272,12 +276,12 @@ export function createCoat(
     .mul(0.5)
     .add(0.5);
   const [inner, outer] = species.iris;
-  const amber = mix(vec3(...inner), vec3(...outer), smoothstep(0.34, 0.8, spoke));
+  const amber = mix(dye(inner), dye(outer), smoothstep(0.34, 0.8, spoke));
   const pale = mix(amber, vec3(0.5, 0.42, 0.12), ink.b.mul(0.75));
   const milk = vec3(0.17, 0.19, 0.18);
   const iris = mix(pale, milk, blind.mul(0.72)).mul(fibre.mul(0.7).add(0.6));
   const limb = smoothstep(0.68, 0.82, spoke);
-  const slit = vec2(...species.pupil);
+  const slit = uniform(new THREE.Vector2(...species.pupil));
   const pupil = smoothstep(0.92, 1.08, length(flat.div(slit)));
   const seen = mix(mix(vec3(0.004), milk.mul(0.55), blind), iris, pupil);
   const ball = mix(seen, vec3(0.05, 0.03, 0.02), limb);

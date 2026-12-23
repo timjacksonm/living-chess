@@ -7,14 +7,15 @@ const ROLLING = 11;
 const STRAIGHTENING = 15;
 const CLOSE = 0.03;
 const ELBOW = [-0.6, -0.9, 0.3] as const;
+const ELBOW_ACROSS = [0.5, -0.75, 0.8] as const;
 
 export interface Strike {
   readonly line: number;
   rest: () => void;
   ease: (goal: number, dt: number) => void;
-  elbow: (loose: THREE.Vector3) => THREE.Vector3;
+  elbow: (loose: THREE.Vector3, across: number) => THREE.Vector3;
   wrist: (shoulder: THREE.Vector3, target: THREE.Vector3, elbow: THREE.Vector3) => THREE.Vector3;
-  pose: (dorsal: THREE.Vector3, dt: number) => void;
+  pose: (dorsal: THREE.Vector3, bent: number, dt: number) => void;
 }
 
 const quat = new THREE.Quaternion();
@@ -43,7 +44,11 @@ function createShaft(span: THREE.Vector3, face: THREE.Vector3) {
   };
 }
 
-export function createStrike(rig: Rig, side: "L" | "R", splay = 0): Strike {
+export function createStrike(
+  rig: Rig,
+  side: "L" | "R",
+  { splay = 0, hoofed = false } = {},
+): Strike {
   const [humerus, forearm, hand, fingers] = [
     `humerus_${side}`,
     `forearm_${side}`,
@@ -63,7 +68,8 @@ export function createStrike(rig: Rig, side: "L" | "R", splay = 0): Strike {
   palm.normalize();
   const flatHand = new THREE.Quaternion().setFromUnitVectors(palm, lower.normalize());
   const sole = new THREE.Vector3(Math.cos(splay), -Math.sin(splay), 0);
-  const flatToes = new THREE.Quaternion().setFromUnitVectors(sole, palm);
+  const flatToes = new THREE.Quaternion();
+  if (!hoofed) flatToes.setFromUnitVectors(sole, palm);
 
   const bend = new THREE.Quaternion();
   const toes = new THREE.Quaternion();
@@ -73,7 +79,12 @@ export function createStrike(rig: Rig, side: "L" | "R", splay = 0): Strike {
     bend: new THREE.Quaternion(),
     toes: new THREE.Quaternion(),
   };
-  const out = new THREE.Vector3(ELBOW[0], ELBOW[1], side === "L" ? -ELBOW[2] : ELBOW[2]);
+  const outward = ([x, y, z]: typeof ELBOW | typeof ELBOW_ACROSS) =>
+    new THREE.Vector3(x, y, side === "L" ? -z : z);
+  const out = outward(ELBOW);
+  const over = outward(ELBOW_ACROSS);
+  const knuckles = new THREE.Vector3(0, 0, 1);
+  const clenched = new THREE.Quaternion();
   const pole = new THREE.Vector3();
   const reached = new THREE.Vector3();
   const raised = new THREE.Vector3();
@@ -95,13 +106,13 @@ export function createStrike(rig: Rig, side: "L" | "R", splay = 0): Strike {
     ease: (wanted, dt) => {
       line += clamp(wanted - line, -dt / EASING, dt / EASING);
     },
-    elbow: (from) => pole.copy(from).lerp(out, line),
+    elbow: (from, across) => pole.copy(from).lerp(out, line).lerp(over, across),
     wrist: (shoulder, target, elbow) => {
       const joint = bendLimb(shoulder, target, thick, long + tip, elbow);
       along.subVectors(target, joint).normalize();
       return reached.copy(joint).addScaledVector(along, long);
     },
-    pose: (dorsal, dt) => {
+    pose: (dorsal, bent, dt) => {
       if (line === 0 && !steering) return;
       loose.arm.copy(rig.turnOf(humerus));
       loose.paw.copy(rig.turnOf(forearm));
@@ -126,7 +137,8 @@ export function createStrike(rig: Rig, side: "L" | "R", splay = 0): Strike {
       const twisted = arm.follow(raised, hinge, ROLLING * dt);
       const rolled = paw.follow(along, face, ROLLING * dt);
       bend.rotateTowards(straight ? flatHand : loose.bend, most);
-      toes.rotateTowards(straight ? flatToes : loose.toes, most);
+      clenched.setFromAxisAngle(knuckles, -bent).multiply(flatToes);
+      toes.rotateTowards(straight ? clenched : loose.toes, most);
       const off = Math.max(twisted, rolled, bend.angleTo(loose.bend), toes.angleTo(loose.toes));
       if (line === 0 && off < CLOSE) {
         steering = false;

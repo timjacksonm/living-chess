@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createGame } from "./chess/game.ts";
-import { keepGame, keepHabits, loadGame, loadHabits } from "./keepsake.ts";
+import { keepGame, keepHabits, keepSeated, loadGame, loadHabits, wasSeated } from "./keepsake.ts";
 
 const kept = new Map<string, string>();
+const visit = new Map<string, string>();
+const shelf = (things: Map<string, string>) => ({
+  getItem: (key: string) => things.get(key) ?? null,
+  setItem: (key: string, value: string) => things.set(key, value),
+  removeItem: (key: string) => things.delete(key),
+});
 beforeEach(() => {
   kept.clear();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => kept.get(key) ?? null,
-    setItem: (key: string, value: string) => kept.set(key, value),
-    removeItem: (key: string) => kept.delete(key),
-  });
+  visit.clear();
+  vi.stubGlobal("localStorage", shelf(kept));
+  vi.stubGlobal("sessionStorage", shelf(visit));
 });
 
 const USUAL = { team: "pride", level: 2, pace: "calm", muted: false };
@@ -34,6 +38,15 @@ describe("what the browser keeps", () => {
   ])("ignores a save with %s", (_, save) => {
     kept.set("chess-5.6.game.v1", JSON.stringify(save));
     expect(loadGame()).toBeNull();
+  });
+
+  it("knows for this visit only that a game was going on", () => {
+    expect(wasSeated()).toBe(false);
+    keepSeated(true);
+    expect(wasSeated()).toBe(true);
+    expect(kept.size).toBe(0);
+    keepSeated(false);
+    expect(wasSeated()).toBe(false);
   });
 
   it("falls back to the usual for each broken habit", () => {

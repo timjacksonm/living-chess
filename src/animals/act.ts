@@ -7,6 +7,7 @@ export interface PawHold {
   weight: number;
   curl: number;
   lined: number;
+  across: number;
 }
 
 export interface Act {
@@ -69,6 +70,7 @@ export const createAct = (): Act => ({
         weight: 0,
         curl: 0,
         lined: 0,
+        across: 0,
       },
     ]),
   ) as Record<FootName, PawHold>,
@@ -77,7 +79,7 @@ export const createAct = (): Act => ({
 export function calm(act: Act) {
   Object.assign(act, CALM);
   for (const paw of Object.values(act.paws)) {
-    paw.weight = paw.curl = paw.lined = 0;
+    paw.weight = paw.curl = paw.lined = paw.across = 0;
     paw.normal.set(0, 1, 0);
   }
 }

@@ -1,55 +1,57 @@
 import * as THREE from "three/webgpu";
 import { squareAt } from "./board/squares.ts";
 import { createPacer } from "./render/pacer.ts";
+import { rehearse } from "./render/rehearsal.ts";
 import { createStage } from "./render/stage.ts";
-import { loadCast } from "./animals/cast.ts";
+import { createCast, loadModels } from "./animals/cast.ts";
 import { squareNamed } from "./chess/rules.ts";
-import { keepGame, keepHabits, loadGame, loadHabits } from "./keepsake.ts";
+import { keepGame, keepHabits, keepSeated, loadGame, loadHabits, wasSeated } from "./keepsake.ts";
 import { createMatch } from "./match/match.ts";
 import { createJungle } from "./themes/jungle/index.ts";
 import { type Team, createHud } from "./ui/hud.ts";
 import { createSound } from "./sound/sound.ts";
+import { createVeil } from "./ui/veil.ts";
 import { SEATS, createView } from "./view.ts";
 
 const canvas = document.querySelector("canvas");
-const veil = document.querySelector<HTMLElement>("#veil");
-if (!canvas || !veil) throw new Error("index.html is missing the canvas or the veil");
+const curtain = document.querySelector<HTMLElement>("#veil");
+if (!canvas || !curtain) throw new Error("index.html is missing the canvas or the veil");
+const FETCHED = 0.35;
+const PREPARED = 0.8;
+const REHEARSED = 0.97;
+const veil = createVeil(curtain);
+const stumble = () => {
+  keepSeated(false);
+  veil.fail();
+};
+window.addEventListener("error", stumble);
 
 const habits = loadHabits();
 const query = new URLSearchParams(window.location.search);
 const load = async () => {
-  const stage = await createStage(canvas);
-  const progress = (share: number) => {
-    veil.style.setProperty("--share", String(share));
+  const fetched = { jungle: 0, animals: 0 };
+  const arrived = (part: keyof typeof fetched) => (share: number) => {
+    fetched[part] = share;
+    veil.reach(((fetched.jungle + fetched.animals) / 2) * FETCHED);
   };
-  const board = await createJungle(
-    stage.renderer,
-    stage.scene,
-    (share) => {
-      progress(share * 0.85);
-    },
-    query.get("weather"),
-  );
+  const raise = async () => {
+    const stage = await createStage(canvas);
+    const { renderer, scene } = stage;
+    const season = query.get("weather");
+    return { stage, board: await createJungle(renderer, scene, arrived("jungle"), season) };
+  };
+  const [{ stage, board }, models] = await Promise.all([
+    raise(),
+    loadModels(`${import.meta.env.BASE_URL}assets/jungle/`, arrived("animals")),
+  ]);
   const sound = createSound(
     `${import.meta.env.BASE_URL}assets/sound/`,
     board.waterfall,
     habits.muted,
   );
-  const cast = await loadCast(
-    `${import.meta.env.BASE_URL}assets/jungle/`,
-    board,
-    board,
-    sound,
-    (share) => {
-      progress(0.85 + share * 0.15);
-    },
-  );
-  return { stage, board, sound, cast };
+  return { stage, board, sound, cast: createCast(models, board, board, sound) };
 };
-const { stage, board, sound, cast } = await load().catch((reason: unknown) => {
-  veil.classList.add("failed");
-  throw reason;
-});
+const { stage, board, sound, cast } = await load();
 stage.compose(board.toSun, board.beams);
 
 const vector = (name: string) => {
@@ -74,15 +76,21 @@ const match = createMatch(stage.scene, board, cast, habits, {
   },
   mourn: view.mourn,
 });
-const settle = (wanted: number) => {
+const settle = (wanted: number, atOnce = false) => {
   seat = wanted % SEATS.length;
-  view.sit(SEATS[seat] ?? "chair", facing());
+  view.sit(SEATS[seat] ?? "chair", facing(), atOnce);
 };
-const adopt = (team: Team, level: number) => {
+const adopt = (team: Team, level: number, atOnce = false) => {
   Object.assign(habits, { team, level });
   keepHabits(habits);
+  keepSeated(true);
   pointing = null;
-  settle(0);
+  settle(0, atOnce);
+};
+const resume = (atOnce = false) => {
+  if (!saved) return;
+  adopt(saved.team, saved.level, atOnce);
+  match.resume(saved);
 };
 const hud = createHud(document.body, {
   chooseSide: (team) => {
@@ -96,12 +104,11 @@ const hud = createHud(document.body, {
     match.start(choice);
   },
   resume: () => {
-    if (!saved) return;
-    adopt(saved.team, saved.level);
-    match.resume(saved);
+    resume();
   },
   quit: () => {
     pointing = null;
+    keepSeated(false);
     match.quit();
     view.sit("title", facing());
   },
@@ -130,6 +137,7 @@ function refresh() {
   hud.update({ ...match.state(), muted: habits.muted, saved: saved !== null });
 }
 refresh();
+if (wasSeated()) resume(true);
 
 const ray = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -201,6 +209,31 @@ const followScreen = () => {
 };
 followScreen();
 
+const show = (dt: number, time: number) => {
+  view.update(dt);
+  sound.listen(stage.camera, board.weather.sky);
+  board.face(stage.camera);
+  board.update(dt);
+  match.update(dt, stage.camera, stage.renderer.domElement.height * stage.detail());
+  if (pointing) nameUnder(pointing);
+  stage.render(time);
+};
+
+const between = (from: number, to: number) => (share: number) => {
+  veil.reach(from + (to - from) * share);
+};
+const prepare = async () => {
+  await stage.prepare(between(FETCHED, PREPARED));
+  await rehearse(
+    stage.renderer,
+    () => {
+      show(0, 0);
+    },
+    between(PREPARED, REHEARSED),
+  );
+};
+await prepare();
+
 const timer = new THREE.Timer();
 const pacer = createPacer(stage.setDetail);
 let drawn = 0;
@@ -210,19 +243,19 @@ await stage.renderer.setAnimationLoop((now) => {
   timer.update(now);
   pacer.frame(now);
   const dt = Math.min(timer.getDelta(), 0.1);
-  view.update(dt);
-  sound.listen(stage.camera, board.weather.sky);
-  board.face(stage.camera);
-  board.update(dt);
-  match.update(dt, stage.camera, stage.renderer.domElement.height * stage.detail());
-  if (pointing) nameUnder(pointing);
-  stage.render(timer.getElapsed());
+  show(dt, timer.getElapsed());
   drawn += 1;
   frames += 1;
-  if (drawn === 4) {
-    veil.classList.add("gone");
-    Object.assign(globalThis, { __ready: true });
-  }
+  if (drawn === 4)
+    void stage
+      .drawn()
+      .then(veil.lift)
+      .then(() => {
+        window.removeEventListener("error", stumble);
+        hud.wake();
+        Object.assign(globalThis, { __ready: true });
+      })
+      .catch(stumble);
   if (now - started > 1000) {
     Object.assign(globalThis, {
       __stats: {

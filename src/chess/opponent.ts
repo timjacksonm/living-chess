@@ -12,6 +12,7 @@ export interface ThinkingWorker {
 export interface OpponentOptions {
   readonly seed?: number;
   readonly startWorker?: () => ThinkingWorker;
+  readonly patienceMs?: number;
 }
 
 export interface Opponent {
@@ -29,6 +30,7 @@ interface Pending {
   readonly id: number;
   readonly resolve: (move: Move) => void;
   readonly reject: (error: Error) => void;
+  readonly alarm: ReturnType<typeof setTimeout>;
 }
 
 type Question = ThinkRequest extends infer Request
@@ -38,12 +40,13 @@ type Question = ThinkRequest extends infer Request
   : never;
 
 const HINT_MS = 700;
+const PATIENCE_MS = 15_000;
 
 const startModuleWorker = (): ThinkingWorker =>
   new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 
 export function createOpponent(options: OpponentOptions = {}): Opponent {
-  const startWorker = options.startWorker ?? startModuleWorker;
+  const { startWorker = startModuleWorker, patienceMs = PATIENCE_MS } = options;
   let seed = options.seed ?? Math.floor(Math.random() * 0x7fffffff);
   let worker: ThinkingWorker | null = null;
   let pending: Pending | null = null;
@@ -60,7 +63,8 @@ export function createOpponent(options: OpponentOptions = {}): Opponent {
 
   const abandon = (error: Error) => {
     if (!pending) return;
-    const { reject } = pending;
+    const { reject, alarm } = pending;
+    clearTimeout(alarm);
     pending = null;
     stopWorker();
     reject(error);
@@ -71,7 +75,8 @@ export function createOpponent(options: OpponentOptions = {}): Opponent {
     worker = startWorker();
     worker.onmessage = ({ data }) => {
       if (pending?.id !== data.id) return;
-      const { resolve, reject } = pending;
+      const { resolve, reject, alarm } = pending;
+      clearTimeout(alarm);
       pending = null;
       if ("move" in data) resolve(data.move);
       else reject(new Error(data.error));
@@ -88,7 +93,10 @@ export function createOpponent(options: OpponentOptions = {}): Opponent {
     abandon(new SearchCancelled("A newer search replaced this one"));
     return new Promise<Move>((resolve, reject) => {
       const id = nextId++;
-      pending = { id, resolve, reject };
+      const alarm = setTimeout(() => {
+        abandon(new Error("The opponent never answered"));
+      }, patienceMs);
+      pending = { id, resolve, reject, alarm };
       ready().postMessage({ ...question, id });
     });
   };
