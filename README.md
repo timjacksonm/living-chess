@@ -33,7 +33,7 @@ teeth and bluff. In between they scratch, nudge their neighbors and shake off th
 
 **Every capture is a hunt.** The prey may bolt and be run down squares away, or turn and draw blood first.
 The jungle takes the body, while the blood stains the moss and drifts down the channels between the stones
-toward the waterfall. It's as graphic as a nature documentary, so it isn't for everyone.
+toward the waterfall.
 
 **A forest with its own life.** Every few minutes the light goes, thunder rolls and a shower comes through.
 The birds leave until it clears. Look closely and you'll find leafcutter ants carrying leaves along a log, a
@@ -41,8 +41,6 @@ tree frog, butterflies, and parrots, turacos and a hornbill that come and go.
 
 **A camera that's yours.** Drag to look around and scroll to get close. Go below the board too, where flowers
 glow under the rock and the waterfall turns to mist.
-
-**No music.** Only the forest and the animals, so play it with the sound on.
 
 ## The animals
 
@@ -53,12 +51,12 @@ glow under the rock and the waterfall turns to mist.
 | Rook   | African forest elephant                               |
 | Bishop | Mandrill                                              |
 | Knight | Okapi                                                 |
-| Pawns  | Meerkats for the Pride and mongooses for the Outcasts |
+| Pawns  | Meerkats for the Pride and Mongooses for the Outcasts |
 
 ## How to play
 
 - Click one of your animals and the squares it can reach light up. Click one of those to send it there.
-- There are six rivals, from the Cub, who "pounces on anything that moves and forgets to look back", to the
+- There are six rivals (difficulty settings), from the Cub, who "pounces on anything that moves and forgets to look back", to the
   Jungle King, who "sees the whole jungle and forgives nothing".
 - Or pick neither side, and watch two computers fight it out.
 - The menu in the corner has hints, take-backs, a faster pace, and an instant one that skips the hunts.
