@@ -16,13 +16,13 @@ beforeEach(() => {
   vi.stubGlobal("sessionStorage", shelf(visit));
 });
 
-const USUAL = { team: "pride", level: 2, pace: "calm", muted: false };
+const USUAL = { team: "pride", level: 2, own: null, pace: "calm", muted: false };
 
 describe("what the browser keeps", () => {
   it("gives a game back as it was", () => {
     const game = createGame();
     game.play({ from: 52, to: 36 });
-    const save = { team: "outcast", level: 4, game: game.save() } as const;
+    const save = { team: "outcast", level: 4, own: 3, game: game.save() } as const;
     keepGame(save);
     expect(loadGame()).toEqual(save);
     keepGame(null);
@@ -40,6 +40,12 @@ describe("what the browser keeps", () => {
     expect(loadGame()).toBeNull();
   });
 
+  it("reads a game saved before computers could play each other", () => {
+    const { team, level, game } = { team: "pride", level: 2, game: createGame().save() };
+    kept.set("chess-5.6.game.v1", JSON.stringify({ team, level, game }));
+    expect(loadGame()).toEqual({ team, level, own: null, game });
+  });
+
   it("knows for this visit only that a game was going on", () => {
     expect(wasSeated()).toBe(false);
     keepSeated(true);
@@ -53,7 +59,13 @@ describe("what the browser keeps", () => {
     expect(loadHabits()).toEqual(USUAL);
     kept.set("chess-5.6.habits.v1", JSON.stringify({ team: "outcast", level: 12, pace: "warp" }));
     expect(loadHabits()).toEqual({ ...USUAL, team: "outcast" });
-    keepHabits({ team: "outcast", level: 6, pace: "instant", muted: true });
-    expect(loadHabits()).toEqual({ team: "outcast", level: 6, pace: "instant", muted: true });
+    keepHabits({ team: "outcast", level: 6, own: 5, pace: "instant", muted: true });
+    expect(loadHabits()).toEqual({
+      team: "outcast",
+      level: 6,
+      own: 5,
+      pace: "instant",
+      muted: true,
+    });
   });
 });

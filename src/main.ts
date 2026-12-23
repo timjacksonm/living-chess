@@ -8,7 +8,7 @@ import { squareNamed } from "./chess/rules.ts";
 import { keepGame, keepHabits, keepSeated, loadGame, loadHabits, wasSeated } from "./keepsake.ts";
 import { createMatch } from "./match/match.ts";
 import { createJungle } from "./themes/jungle/index.ts";
-import { type Team, createHud } from "./ui/hud.ts";
+import { type Contest, createHud } from "./ui/hud.ts";
 import { createSound } from "./sound/sound.ts";
 import { createVeil } from "./ui/veil.ts";
 import { SEATS, createView } from "./view.ts";
@@ -81,29 +81,29 @@ const settle = (wanted: number, atOnce = false) => {
   seat = wanted % SEATS.length;
   view.sit(SEATS[seat] ?? "chair", facing(), atOnce);
 };
-const adopt = (team: Team, level: number) => {
-  Object.assign(habits, { team, level });
+const adopt = ({ team, level, own }: Contest) => {
+  Object.assign(habits, { team, level, own });
   keepHabits(habits);
   keepSeated(true);
   pointing = null;
 };
 const resume = (atOnce = false) => {
   if (!saved) return;
-  adopt(saved.team, saved.level);
+  adopt(saved);
   settle(0, atOnce);
   match.resume(saved);
 };
 const hud = createHud(document.body, {
   chooseSide: (team) => {
-    habits.team = team;
+    Object.assign(habits, { team, own: null });
     keepHabits(habits);
     view.sit("title", facing());
     match.greet(team);
   },
-  start: (choice) => {
-    adopt(choice.team, choice.level);
+  start: (contest) => {
+    adopt(contest);
     const parading = !still.matches;
-    match.start(choice, parading);
+    match.start(contest, parading);
     seat = 0;
     if (parading) view.fly(facing(), match.begin);
     else settle(0);

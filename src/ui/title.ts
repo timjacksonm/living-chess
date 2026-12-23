@@ -1,15 +1,15 @@
 import { LEVELS } from "../chess/levels.ts";
 import { make, makeButton, makeScreen } from "./dom.ts";
-import type { HudActions, HudState, Screen, Team } from "./state.ts";
-import { TEAM_NAMES } from "./words.ts";
+import type { Contest, HudActions, HudState, Screen, Team } from "./state.ts";
+import { TEAM_NAMES, otherTeam } from "./words.ts";
 
 interface Choice<T> {
   readonly value: T;
   readonly name: string;
-  readonly line: string;
+  readonly line?: string;
 }
 
-const SIDES: readonly Choice<Team>[] = [
+const SIDES: readonly Choice<Team | "neither">[] = [
   {
     value: "pride",
     name: TEAM_NAMES.pride,
@@ -20,6 +20,11 @@ const SIDES: readonly Choice<Team>[] = [
     name: TEAM_NAMES.outcast,
     line: "Dark and scarred, dressed in thorns. They wait, and answer.",
   },
+  {
+    value: "neither",
+    name: "Neither",
+    line: "Sit back in the shade and watch them fight it out.",
+  },
 ];
 
 const RIVALS: readonly Choice<number>[] = LEVELS.map(({ id, name, description }) => ({
@@ -27,6 +32,7 @@ const RIVALS: readonly Choice<number>[] = LEVELS.map(({ id, name, description })
   name,
   line: description,
 }));
+const TEMPERS: readonly Choice<number>[] = LEVELS.map(({ id, name }) => ({ value: id, name }));
 
 function makeChoices<T extends string | number>(
   group: string,
@@ -45,9 +51,8 @@ function makeChoices<T extends string | number>(
       chosen(value);
     });
     inputs.set(value, input);
-    element.append(
-      make("label", "choice", input, make("span", "name", name), " ", make("span", "line", line)),
-    );
+    const words = line ? [" ", make("span", "line", line)] : [];
+    element.append(make("label", "choice", input, make("span", "name", name), ...words));
   }
   return {
     element,
@@ -61,14 +66,36 @@ function makeChoices<T extends string | number>(
 
 export function createTitle(actions: HudActions): Screen {
   const element = makeScreen("title", "Start");
-  const sides = makeChoices("side", "Your side", SIDES, (team) => {
-    actions.chooseSide(team);
+  let seat: Team = "pride";
+  const sides = makeChoices("side", "Your side", SIDES, (side) => {
+    arrange();
+    if (side === "neither") return;
+    seat = side;
+    actions.chooseSide(side);
   });
   const rivals = makeChoices("rival", "Your rival", RIVALS);
+  const tempers = {
+    pride: makeChoices("pride", `${TEAM_NAMES.pride} fights like a`, TEMPERS),
+    outcast: makeChoices("outcast", `${TEAM_NAMES.outcast} fight like a`, TEMPERS),
+  };
+  const both = make("div", "both", tempers.pride.element, tempers.outcast.element);
+  const arrange = () => {
+    both.hidden = sides.selected() !== "neither";
+    rivals.element.hidden = !both.hidden;
+  };
+  const contest = (): Contest => {
+    const side = sides.selected() ?? "pride";
+    if (side !== "neither") return { team: side, level: rivals.selected() ?? 1, own: null };
+    const levels = {
+      pride: tempers.pride.selected() ?? 1,
+      outcast: tempers.outcast.selected() ?? 1,
+    };
+    return { team: seat, level: levels[otherTeam(seat)], own: levels[seat] };
+  };
   const start = makeButton(
     "primary",
     () => {
-      actions.start({ team: sides.selected() ?? "pride", level: rivals.selected() ?? 1 });
+      actions.start(contest());
     },
     "Begin",
   );
@@ -87,6 +114,7 @@ export function createTitle(actions: HudActions): Screen {
       make("h1", "", "Chess 5.6"),
       sides.element,
       rivals.element,
+      both,
       make("div", "buttons", start, resume),
     ),
   );
@@ -94,13 +122,17 @@ export function createTitle(actions: HudActions): Screen {
   let open = false;
   return {
     element,
-    update({ phase, team, level, saved }: HudState) {
+    update({ phase, team, level, own, saved }: HudState) {
       const opening = phase === "title" && !open;
       open = phase === "title";
       if (resume.hidden === saved) resume.hidden = !saved;
       if (!opening) return;
-      sides.select(team);
+      seat = team;
+      sides.select(own === null ? team : "neither");
       rivals.select(level);
+      tempers[team].select(own ?? level);
+      tempers[otherTeam(team)].select(level);
+      arrange();
     },
   };
 }

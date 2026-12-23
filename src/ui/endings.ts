@@ -1,6 +1,6 @@
 import { make, makeButton, makeScreen, setText } from "./dom.ts";
 import { drawAnimal } from "./drawings.ts";
-import type { HudActions, HudState, Promotion, Screen, Team } from "./state.ts";
+import type { Contest, HudActions, HudState, Promotion, Screen } from "./state.ts";
 import { animalOf, resultText } from "./words.ts";
 
 const PROMOTIONS: readonly Promotion[] = ["queen", "rook", "bishop", "knight"];
@@ -42,11 +42,11 @@ export function createOver(actions: HudActions): Screen {
   const element = makeScreen("over", "The end");
   const title = make("h2");
   const detail = make("p");
-  let choice: { team: Team; level: number } = { team: "pride", level: 1 };
+  let contest: Contest = { team: "pride", level: 1, own: null };
   const again = makeButton(
     "primary",
     () => {
-      actions.start(choice);
+      actions.start(contest);
     },
     "Play again",
   );
@@ -70,7 +70,9 @@ export function createOver(actions: HudActions): Screen {
     update(state: HudState) {
       if (state.phase !== "over") return;
       undo.hidden = !state.canUndo;
-      choice = { team: state.team, level: state.level };
+      const { team, level, own } = state;
+      contest = { team, level, own };
+      setText(again, own === null ? "Play again" : "Watch another");
       const text = resultText(state);
       setText(title, text.title);
       setText(detail, text.detail);

@@ -51,7 +51,7 @@ export interface Moods {
   finish: (winner: Side) => void;
   startle: (x: number, z: number) => void;
   boast: (actor: Actor, great: boolean) => void;
-  taunt: (side: Side) => void;
+  taunt: (side: Side | null) => void;
   isTaunting: () => boolean;
   hush: () => void;
   focusOf: (actor: Actor) => Actor | undefined;
@@ -232,12 +232,12 @@ export function createMoods(
   };
 
   const placeOf = ({ beast }: Actor) => beast.animal.group.position;
-  const taunt = (side: Side) => {
+  const taunt = (side: Side | null) => {
     const turns = new Map<PieceKind, number>();
-    const king = troupe.kingOf(side);
     for (const actor of troupe.actors()) {
-      if (actor.side !== side || onStage(actor)) continue;
+      if ((side && actor.side !== side) || onStage(actor)) continue;
       const { kind, beast } = actor;
+      const king = troupe.kingOf(actor.side);
       const turn = turns.get(kind) ?? 0;
       turns.set(kind, turn + 1);
       const mind = mindOf(actor);
@@ -247,7 +247,7 @@ export function createMoods(
     }
     if (turns.size === 0) return;
     round += 1;
-    flinch = { side, wait: FLINCH };
+    flinch = side && { side, wait: FLINCH };
   };
   const endTaunt = ({ beast }: Actor, mind: Mind) => {
     if (!mind.taunt) return;

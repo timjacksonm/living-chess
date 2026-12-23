@@ -25,15 +25,18 @@ export function nextPace(pace: Pace): Pace {
   return PACES[(PACES.indexOf(pace) + 1) % PACES.length] ?? "calm";
 }
 
+export const otherTeam = (team: Team): Team => (team === "pride" ? "outcast" : "pride");
+
 function teamOf(player: Player, team: Team): Team {
-  if (player === "you") return team;
-  return team === "pride" ? "outcast" : "pride";
+  return player === "you" ? team : otherTeam(team);
 }
 
 function turnText(state: HudState): string {
   if (state.thinking)
-    return state.team === "pride" ? "The Outcasts are thinking" : "The Pride is thinking";
-  if (state.busy || state.turn === "rival") return "";
+    return teamOf(state.turn, state.team) === "pride"
+      ? "The Pride is thinking"
+      : "The Outcasts are thinking";
+  if (state.busy || state.own !== null || state.turn === "rival") return "";
   return "Your move";
 }
 
@@ -51,7 +54,7 @@ export function resultText(state: HudState): { title: string; detail: string } {
   if (!winner) return { title: "A draw", detail: `${how}. The jungle is shared.` };
   const team = teamOf(winner, state.team);
   const verb = team === "pride" ? "wins" : "win";
-  const owner = winner === "you" ? "yours" : "theirs";
+  const owner = winner === "you" && state.own === null ? "yours" : "theirs";
   return { title: `${TEAM_NAMES[team]} ${verb}`, detail: `${how}. The jungle is ${owner}.` };
 }
 

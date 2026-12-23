@@ -79,6 +79,7 @@ export function createControls(actions: HudActions, say: (text: string) => void)
   return {
     element,
     update(state: HudState) {
+      undo.button.hidden = hint.button.hidden = state.own !== null;
       pace = state.pace;
       muted = state.muted;
       undo.enable(state.canUndo);

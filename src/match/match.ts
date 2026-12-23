@@ -11,16 +11,14 @@ import type { DrawReason, Move, MoveChoice, PromotionKind, Side } from "../chess
 import { type Script, buried, grown } from "../fights/scene.ts";
 import { createBlood } from "../render/blood.ts";
 import type { BoardView } from "../render/contracts.ts";
-import type { HudState, Pace, Team } from "../ui/hud.ts";
+import type { Contest, HudState, Pace, Team } from "../ui/hud.ts";
 import { type Farewell, farewellTo } from "./farewell.ts";
 import { createMoods, gazeAt } from "./moods.ts";
 import { type Stagecraft, execute, haste, perform } from "./moves.ts";
 import { outlineOf } from "./outline.ts";
 import { type Actor, createTroupe, frontOf } from "./troupe.ts";
 
-export interface Save {
-  team: Team;
-  level: number;
+export interface Save extends Contest {
   game: SavedGame;
 }
 
@@ -32,7 +30,7 @@ export interface Audience {
 
 export interface Match {
   greet: (team: Team) => void;
-  start: (choice: { team: Team; level: number }, parade?: boolean) => void;
+  start: (contest: Contest, parade?: boolean) => void;
   begin: () => void;
   resume: (save: Save) => void;
   quit: () => void;
@@ -80,7 +78,7 @@ export function createMatch(
   scene.add(blood.mesh);
   let game: Game = createGame();
   let phase: HudState["phase"] = "title";
-  let { team, level } = habits;
+  let { team, level, own } = habits;
   let selected: number | null = null;
   let hinted = false;
   let promoting: { from: number; to: number } | null = null;
@@ -117,8 +115,14 @@ export function createMatch(
   };
 
   const mine = () => sideOf(team);
+  const watched = () => own !== null;
   const yourTurn = () =>
-    phase === "playing" && !parade && game.turn === mine() && !onStage && !game.isOver();
+    phase === "playing" &&
+    !watched() &&
+    !parade &&
+    game.turn === mine() &&
+    !onStage &&
+    !game.isOver();
 
   const light = () => {
     if (selected === null) {
@@ -182,11 +186,12 @@ export function createMatch(
   }
 
   const think = (tries = 2) => {
-    if (game.turn === mine() || game.isOver()) return;
+    const skill = game.turn === mine() ? own : level;
+    if (skill === null || game.isOver()) return;
     thinking = true;
     thought = 0;
     reply = null;
-    opponent.choose(game.save(), level).then(
+    opponent.choose(game.save(), skill).then(
       (move) => {
         reply = move;
       },
@@ -224,14 +229,14 @@ export function createMatch(
     promoting = null;
     choose();
     const move = game.play(choice);
-    keep(game.isOver() ? null : { team, level, game: game.save() });
+    keep(game.isOver() ? null : { team, level, own, game: game.save() });
     board.setGlow([]);
     board.setControl(controlMap(game.position));
     if (habits.pace === "instant") {
       safely(() => {
         asides = [];
         troupe.arrange(game.position.pieces());
-        if (game.turn === mine()) {
+        if (watched() || game.turn === mine()) {
           board.setGlow([move.from, move.to], move.captured ? [move.to] : []);
           trace = TRACE;
         }
@@ -381,6 +386,7 @@ export function createMatch(
       if (!onStage?.next(swift).done) return;
       onStage = playing = null;
       players = [];
+      if (watched()) thought = 0;
       over();
       changed();
     });
@@ -416,10 +422,10 @@ export function createMatch(
       if (phase !== "title" || !king) return;
       greeting = { king, wait: ARRIVAL };
     },
-    start: (choice, parading = false) => {
-      ({ team, level } = choice);
+    start: (contest, parading = false) => {
+      ({ team, level, own } = contest);
       open(createGame(), parading);
-      keep({ team, level, game: game.save() });
+      keep({ team, level, own, game: game.save() });
     },
     begin: () => {
       if (!parade) return;
@@ -429,7 +435,7 @@ export function createMatch(
       changed();
     },
     resume: (save) => {
-      ({ team, level } = save);
+      ({ team, level, own } = save);
       open(restoreGame(save.game));
     },
     quit: () => {
@@ -440,7 +446,7 @@ export function createMatch(
       changed();
     },
     undo: () => {
-      if (phase === "title" || game.history.length === 0) return;
+      if (phase === "title" || watched() || game.history.length === 0) return;
       opponent.cancel();
       thinking = false;
       reply = null;
@@ -451,7 +457,7 @@ export function createMatch(
       regroup();
       heed();
       board.setControl(controlMap(game.position));
-      keep({ team, level, game: game.save() });
+      keep({ team, level, own, game: game.save() });
       select(null);
       think();
       changed();
@@ -473,7 +479,7 @@ export function createMatch(
     taunt: () => {
       if (phase !== "playing" || parade || game.isOver()) return;
       if (moods.isTaunting()) moods.hush();
-      else moods.taunt(mine());
+      else moods.taunt(watched() ? null : mine());
     },
     promote: (kind) => {
       if (!promoting) return;
@@ -531,6 +537,7 @@ export function createMatch(
         taunting,
         team,
         level,
+        own,
         turn: game.turn === mine() ? "you" : "rival",
         thinking: thinking && !onStage && !parade,
         busy: onStage !== null,
@@ -538,7 +545,8 @@ export function createMatch(
         result: result(),
         moves: game.history.map((move) => move.san),
         taken,
-        canUndo: phase !== "title" && game.history.some((move) => move.side === mine()),
+        canUndo:
+          phase !== "title" && !watched() && game.history.some((move) => move.side === mine()),
         canHint: yourTurn(),
         promoting: promoting !== null,
         pointed: naming(),

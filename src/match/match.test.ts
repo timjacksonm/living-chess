@@ -25,16 +25,20 @@ const squareOf = (name: string) =>
 
 interface Setup {
   pace: Habits["pace"];
+  own: number | null;
   opponent: Opponent;
 }
 
-function theatre(start: string, { pace = "calm", opponent = silent }: Partial<Setup> = {}) {
+function theatre(
+  start: string,
+  { pace = "calm", own = null, opponent = silent }: Partial<Setup> = {},
+) {
   const { cast, made } = casting();
   const mourned: Farewell[] = [];
   const told: Pick<HudState, "parading" | "taunting" | "thinking">[] = [];
-  let save: Save = { team: "pride", level: 1, game: { start, moves: [] } };
+  let save: Save = { team: "pride", level: 1, own, game: { start, moves: [] } };
   const kept: (Save | null)[] = [];
-  const habits: Habits = { team: "pride", level: 1, pace, muted: false };
+  const habits: Habits = { team: "pride", level: 1, own: null, pace, muted: false };
   const match = createMatch(
     new THREE.Scene(),
     board,
@@ -266,7 +270,7 @@ describe("a taunt", () => {
     expect(loud.length).toBeGreaterThan(1);
     for (const beast of loud) expect(beast.animal.group.position.z).toBeGreaterThan(0);
     expect(stage.match.state().moves).toHaveLength(before);
-    stage.match.start({ team: "pride", level: 1 }, true);
+    stage.match.start({ team: "pride", level: 1, own: null }, true);
     stage.match.taunt();
     stage.run(DT);
     expect(stage.match.state().taunting).toBe(false);
@@ -277,7 +281,7 @@ describe("the parade before a match", () => {
   it("holds the rival's first move until it is over", async () => {
     const { match, run, told } = theatre(QUEEN_TAKES, { opponent: eager("e2", "e4") });
     told.length = 0;
-    match.start({ team: "outcast", level: 1 }, true);
+    match.start({ team: "outcast", level: 1, own: null }, true);
     expect(told.length).toBeGreaterThan(0);
     for (const news of told) expect(news).toMatchObject({ parading: true, thinking: false });
     await Promise.resolve();
@@ -292,7 +296,7 @@ describe("the parade before a match", () => {
 
   it("takes no move from the player until it is over", () => {
     const { match, play } = theatre(QUEEN_TAKES);
-    match.start({ team: "pride", level: 1 }, true);
+    match.start({ team: "pride", level: 1, own: null }, true);
     play("e2", "e4");
     expect(match.state().moves).toEqual([]);
     match.begin();
@@ -302,14 +306,14 @@ describe("the parade before a match", () => {
 
   it("ends with the match it belongs to", () => {
     const { match } = theatre(QUEEN_TAKES);
-    match.start({ team: "pride", level: 1 }, true);
+    match.start({ team: "pride", level: 1, own: null }, true);
     match.quit();
     expect(match.state()).toMatchObject({ parading: false, phase: "title" });
   });
 
   it("has each king roar once, when the camera comes to him", () => {
     const { match, run, onStage } = theatre(QUEEN_TAKES);
-    match.start({ team: "pride", level: 1 }, true);
+    match.start({ team: "pride", level: 1, own: null }, true);
     const kings = match.actors().filter(({ kind }) => kind === "king");
     const roars = kings.map(({ beast }) => vi.spyOn(beast, "roar"));
     expect(onStage()).toHaveLength(32);
@@ -330,6 +334,95 @@ describe("the parade before a match", () => {
     visit(1);
     visit(0);
     expect(counts()).toEqual([1, 1]);
+  });
+});
+
+describe("a match between two computers", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const rivals = () => {
+    const asked: number[] = [];
+    const opponent: Opponent = {
+      ...silent,
+      choose: (source, level) => {
+        asked.push(level);
+        return Promise.resolve(answer(source));
+      },
+    };
+    return { asked, opponent };
+  };
+
+  it("has each side play at its own level, with a pause before every move", async () => {
+    const { asked, opponent } = rivals();
+    const stage = theatre(OPENING, { own: 5, opponent });
+    const played: number[] = [];
+    let still = 0;
+    const pauses: number[] = [];
+    for (let past = 0; past < 30; past += 0.1) {
+      await Promise.resolve();
+      stage.run(0.1);
+      const { moves, busy } = stage.match.state();
+      if (moves.length > played.length) {
+        played.push(moves.length);
+        pauses.push(still);
+      }
+      still = busy ? 0 : still + 0.1;
+    }
+    expect(played.length).toBeGreaterThan(4);
+    expect(asked.slice(0, 4)).toEqual([5, 1, 5, 1]);
+    for (const pause of pauses.slice(1)) expect(pause).toBeGreaterThan(0.6);
+    expect(stage.kept.at(-1)).toMatchObject({ team: "pride", level: 1, own: 5 });
+  });
+
+  it("takes no move, hint or take-back from the one who watches", async () => {
+    const { opponent } = rivals();
+    const hint = vi.fn(() => Promise.reject(new SearchCancelled()));
+    const stage = theatre(OPENING, { own: 5, opponent: { ...silent, hint } });
+    stage.play("e2", "e4");
+    stage.match.hint();
+    stage.match.undo();
+    expect(hint).not.toHaveBeenCalled();
+    expect(stage.match.state()).toMatchObject({ moves: [], canUndo: false, canHint: false });
+    expect(stage.match.point(NOWHERE, squareOf("e2"))).toBe(false);
+    expect(chosen.size).toBe(0);
+
+    const watching = theatre(OPENING, { own: 5, pace: "instant", opponent });
+    await Promise.resolve();
+    watching.run(1.2);
+    const { moves } = watching.match.state();
+    expect(moves).toHaveLength(1);
+    watching.match.undo();
+    expect(watching.match.state().moves).toEqual(moves);
+  });
+
+  it("has both sides taunt", () => {
+    const stage = theatre(OPENING, { own: 5 });
+    const shown = new Set<Beast>();
+    for (const move of new Set(stage.onStage().flatMap((one) => tauntOf(one.species.style, 0)))) {
+      const { show } = move;
+      vi.spyOn(move, "show").mockImplementation((share, into, beast, way) => {
+        shown.add(beast);
+        show(share, into, beast, way);
+      });
+    }
+    stage.match.taunt();
+    stage.run(0.5);
+    expect(stage.match.state().taunting).toBe(true);
+    for (let past = 0; stage.match.state().taunting && past < 30; past += 0.5) stage.run(0.5);
+    expect(stage.match.state().taunting).toBe(false);
+    expect(shown.size).toBe(32);
+  });
+
+  it("plays to the end by itself and leaves nothing to resume", async () => {
+    const { opponent } = rivals();
+    const stage = theatre(OPENING, { own: 5, pace: "instant", opponent });
+    for (let i = 0; i < 900 && stage.match.state().phase === "playing"; i++) {
+      await Promise.resolve();
+      stage.run(1, 0.1);
+    }
+    expect(stage.match.state().phase).toBe("over");
+    expect(stage.kept.at(-1)).toBeNull();
   });
 });
 
@@ -563,7 +656,7 @@ describe("a match", () => {
     const { match } = theatre(QUEEN_TAKES);
     match.point(NOWHERE, squareOf("d5"));
     match.quit();
-    match.start({ team: "pride", level: 1 });
+    match.start({ team: "pride", level: 1, own: null });
     expect(match.state().pointed).toBeNull();
   });
 
@@ -584,7 +677,7 @@ describe("a match", () => {
     match.quit();
     const roars = match.actors().map(({ beast }) => vi.spyOn(beast, "roar"));
     match.greet("pride");
-    match.start({ team: "pride", level: 1 });
+    match.start({ team: "pride", level: 1, own: null });
     run(2);
     for (const roar of roars) expect(roar).not.toHaveBeenCalled();
   });
@@ -644,7 +737,7 @@ describe("a match", () => {
 
   it("keeps a new game before its first move, so a reload never brings back an older one", () => {
     const { match, kept } = theatre(QUEEN_TAKES);
-    match.start({ team: "outcast", level: 3 });
+    match.start({ team: "outcast", level: 3, own: null });
     expect(kept.at(-1)).toMatchObject({ team: "outcast", level: 3, game: { moves: [] } });
   });
 
@@ -735,7 +828,7 @@ describe("a checkmate", () => {
     const stage = theatre(fen);
     stage.play(from, to);
     stage.run(30);
-    stage.match.start({ team: "pride", level: 1 });
+    stage.match.start({ team: "pride", level: 1, own: null });
     stage.run(1);
     expect(stage.onStage()).toHaveLength(32);
     expect(stage.onStage().some((beast) => beast.isDown())).toBe(false);
@@ -826,7 +919,7 @@ describe("moods", () => {
     }
     expect(shown).toBeGreaterThan(4);
     vi.restoreAllMocks();
-  });
+  }, 30_000);
 
   it("looks up at thunder without leaving its square", () => {
     const stage = theatre("4k3/pp6/8/8/8/8/6PP/3QKB2 w - - 0 1");

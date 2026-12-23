@@ -5,12 +5,16 @@ export type Pace = "calm" | "swift" | "instant";
 export type Player = "you" | "rival";
 export type Promotion = "queen" | "rook" | "bishop" | "knight";
 
-export interface HudState {
+export interface Contest {
+  team: Team;
+  level: number;
+  own: number | null;
+}
+
+export interface HudState extends Contest {
   phase: "title" | "playing" | "over";
   parading: boolean;
   taunting: boolean;
-  team: Team;
-  level: number;
   turn: Player;
   thinking: boolean;
   busy: boolean;
@@ -29,7 +33,7 @@ export interface HudState {
 
 export interface HudActions {
   chooseSide(team: Team): void;
-  start(choice: { team: Team; level: number }): void;
+  start(contest: Contest): void;
   resume(): void;
   quit(): void;
   undo(): void;

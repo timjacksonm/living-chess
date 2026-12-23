@@ -6,7 +6,7 @@ import type { HudActions, HudState } from "./state.ts";
 import { createTitle } from "./title.ts";
 import { resultText, statusText } from "./words.ts";
 
-export type { HudActions, HudState, Pace, Team } from "./state.ts";
+export type { Contest, HudActions, HudState, Pace, Team } from "./state.ts";
 
 export interface Hud {
   wake: () => void;

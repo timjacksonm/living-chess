@@ -9,6 +9,7 @@ const playing: HudState = {
   taunting: false,
   team: "pride",
   level: 1,
+  own: null,
   turn: "you",
   thinking: false,
   busy: false,
@@ -58,6 +59,18 @@ test("the result names the winning side, whoever played it", () => {
   expect(title("you")).toBe("The Outcasts win");
   expect(title("rival")).toBe("The Pride wins");
   expect(title(null)).toBe("A draw");
+});
+
+test("a watched game belongs to neither side", () => {
+  const watched: HudState = { ...playing, own: 4 };
+  expect(statusText({ ...watched, thinking: true })).toBe("The Pride is thinking");
+  expect(statusText({ ...watched, turn: "rival", thinking: true })).toBe(
+    "The Outcasts are thinking",
+  );
+  expect(statusText(watched)).toBe("");
+  expect(
+    resultText({ ...watched, phase: "over", result: { winner: "you", how: "Checkmate" } }),
+  ).toEqual({ title: "The Pride wins", detail: "Checkmate. The jungle is theirs." });
 });
 
 test("losses are grouped by animal", () => {

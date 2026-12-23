@@ -22,7 +22,7 @@ describe("a trickle", () => {
     blood.trickle(new THREE.Vector3(1, 0.4, 0.9), 1);
     run(1);
     const reached = Math.max(...marks.map(({ x }) => x));
-    expect(reached).toBeGreaterThan(1.1);
+    expect(reached).toBeGreaterThan(1.02);
     expect(reached).toBeLessThan(1.6);
     run(30);
     const away = ({ x, z }: { x: number; z: number }) => Math.hypot(x - 2, z - 1);

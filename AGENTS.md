@@ -78,7 +78,7 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `scripts/shot.ts` starts the game, takes screenshots in a headless browser and shuts both down. It
   uses Microsoft Edge, or `BROWSER_BIN`. `--eval` runs JavaScript in the page first, where `__board`,
   `__stage`, `__match`, `__show(dt, time)` (one frame, for filming), `__play("e2", "e4")` and `__look(cam, at)` are available. `__match.resume` starts from any
-  position: `{ team, level, game: { start: "<fen>", moves: [] } }`. Its fps is capped by the headless browser, so to time a
+  position: `{ team, level, own: null, game: { start: "<fen>", moves: [] } }`. Its fps is capped by the headless browser, so to time a
   frame, render by hand and wait on the GPU queue, calling `renderer._nodes.nodeFrame.update()` before
   each frame, or the scene pass is skipped.
 - Look at every visual change in a screenshot before calling it done.
@@ -173,6 +173,9 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
 - `src/chess/` is pure rules and search, with no DOM or three.js. `Game` is the one source of truth, and the
   engine runs in a worker behind `createOpponent()`. Weak levels answer in milliseconds, so the match adds a
   pause.
+- `own` is the level of the computer that plays the side you sit behind, and `null` when you play it yourself. `level` is
+  always the other side's. With `own` set the match is only watched: `yourTurn` is never true, nothing can be taken back,
+  and a pause follows every scene so the eye can move on. The title's third choice, "Neither", sets it.
 - `levels.ts` makes a level human by adding noise, slips and overlooked replies, never by losing on purpose.
 - `src/match/match.ts` owns the game's flow and is the only thing that calls `game.play`. The board follows:
   `perform` (`moves.ts`) turns one played move into a script, and `troupe.ts` knows which animal stands for
@@ -199,8 +202,8 @@ npm run shot -w chess-5.6 -- "name::cam=0,18.4,29&at=0,-1.7,0.7"
   same move at once: `offer` in `moods.ts` gives out only free ones, and an animal that finds none waits. Gestures that look
   alike share a `kin`. A gesture may use the head's `aim` and the forepaws, below the weight that lifts a foot, and `compose`
   hands them back. When a script takes the animal, `relax` lets go over a moment.
-- The taunt (`taunt` in `moods.ts`) is the one time a move may be shared: every animal of the player's side makes one of its
-  kind's `SHOWS`, but never the move of an animal within `BESIDE`. It spreads out from the king, costs no turn, and an
+- The taunt (`taunt` in `moods.ts`) is the one time a move may be shared: every animal of the player's side (of both sides in a watched
+  match) makes one of its kind's `SHOWS`, but never the move of an animal within `BESIDE`. It spreads out from the king, costs no turn, and an
   animal that has to go and fight drops out. The button switches itself off after that one round, and the next press opens
   with other moves. Pressing it during a round stops it.
 - A checkmate ends in `execute` (`moves.ts`): the attacker kills the king, who stays lying while moss grows, and only then

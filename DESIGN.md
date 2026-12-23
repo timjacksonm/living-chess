@@ -43,6 +43,7 @@
 ## How it feels alive
 
 - **Always:** breathing, blinking, ears, tails, and heads that follow the cursor, the moving piece or a threat.
+- **Watching:** choose neither side and two computers fight it out, each at the level you give it, while you move the camera.
 - **Moods from the real position:** a threatened piece cowers, an attacker stalks, neighbors nudge each other, and rivals growl, bare teeth and bluff-charge.
 - **The taunt:** a button beside the menu sets your whole side off for one round, roaring, rearing, crowing and digging, and the rivals flinch. It switches itself off again and costs no turn.
 - **Moves:** each animal has its own gait, with feet that don't slide.
