@@ -12,7 +12,7 @@ function listen(minutes: number, stormy: boolean, watch?: (birds: readonly Bird[
   const ears: Ears = {
     hear: (noise, _at, loud) => {
       heard.push({ noise, seconds, loud });
-      return undefined;
+      return () => undefined;
     },
   };
   const flock = createFlock(PERCHES, BUILDS, NAMES);
@@ -45,10 +45,10 @@ describe("the birds' calls", () => {
     const chorus = createChorus(flock.birds);
     const ears: Ears = {
       hear: (noise) => {
-        if (noise === "hornbill_wings") return undefined;
+        if (noise === "hornbill_wings") return () => undefined;
         since = 0;
         calls += 1;
-        return undefined;
+        return () => undefined;
       },
     };
     for (let i = 0; i < (30 * 60) / DT; i++) {
@@ -59,6 +59,53 @@ describe("the birds' calls", () => {
     }
     expect(calls).toBeGreaterThan(4);
     expect(widest).toBeGreaterThan(0.6);
+  });
+
+  it("break off when the bird is scared up", () => {
+    const flock = createFlock(PERCHES, BUILDS, NAMES);
+    const chorus = createChorus(flock.birds);
+    let [called, cut] = [0, 0];
+    let since = Infinity;
+    const ears: Ears = {
+      hear: (noise) => {
+        if (noise === "hornbill_wings" || noise === "wings_flutter") return () => undefined;
+        called += 1;
+        since = 0;
+        return () => {
+          cut += 1;
+          expect(since).toBeLessThan(2.9);
+        };
+      },
+    };
+    for (let i = 0; i < (30 * 60) / DT; i++) {
+      flock.update(DT, false);
+      chorus(DT, false, ears);
+      since += DT;
+      if (since < 0.1)
+        for (const { state } of flock.birds)
+          if (state.kind === "perched") flock.startle(state.perch.at.x, state.perch.at.z, 1);
+    }
+    expect(called).toBeGreaterThan(4);
+    expect(cut).toBeGreaterThan(called / 2);
+  });
+
+  it("keep the beak shut while nothing can be heard, and try again soon", () => {
+    const flock = createFlock(PERCHES, BUILDS, NAMES);
+    const chorus = createChorus(flock.birds);
+    let [tries, widest] = [0, 0];
+    const ears: Ears = {
+      hear: () => {
+        tries += 1;
+        return undefined;
+      },
+    };
+    for (let i = 0; i < (10 * 60) / DT; i++) {
+      flock.update(DT, false);
+      chorus(DT, false, ears);
+      widest = Math.max(widest, ...flock.birds.map(({ gape }) => gape));
+    }
+    expect(tries).toBeGreaterThan(10);
+    expect(widest).toBeLessThan(0.6);
   });
 
   it("stop in a storm", () => {
@@ -72,7 +119,7 @@ describe("the birds' calls", () => {
     const ears: Ears = {
       hear: (noise) => {
         heard.push(noise);
-        return undefined;
+        return () => undefined;
       },
     };
     for (let i = 0; i < 20 / DT; i++) {

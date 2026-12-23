@@ -14,11 +14,13 @@ const FIRST: Span = [25, 60];
 export const EVERY: Span = [80, 190];
 const ANSWERS = { often: 0.35, after: [0.5, 1.6] } as const;
 const AGAIN = 2;
+const UNHEARD: Span = [10, 30];
 
 export function createChorus(birds: readonly Bird[], random: () => number = Math.random) {
   const range = ([least, most]: Span) => least + (most - least) * random();
   let wait = range(FIRST);
   let quiet = 0;
+  let calling: { bird: Bird; left: number; stop: () => void } | null = null;
   let answer: { bird: Bird; wait: number } | null = null;
 
   const sits = (bird: Bird) =>
@@ -29,10 +31,13 @@ export function createChorus(birds: readonly Bird[], random: () => number = Math
     name === "hornbill" && state.kind === "flying" && Math.hypot(at.x, at.z) < WINGBEATS.near;
 
   const cry = (bird: Bird, ears: Ears) => {
-    if (bird.state.kind !== "perched") return;
+    if (bird.state.kind !== "perched") return false;
     const { noise, loud, lasts } = CRIES[bird.name];
+    const stop = ears.hear(noise, bird.at, loud, 1);
+    if (!stop) return false;
     bird.state.habit.call(lasts);
-    ears.hear(noise, bird.at, loud, 1);
+    calling = { bird, left: lasts, stop };
+    return true;
   };
 
   return (dt: number, stormy: boolean, ears: Ears) => {
@@ -43,6 +48,12 @@ export function createChorus(birds: readonly Bird[], random: () => number = Math
       if (quiet > 0) continue;
       ears.hear(FLUTTER.noise, bird.at, FLUTTER.loud, bird.name === "hornbill" ? 0.75 : 1);
       quiet = FLUTTER.rests;
+    }
+    if (calling) {
+      calling.left -= dt;
+      const flushed = calling.bird.state.kind !== "perched";
+      if (flushed) calling.stop();
+      if (flushed || calling.left <= 0) calling = null;
     }
     if (stormy) {
       answer = null;
@@ -63,13 +74,12 @@ export function createChorus(birds: readonly Bird[], random: () => number = Math
       wait = AGAIN;
       return;
     }
-    wait = range(EVERY);
-    if (passes(bird)) {
-      ears.hear(WINGBEATS.noise, bird.at, WINGBEATS.loud, 1);
-      return;
-    }
-    cry(bird, ears);
-    if (bird.mate && random() < ANSWERS.often)
+    const passing = passes(bird);
+    const heard = passing
+      ? ears.hear(WINGBEATS.noise, bird.at, WINGBEATS.loud, 1) !== undefined
+      : cry(bird, ears);
+    wait = range(heard ? EVERY : UNHEARD);
+    if (heard && !passing && bird.mate && random() < ANSWERS.often)
       answer = { bird: bird.mate, wait: CRIES[bird.name].lasts + range(ANSWERS.after) };
   };
 }
